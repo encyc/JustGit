@@ -36,6 +36,14 @@ const zhCN = {
   "settings.diff.scope": "默认差异范围",
   "settings.diff.scope.diff": "仅 Diff 区域",
   "settings.diff.scope.full": "整个文件",
+  "settings.git.fetchPrune": "Fetch 默认 --prune",
+  "settings.git.fetchPruneHint": "Fetch 时默认勾选清理已删除的远端分支。",
+  "settings.git.pushSetUpstream": "Push 默认 --set-upstream",
+  "settings.git.pushSetUpstreamHint":
+    "Push 时默认把当前分支的上游设为所推远端。",
+  "settings.git.stashIncludeUntracked": "Stash 面板默认包含未跟踪文件",
+  "settings.git.stashIncludeUntrackedHint":
+    "在 Stash 面板暂存改动时默认勾选包含未跟踪文件。",
   "global.theme": "主题",
   "global.theme.system": "跟随系统",
   "global.theme.light": "浅色",
@@ -617,6 +625,16 @@ const enUS = {
   "settings.diff.scope": "Default diff scope",
   "settings.diff.scope.diff": "Diff only",
   "settings.diff.scope.full": "Whole file",
+  "settings.git.fetchPrune": "Fetch with --prune by default",
+  "settings.git.fetchPruneHint":
+    "Pre-check pruning deleted remote branches when fetching.",
+  "settings.git.pushSetUpstream": "Push sets upstream by default",
+  "settings.git.pushSetUpstreamHint":
+    "Set the upstream branch to the remote when pushing.",
+  "settings.git.stashIncludeUntracked":
+    "Stash panel includes untracked files by default",
+  "settings.git.stashIncludeUntrackedHint":
+    "Pre-check including untracked files in the stash panel.",
   "global.theme": "Theme",
   "global.theme.system": "System",
   "global.theme.light": "Light",

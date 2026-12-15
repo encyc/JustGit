@@ -15,7 +15,8 @@ export function RemoteStashPanel({
 }: {
   onOpenBranchCreate?: (startPoint?: string) => void;
 } = {}) {
-  const { snapshot, activeWorktreePath, executeNow } = useJustGitStore();
+  const { snapshot, activeWorktreePath, executeNow, settings } =
+    useJustGitStore();
   const { t } = useI18n();
   const remotes = snapshot?.remotes ?? [];
   const remoteBranches = snapshot?.remoteBranches ?? [];
@@ -27,9 +28,11 @@ export function RemoteStashPanel({
   const [remote, setRemote] = useState(
     () => remotes[0] ?? ""
   );
-  const [prune, setPrune] = useState(false);
+  const [prune, setPrune] = useState(settings.global.fetchPrune);
   const [stashMessage, setStashMessage] = useState("");
-  const [includeUntracked, setIncludeUntracked] = useState(true);
+  const [includeUntracked, setIncludeUntracked] = useState(
+    settings.global.stashIncludeUntracked
+  );
   const {
     menu: contextMenu,
     open: openContextMenu,
@@ -125,7 +128,7 @@ export function RemoteStashPanel({
                     type: "push",
                     remote,
                     branch: currentBranch,
-                    setUpstream: true,
+                    setUpstream: settings.global.pushSetUpstream,
                   })
                 }
                 className={btn}

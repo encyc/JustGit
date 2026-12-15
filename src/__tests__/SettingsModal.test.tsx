@@ -133,6 +133,22 @@ describe("SettingsModal", () => {
     expect(screen.getByTestId("settings-pane")).toHaveTextContent("外观");
   });
 
+  it("toggles git behavior defaults and saves", async () => {
+    render(<Harness tab="git" />);
+    fireEvent.click(screen.getByRole("switch", { name: "Fetch 默认 --prune" }));
+    await waitFor(() =>
+      expect(useJustGitStore.getState().settings.global.fetchPrune).toBe(true)
+    );
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Push 默认 --set-upstream" })
+    );
+    await waitFor(() =>
+      expect(useJustGitStore.getState().settings.global.pushSetUpstream).toBe(
+        false
+      )
+    );
+  });
+
   it("persists the default diff view and scope", async () => {
     render(<Harness tab="diff" />);
     fireEvent.click(screen.getByRole("button", { name: "并排" }));

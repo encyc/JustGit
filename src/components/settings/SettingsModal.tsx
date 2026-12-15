@@ -15,6 +15,7 @@ import type { DictKey } from "../../i18n";
 import { baseName } from "../../utils/paths";
 import { AppearanceTab } from "./AppearanceTab";
 import { DiffTab } from "./DiffTab";
+import { GitTab } from "./GitTab";
 
 export type SettingsTab =
   | "appearance"
@@ -158,6 +159,7 @@ export function SettingsModal({
             <div className="flex-1">
               {effectiveTab === "appearance" && <AppearanceTab />}
               {effectiveTab === "diff" && <DiffTab />}
+              {effectiveTab === "git" && <GitTab />}
             </div>
             {errorBanner && (
               <p
