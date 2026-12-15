@@ -168,3 +168,33 @@ describe("GithubAuthPanel", () => {
     );
   });
 });
+
+describe("GithubAuthPanel account sources", () => {
+  it("warns when the token is stored in plain text", async () => {
+    vi.mocked(ghApi.ghStatus).mockResolvedValue({
+      installed: true,
+      version: "2.73.0",
+      tooOld: false,
+      auth: {
+        hosts: [
+          {
+            host: "github.com",
+            accounts: [
+              {
+                login: "encyc",
+                active: true,
+                source: "plainText",
+                tokenMasked: null,
+                scopes: ["repo"],
+                missingRepoScope: false,
+                problem: null,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    render(<GithubAuthPanel />);
+    expect(await screen.findByTestId("gh-plaintext-warning")).toBeInTheDocument();
+  });
+});

@@ -5,7 +5,6 @@ import { useI18n } from "../../i18n/useI18n";
 import type { DictKey } from "../../i18n";
 
 const GH_INSTALL_COMMAND = "brew install gh";
-const GH_LOGIN_URL = "https://github.com/login/device";
 const MIN_REQUIRED = "2.40.0";
 
 export function GithubAuthPanel() {
@@ -32,7 +31,8 @@ export function GithubAuthPanel() {
       .onGhAuthCode((payload) => {
         setLoginCode(payload.code);
         setCopied(null);
-        void ghApi.openExternal(GH_LOGIN_URL).catch(() => {});
+        const host = payload.host || "github.com";
+        void ghApi.openExternal(`https://${host}/login/device`).catch(() => {});
       })
       .then((fn) => {
         if (cancelled) fn();
@@ -54,14 +54,16 @@ export function GithubAuthPanel() {
       .catch(() => {});
   };
 
-  const loginHost = status?.auth.hosts[0]?.host ?? "github.com";
+  const hosts = status?.auth.hosts ?? [];
+  const loginHost =
+    hosts.find((h) => h.host === "github.com")?.host ?? hosts[0]?.host ?? "github.com";
 
-  const handleLogin = async () => {
+  const handleLogin = async (host: string = loginHost) => {
     setError(null);
     setLoginCode(null);
     setLoggingIn(true);
     try {
-      await ghApi.ghAuthLogin(loginHost);
+      await ghApi.ghAuthLogin(host);
       await loadStatus();
       reloadCliLogs();
     } catch (e) {
@@ -159,7 +161,19 @@ export function GithubAuthPanel() {
           )}
           {status.auth.hosts.map((host) => (
             <div key={host.host} className="space-y-1">
-              <div className="text-[11px] font-mono text-ink-dim">{host.host}</div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-mono text-ink-dim">{host.host}</span>
+                {!loggingIn && (
+                  <button
+                    type="button"
+                    className="px-1.5 py-0.5 rounded-[3px] text-[10px] bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
+                    aria-label={t("github.loginToHost", { host: host.host })}
+                    onClick={() => void handleLogin(host.host)}
+                  >
+                    {t("github.login")}
+                  </button>
+                )}
+              </div>
               {host.accounts.map((account) => (
                 <div
                   key={account.login}
@@ -183,6 +197,11 @@ export function GithubAuthPanel() {
                       {account.scopes.join(", ") || "—"}
                       {account.tokenMasked ? ` · ${account.tokenMasked}` : ""}
                     </div>
+                    {account.source === "plainText" && (
+                      <div data-testid="gh-plaintext-warning" className="text-[10px] text-warn">
+                        {t("github.plainTextWarning")}
+                      </div>
+                    )}
                     {account.missingRepoScope && (
                       <div className="text-[10px] text-warn">
                         {t("github.missingScope", { host: host.host })}

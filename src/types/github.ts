@@ -117,6 +117,7 @@ export interface PrDetail extends PrSummary {
   body: string;
   headRefOid: string;
   mergeStateStatus: string | null;
+  isCrossRepository: boolean;
   commits: PrCommit[];
   files: PrFile[];
   comments: PrComment[];

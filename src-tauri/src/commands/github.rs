@@ -67,8 +67,14 @@ pub fn pick_default_base(options: &[String]) -> String {
         .unwrap_or_else(|| "main".to_string())
 }
 
+/// gh commands that talk to GitHub require a supported gh installation.
+fn ensure_gh_ready(client: &GhClient) -> Result<(), ApiError> {
+    client.ensure_min_version()
+}
+
 /// Resolve the current worktree's GitHub remote, failing with `gh_not_github_repo`.
 pub fn locate_repo(state: &AppState, worktree: &Path) -> Result<GhRepoInfo, ApiError> {
+    ensure_gh_ready(&state.gh)?;
     let out = state
         .adapter
         .run_allow_exit(worktree, &["remote", "-v"], &[])
@@ -157,6 +163,7 @@ pub async fn gh_auth_login(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<AuthStatus, ApiError> {
+    ensure_gh_ready(&state.gh)?;
     state.auth_cancel.store(false, Ordering::SeqCst);
     let started = Instant::now();
     let host_for_event = host.clone();
@@ -200,6 +207,7 @@ pub async fn gh_auth_logout(
     login: String,
     state: State<'_, AppState>,
 ) -> Result<AuthStatus, ApiError> {
+    ensure_gh_ready(&state.gh)?;
     let started = Instant::now();
     let result = auth::logout(&state.gh, &host, &login);
     let elapsed = started.elapsed().as_millis() as u64;
@@ -222,6 +230,7 @@ pub async fn gh_auth_switch(
     login: String,
     state: State<'_, AppState>,
 ) -> Result<AuthStatus, ApiError> {
+    ensure_gh_ready(&state.gh)?;
     let started = Instant::now();
     let result = auth::switch(&state.gh, &host, &login);
     let elapsed = started.elapsed().as_millis() as u64;
@@ -253,6 +262,7 @@ pub async fn gh_pr_list(
     limit: Option<u32>,
     state: State<'_, AppState>,
 ) -> Result<Vec<PrSummary>, ApiError> {
+    ensure_gh_ready(&state.gh)?;
     let default_limit = if filter == "all" { 50 } else { 30 };
     pr::list(
         &state.gh,
@@ -268,6 +278,7 @@ pub async fn gh_pr_for_branch(
     branch: String,
     state: State<'_, AppState>,
 ) -> Result<Option<PrSummary>, ApiError> {
+    ensure_gh_ready(&state.gh)?;
     pr::for_branch(&state.gh, Path::new(&worktree_path), &branch)
 }
 
@@ -288,6 +299,7 @@ pub async fn gh_pr_diff(
     number: u64,
     state: State<'_, AppState>,
 ) -> Result<String, ApiError> {
+    ensure_gh_ready(&state.gh)?;
     pr::diff(&state.gh, Path::new(&worktree_path), number)
 }
 
@@ -337,6 +349,7 @@ pub async fn gh_pr_create(
     state: State<'_, AppState>,
 ) -> Result<PrSummary, ApiError> {
     let worktree = Path::new(&worktree_path);
+    ensure_gh_ready(&state.gh)?;
     let started = Instant::now();
     let argv = pr::create_args(&input);
     let result = pr::create(&state.gh, worktree, &input);
@@ -386,6 +399,7 @@ pub async fn gh_pr_resolve_thread(
     state: State<'_, AppState>,
 ) -> Result<(), ApiError> {
     let worktree = Path::new(&worktree_path);
+    ensure_gh_ready(&state.gh)?;
     let argv = pr::resolve_thread_args(&thread_id, resolved);
     let started = Instant::now();
     let result = pr::resolve_thread(&state.gh, worktree, &thread_id, resolved);
@@ -411,6 +425,7 @@ pub async fn gh_pr_review(
     state: State<'_, AppState>,
 ) -> Result<(), ApiError> {
     let worktree = Path::new(&worktree_path);
+    ensure_gh_ready(&state.gh)?;
     let argv = pr::review_args(number, &verdict, body.as_deref())?;
     let started = Instant::now();
     let result = pr::review(&state.gh, worktree, number, &verdict, body.as_deref());
@@ -438,14 +453,8 @@ pub async fn gh_pr_merge(
 ) -> Result<(), ApiError> {
     let worktree = Path::new(&worktree_path);
     let repo = locate_repo(&state, worktree)?;
-    let merge_argv = pr::merge_args(number, &method)?;
-    let delete_argv = if delete_branch {
-        Some(pr::delete_remote_branch_args(&repo, &head_branch))
-    } else {
-        None
-    };
     let started = Instant::now();
-    let result = pr::merge(
+    let outcome = pr::merge(
         &state.gh,
         worktree,
         &repo,
@@ -455,18 +464,13 @@ pub async fn gh_pr_merge(
         &head_branch,
     );
     let elapsed = started.elapsed().as_millis() as u64;
-    match &result {
-        Ok(_) => {
-            log_write(&state, Some(worktree), "gh_pr_merge", "gh.log.prMerge", &merge_argv, 0, elapsed);
-            if let Some(argv) = delete_argv {
-                log_write(&state, Some(worktree), "gh_pr_merge", "gh.log.prMerge", &argv, 0, elapsed);
-            }
-        }
-        Err(_) => {
-            log_write(&state, Some(worktree), "gh_pr_merge", "gh.log.prMerge", &merge_argv, 1, elapsed);
-        }
+    for (argv, code) in &outcome.executed {
+        log_write(&state, Some(worktree), "gh_pr_merge", "gh.log.prMerge", argv, *code, elapsed);
     }
-    result.map(|_| ())
+    match outcome.error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 #[tauri::command]
@@ -479,27 +483,16 @@ pub async fn gh_pr_close(
 ) -> Result<(), ApiError> {
     let worktree = Path::new(&worktree_path);
     let repo = locate_repo(&state, worktree)?;
-    let close_argv = pr::close_args(number);
-    let delete_argv = if delete_branch {
-        Some(pr::delete_remote_branch_args(&repo, &head_branch))
-    } else {
-        None
-    };
     let started = Instant::now();
-    let result = pr::close(&state.gh, worktree, &repo, number, delete_branch, &head_branch);
+    let outcome = pr::close(&state.gh, worktree, &repo, number, delete_branch, &head_branch);
     let elapsed = started.elapsed().as_millis() as u64;
-    match &result {
-        Ok(_) => {
-            log_write(&state, Some(worktree), "gh_pr_close", "gh.log.prClose", &close_argv, 0, elapsed);
-            if let Some(argv) = delete_argv {
-                log_write(&state, Some(worktree), "gh_pr_close", "gh.log.prClose", &argv, 0, elapsed);
-            }
-        }
-        Err(_) => {
-            log_write(&state, Some(worktree), "gh_pr_close", "gh.log.prClose", &close_argv, 1, elapsed);
-        }
+    for (argv, code) in &outcome.executed {
+        log_write(&state, Some(worktree), "gh_pr_close", "gh.log.prClose", argv, *code, elapsed);
     }
-    result.map(|_| ())
+    match outcome.error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 #[tauri::command]
@@ -509,6 +502,7 @@ pub async fn gh_pr_reopen(
     state: State<'_, AppState>,
 ) -> Result<(), ApiError> {
     let worktree = Path::new(&worktree_path);
+    ensure_gh_ready(&state.gh)?;
     let argv = pr::reopen_args(number);
     let started = Instant::now();
     let result = pr::reopen(&state.gh, worktree, number);
@@ -524,6 +518,7 @@ pub async fn gh_pr_ready(
     state: State<'_, AppState>,
 ) -> Result<(), ApiError> {
     let worktree = Path::new(&worktree_path);
+    ensure_gh_ready(&state.gh)?;
     let argv = pr::ready_args(number);
     let started = Instant::now();
     let result = pr::ready(&state.gh, worktree, number);
@@ -534,6 +529,7 @@ pub async fn gh_pr_ready(
 
 #[tauri::command]
 pub fn open_external(url: String) -> Result<(), ApiError> {
+    let url = url.trim().to_string();
     validate_external_url(&url)?;
     #[cfg(target_os = "macos")]
     let mut command = std::process::Command::new("open");
@@ -585,6 +581,8 @@ mod tests {
         assert!(validate_external_url("http://example.com").is_ok());
         assert_eq!(validate_external_url("file:///etc/passwd").unwrap_err().code, "gh_invalid_url");
         assert_eq!(validate_external_url("javascript:alert(1)").unwrap_err().code, "gh_invalid_url");
+        // whitespace around a valid URL is accepted after trimming
+        assert!(validate_external_url("  https://github.com/o/r  ").is_ok());
     }
 
     #[test]

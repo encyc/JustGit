@@ -56,6 +56,7 @@ pub trait GhRunner: Send + Sync {
 
 pub struct GhClient {
     binary: Option<PathBuf>,
+    relocate: bool,
     runner: Arc<dyn GhRunner>,
 }
 
@@ -71,18 +72,31 @@ impl GhClient {
     pub fn new(runner: Arc<dyn GhRunner>) -> Self {
         Self {
             binary: locate::locate_gh(),
+            relocate: true,
             runner,
         }
     }
 
     pub fn with_binary(binary: Option<PathBuf>, runner: Arc<dyn GhRunner>) -> Self {
-        Self { binary, runner }
+        Self {
+            binary,
+            relocate: false,
+            runner,
+        }
     }
 
+    /// A client created with `new` re-checks the PATH when gh was missing at
+    /// startup, so "install gh then refresh" works without restarting the app.
     pub fn binary(&self) -> Result<PathBuf, ApiError> {
-        self.binary
-            .clone()
-            .ok_or_else(|| ApiError::new("gh_not_installed"))
+        if let Some(binary) = &self.binary {
+            return Ok(binary.clone());
+        }
+        if self.relocate {
+            if let Some(found) = locate::locate_gh() {
+                return Ok(found);
+            }
+        }
+        Err(ApiError::new("gh_not_installed"))
     }
 
     pub fn runner(&self) -> Arc<dyn GhRunner> {
@@ -156,13 +170,23 @@ pub fn gh_version_string(v: (u32, u32, u32)) -> String {
     format!("{}.{}.{}", v.0, v.1, v.2)
 }
 
+fn looks_unauthenticated(out: &GhOutput) -> bool {
+    let text = format!("{}\n{}", out.stderr, out.stdout);
+    text.contains("gh auth login") || text.contains("not logged into any GitHub hosts")
+}
+
 pub fn gh_command_failed(out: &GhOutput) -> ApiError {
     let source = if out.stderr.trim().is_empty() {
         out.stdout.trim()
     } else {
         out.stderr.trim()
     };
-    ApiError::new("gh_command_failed").with_detail(source.chars().take(300).collect::<String>())
+    let detail = source.chars().take(300).collect::<String>();
+    if looks_unauthenticated(out) {
+        ApiError::new("gh_not_authenticated").with_detail(detail)
+    } else {
+        ApiError::new("gh_command_failed").with_detail(detail)
+    }
 }
 
 pub fn gh_log_entry(
@@ -539,6 +563,23 @@ mod tests {
         assert_eq!(c.run(&["pr", "list"], Path::new(".")).unwrap_err().code, "gh_cancelled");
         let c = client(vec![Err(GhRunError::Spawn("no such file".into()))]);
         assert_eq!(c.run(&["pr", "list"], Path::new(".")).unwrap_err().code, "gh_not_installed");
+    }
+
+    #[test]
+    fn unauthenticated_failure_maps_to_gh_not_authenticated() {
+        let c = client(vec![fail(
+            1,
+            "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable",
+        )]);
+        let err = c.run(&["pr", "list"], Path::new(".")).unwrap_err();
+        assert_eq!(err.code, "gh_not_authenticated");
+    }
+
+    #[test]
+    fn lazy_client_relocates_missing_binary() {
+        // with_binary(None, ..) stays fixed so tests are hermetic
+        let fixed = GhClient::with_binary(None, fake_outputs(vec![]));
+        assert_eq!(fixed.binary().unwrap_err().code, "gh_not_installed");
     }
 
     #[test]

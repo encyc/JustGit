@@ -126,7 +126,10 @@ export function PrListSection({
                 ? t("github.installTitle")
                 : errorText(repoError)}
           </p>
-          {repoError.code === "gh_not_installed" && onOpenGithubSettings && (
+          {(repoError.code === "gh_not_installed" ||
+            repoError.code === "gh_too_old" ||
+            repoError.code === "gh_not_authenticated") &&
+            onOpenGithubSettings && (
             <button
               type="button"
               className={`${chip} bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle`}

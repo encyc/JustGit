@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { PrFilesPane } from "../components/github/PrFilesPane";
 import { useGithubStore } from "../store/useGithubStore";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
@@ -85,5 +85,38 @@ describe("PrFilesPane minimap", () => {
     });
     render(<PrFilesPane worktreePath="/repo" />);
     expect(screen.getByTestId("diff-overview")).toBeInTheDocument();
+  });
+});
+
+describe("PrFilesPane selection", () => {
+  it("falls back to the first file when the selected path is not in the current PR", () => {
+    useGithubStore.setState({
+      activePrTab: 12,
+      detail: prDetail({
+        number: 12,
+        files: [
+          { path: "a.ts", additions: 1, deletions: 0 },
+          { path: "b.ts", additions: 1, deletions: 0 },
+        ],
+      }),
+      diffText:
+        "diff --git a/a.ts b/a.ts\n@@ -0,0 +1 @@\n+const fromA = 1;\ndiff --git a/b.ts b/b.ts\n@@ -0,0 +1 @@\n+const fromB = 1;\n",
+    });
+    render(<PrFilesPane worktreePath="/repo" />);
+    const items = screen.getAllByTestId("pr-file-item");
+    fireEvent.click(items[1]);
+    expect(screen.getByText("const fromB = 1;")).toBeInTheDocument();
+
+    act(() => {
+      useGithubStore.setState({
+        activePrTab: 13,
+        detail: prDetail({
+          number: 13,
+          files: [{ path: "c.ts", additions: 1, deletions: 0 }],
+        }),
+        diffText: "diff --git a/c.ts b/c.ts\n@@ -0,0 +1 @@\n+const fromC = 1;\n",
+      });
+    });
+    expect(screen.getByText("const fromC = 1;")).toBeInTheDocument();
   });
 });

@@ -170,3 +170,22 @@ describe("PrMergeBox", () => {
     );
   });
 });
+
+describe("PrMergeBox fork pull requests", () => {
+  it("hides the delete-branch checkbox for fork PRs", () => {
+    useGithubStore.setState({
+      activePrTab: 12,
+      detail: prDetail({
+        number: 12,
+        headRefName: "feat/login",
+        isCrossRepository: true,
+        mergeable: "MERGEABLE",
+        mergeStateStatus: "CLEAN",
+      }),
+    });
+    render(<PrMergeBox worktreePath="/repo" />);
+    expect(
+      screen.queryByText(/删除远端分支|Delete the remote branch/)
+    ).not.toBeInTheDocument();
+  });
+});

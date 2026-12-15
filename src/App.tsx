@@ -141,6 +141,9 @@ export default function App() {
   const headForPr = useJustGitStore((s) => s.snapshot?.activeStatus.headOid ?? null);
   useEffect(() => {
     const worktreePath = worktreePathForPr ?? repoPathForPr;
+    if (worktreePath) {
+      useGithubStore.getState().syncWorktree(worktreePath);
+    }
     if (!worktreePath || activeView !== "workspace") {
       void useGithubStore.getState().loadBranchPr("", null);
       return;

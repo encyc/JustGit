@@ -151,14 +151,16 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
                 {t(`github.merge.method.${option}`)}
               </button>
             ))}
-            <label className="flex items-center gap-1 text-[11px] text-ink-muted">
-              <input
-                type="checkbox"
-                checked={mergeDeleteBranch}
-                onChange={(e) => setMergeDeleteBranch(e.target.checked)}
-              />
-              <span>{t("github.merge.deleteBranch")}</span>
-            </label>
+            {!detail.isCrossRepository && (
+              <label className="flex items-center gap-1 text-[11px] text-ink-muted">
+                <input
+                  type="checkbox"
+                  checked={mergeDeleteBranch}
+                  onChange={(e) => setMergeDeleteBranch(e.target.checked)}
+                />
+                <span>{t("github.merge.deleteBranch")}</span>
+              </label>
+            )}
             <button
               type="button"
               className={`${primaryBtn} ml-auto`}
@@ -243,14 +245,16 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
             <p className="text-xs text-ink-muted leading-relaxed">
               {t("github.close.confirmBody")}
             </p>
-            <label className="flex items-center gap-1.5 text-[11px] text-ink-muted">
-              <input
-                type="checkbox"
-                checked={closeDeleteBranch}
-                onChange={(e) => setCloseDeleteBranch(e.target.checked)}
-              />
-              <span>{t("github.close.deleteBranch")}</span>
-            </label>
+            {!detail.isCrossRepository && (
+              <label className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+                <input
+                  type="checkbox"
+                  checked={closeDeleteBranch}
+                  onChange={(e) => setCloseDeleteBranch(e.target.checked)}
+                />
+                <span>{t("github.close.deleteBranch")}</span>
+              </label>
+            )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"

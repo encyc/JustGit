@@ -73,6 +73,7 @@ export function prDetail(overrides: Partial<PrDetail> = {}): PrDetail {
     body: "",
     headRefOid: "sha",
     mergeStateStatus: "CLEAN",
+    isCrossRepository: false,
     commits: [],
     files: [],
     comments: [],

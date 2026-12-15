@@ -173,12 +173,25 @@ export function PrView({ worktreePath }: { worktreePath: string }) {
   if (!detail) {
     return (
       <div data-testid="pr-view" className="flex-1 min-h-0 flex flex-col bg-canvas">
-        <div className="px-3 py-2 text-xs text-ink-dim">
-          {detailLoading
-            ? t("github.listLoading")
-            : detailError
-              ? errorText(detailError)
-              : null}
+        <div className="px-3 py-2 text-xs text-ink-dim space-y-2">
+          {detailLoading ? (
+            <p>{t("github.listLoading")}</p>
+          ) : detailError ? (
+            <>
+              <p data-testid="pr-detail-error" className="text-danger">
+                {errorText(detailError)}
+              </p>
+              {activePrTab != null && worktreePath && (
+                <button
+                  type="button"
+                  onClick={() => void openPr(worktreePath, activePrTab)}
+                  className="px-2 py-1 rounded-[3px] text-[11px] bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
+                >
+                  {t("github.retry")}
+                </button>
+              )}
+            </>
+          ) : null}
         </div>
       </div>
     );

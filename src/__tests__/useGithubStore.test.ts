@@ -89,4 +89,42 @@ describe("useGithubStore", () => {
     expect(useGithubStore.getState().activePrTab).toBeNull();
     expect(useGithubStore.getState().openPrTabs).toEqual([]);
   });
+
+  it("syncWorktree resets per-repo PR state but keeps the global gh status", () => {
+    useGithubStore.setState({
+      loadedWorktree: "/repo-a",
+      status: { installed: true, version: "2.73.0", tooOld: false, auth: { hosts: [] } },
+      prs: [prSummary({ number: 12 })],
+      openPrTabs: [12],
+      activePrTab: 12,
+      detail: prDetail({ number: 12 }),
+    });
+    useGithubStore.getState().syncWorktree("/repo-a");
+    expect(useGithubStore.getState().activePrTab).toBe(12);
+
+    useGithubStore.getState().syncWorktree("/repo-b");
+    const state = useGithubStore.getState();
+    expect(state.loadedWorktree).toBe("/repo-b");
+    expect(state.prs).toEqual([]);
+    expect(state.openPrTabs).toEqual([]);
+    expect(state.activePrTab).toBeNull();
+    expect(state.detail).toBeNull();
+    expect(state.status?.version).toBe("2.73.0");
+  });
+
+  it("openPr clears another PR's detail while the new one loads", async () => {
+    vi.mocked(ghApi.ghPrDiff).mockResolvedValue("");
+    vi.mocked(ghApi.ghPrView).mockResolvedValue(prDetail({ number: 12 }));
+    await useGithubStore.getState().openPr("/repo", 12);
+    let resolveSecond: (detail: ReturnType<typeof prDetail>) => void = () => {};
+    vi.mocked(ghApi.ghPrView).mockImplementation(
+      () => new Promise((resolve) => { resolveSecond = resolve; })
+    );
+    const pending = useGithubStore.getState().openPr("/repo", 14);
+    expect(useGithubStore.getState().detail).toBeNull();
+    expect(useGithubStore.getState().detailLoading).toBe(true);
+    resolveSecond(prDetail({ number: 14 }));
+    await pending;
+    expect(useGithubStore.getState().detail?.number).toBe(14);
+  });
 });

@@ -18,6 +18,7 @@ function toApiError(error: unknown): ApiError {
 }
 
 export interface GithubState {
+  loadedWorktree: string | null;
   status: GhStatus | null;
   statusLoading: boolean;
   statusError: ApiError | null;
@@ -35,6 +36,7 @@ export interface GithubState {
   detailLoading: boolean;
   detailError: ApiError | null;
   diffText: string | null;
+  syncWorktree: (worktreePath: string) => void;
   loadStatus: () => Promise<void>;
   loadPrs: (worktreePath: string) => Promise<void>;
   setPrFilter: (filter: PrFilter, worktreePath: string) => Promise<void>;
@@ -47,6 +49,7 @@ export interface GithubState {
 }
 
 const initialState = {
+  loadedWorktree: null as string | null,
   status: null as GhStatus | null,
   statusLoading: false,
   statusError: null as ApiError | null,
@@ -68,6 +71,16 @@ const initialState = {
 
 export const useGithubStore = create<GithubState>((set, get) => ({
   ...initialState,
+
+  syncWorktree: (worktreePath) => {
+    if (get().loadedWorktree === worktreePath) return;
+    set({
+      ...initialState,
+      loadedWorktree: worktreePath,
+      status: get().status,
+      statusError: get().statusError,
+    });
+  },
 
   loadStatus: async () => {
     set({ statusLoading: true, statusError: null });
@@ -120,14 +133,20 @@ export const useGithubStore = create<GithubState>((set, get) => ({
   },
 
   openPr: async (worktreePath, number) => {
-    set((state) => ({
-      openPrTabs: state.openPrTabs.includes(number)
-        ? state.openPrTabs
-        : [...state.openPrTabs, number],
-      activePrTab: number,
-      detailLoading: true,
-      detailError: null,
-    }));
+    set((state) => {
+      const sameDetail = state.detail?.number === number;
+      return {
+        openPrTabs: state.openPrTabs.includes(number)
+          ? state.openPrTabs
+          : [...state.openPrTabs, number],
+        activePrTab: number,
+        // never leave another PR's detail actionable while the new one loads
+        detail: sameDetail ? state.detail : null,
+        diffText: sameDetail ? state.diffText : null,
+        detailLoading: true,
+        detailError: null,
+      };
+    });
     try {
       const [detail, diffText] = await Promise.all([
         ghApi.ghPrView(worktreePath, number),

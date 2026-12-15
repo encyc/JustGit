@@ -22,11 +22,14 @@ export function PrCreateModal({
   const [base, setBase] = useState("main");
   const [baseOptions, setBaseOptions] = useState<string[]>(["main"]);
   const [draft, setDraft] = useState(false);
-  const [headPushed, setHeadPushed] = useState(true);
+  const [headPushed, setHeadPushed] = useState(false);
+  const [prefillFailed, setPrefillFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setPrefillFailed(false);
     void ghApi
       .ghPrPrefill(worktreePath, branch)
       .then((prefill) => {
@@ -45,13 +48,14 @@ export function PrCreateModal({
       .catch((e) => {
         if (cancelled) return;
         setError(errorText(e));
+        setPrefillFailed(true);
         setLoading(false);
       });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [worktreePath, branch]);
+  }, [worktreePath, branch, reloadKey]);
 
   const handleSubmit = async () => {
     setError(null);
@@ -149,6 +153,19 @@ export function PrCreateModal({
             )}
 
             <div className="flex justify-end gap-2 pt-1">
+              {prefillFailed && (
+                <button
+                  type="button"
+                  data-testid="pr-prefill-retry"
+                  onClick={() => {
+                    setError(null);
+                    setReloadKey((k) => k + 1);
+                  }}
+                  className="mr-auto px-3 py-1.5 rounded-md text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
+                >
+                  {t("github.retry")}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onClose}
@@ -158,7 +175,9 @@ export function PrCreateModal({
               </button>
               <button
                 type="button"
-                disabled={!headPushed || submitting || !title.trim()}
+                disabled={
+                  prefillFailed || !headPushed || submitting || !title.trim()
+                }
                 onClick={() => void handleSubmit()}
                 className="px-3 py-1.5 rounded-md text-xs bg-lane-0 hover:bg-sky-300 text-canvas font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >

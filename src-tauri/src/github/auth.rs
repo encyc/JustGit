@@ -53,11 +53,27 @@ fn looks_like_host(line: &str) -> bool {
     !line.is_empty() && !line.contains(' ') && line.contains('.')
 }
 
+const NOT_LOGGED_IN_MARKER: &str = "not logged into any GitHub hosts";
+
+fn ensure_host<'a>(hosts: &'a mut Vec<AuthHost>, host: &str) -> &'a mut AuthHost {
+    if let Some(index) = hosts.iter().position(|h| h.host == host) {
+        return &mut hosts[index];
+    }
+    hosts.push(AuthHost {
+        host: host.to_string(),
+        accounts: Vec::new(),
+    });
+    hosts.last_mut().expect("just pushed")
+}
+
 pub fn parse_auth_status(
     stdout: &str,
-    _stderr: &str,
+    stderr: &str,
     _exit_code: i32,
 ) -> Result<AuthStatus, ApiError> {
+    if stdout.contains(NOT_LOGGED_IN_MARKER) || stderr.contains(NOT_LOGGED_IN_MARKER) {
+        return Ok(AuthStatus::default());
+    }
     if stdout.trim().is_empty() {
         return Ok(AuthStatus::default());
     }
@@ -112,14 +128,43 @@ pub fn parse_auth_status(
                 } else if let Some(value) = prop.strip_prefix("Token scopes: ") {
                     account.scopes = parse_scopes(value);
                     account.missing_repo_scope = !account.scopes.iter().any(|s| s == "repo");
+                } else if let Some(problem) = &mut account.problem {
+                    if !prop.starts_with("Active account:") {
+                        problem.push_str(&format!(" ({})", prop.trim()));
+                    }
                 }
             }
             continue;
         }
-        if trimmed.starts_with('!') || trimmed.starts_with('X') {
-            let text = trimmed
-                .trim_start_matches(['!', 'X', ' '])
-                .to_string();
+        if let Some(rest) = trimmed
+            .strip_prefix("X Failed to log in to ")
+            .or_else(|| trimmed.strip_prefix("✗ Failed to log in to "))
+            .or_else(|| trimmed.strip_prefix("! Failed to log in to "))
+        {
+            if let Some((host_name, login_part)) = rest.split_once(" account ") {
+                let login = match login_part.rfind(" (") {
+                    Some(idx) if login_part.ends_with(')') => login_part[..idx].trim(),
+                    _ => login_part.trim(),
+                };
+                let host = ensure_host(&mut hosts, host_name.trim());
+                host.accounts.push(GhAccount {
+                    login: login.to_string(),
+                    active: false,
+                    source: "unknown".to_string(),
+                    token_masked: None,
+                    scopes: Vec::new(),
+                    missing_repo_scope: false,
+                    problem: Some(trimmed.trim_start_matches(['!', 'X', '✗', ' ']).to_string()),
+                });
+                recognized = true;
+                continue;
+            }
+        }
+        if trimmed.starts_with('!')
+            || trimmed.starts_with('X')
+            || trimmed.starts_with('✗')
+        {
+            let text = trimmed.trim_start_matches(['!', 'X', '✗', ' ']).to_string();
             if let Some(account) = hosts.last_mut().and_then(|h| h.accounts.last_mut()) {
                 account.problem = Some(text);
             }
@@ -201,7 +246,7 @@ pub fn login_flow(
             }
         }
     };
-    client
+    let out = client
         .runner()
         .run_prompted(
             &binary,
@@ -214,6 +259,9 @@ pub fn login_flow(
             super::GH_LOGIN_TIMEOUT_SECS,
         )
         .map_err(map_run_error)?;
+    if out.code != 0 {
+        return Err(super::gh_command_failed(&out));
+    }
     status(client)
 }
 
@@ -293,6 +341,48 @@ mod tests {
             status.hosts[0].accounts[0].problem.as_deref(),
             Some("The token in keyring is invalid")
         );
+    }
+
+    #[test]
+    fn not_logged_in_sentence_on_stdout_is_empty_status() {
+        let status = parse_auth_status(
+            "You are not logged into any GitHub hosts. Run gh auth login to authenticate.\n",
+            "",
+            1,
+        )
+        .unwrap();
+        assert!(status.hosts.is_empty());
+    }
+
+    #[test]
+    fn failed_login_block_creates_account_with_problem() {
+        let text = "github.com\n  X Failed to log in to github.com account encyc (keyring)\n  - The token in keyring is invalid.\n  - To re-authenticate, run: gh auth login -h github.com\n";
+        let status = parse_auth_status(text, "", 1).unwrap();
+        assert_eq!(status.hosts.len(), 1);
+        assert_eq!(status.hosts[0].host, "github.com");
+        let account = &status.hosts[0].accounts[0];
+        assert_eq!(account.login, "encyc");
+        let problem = account.problem.as_deref().unwrap();
+        assert!(problem.contains("Failed to log in to github.com account encyc"));
+        assert!(problem.contains("token in keyring is invalid"));
+    }
+
+    #[test]
+    fn login_flow_nonzero_exit_is_an_error() {
+        struct FailPrompted;
+        impl GhRunner for FailPrompted {
+            fn run(&self, _b: &Path, _a: &[&str], _c: &Path, _i: Option<&str>, _t: u64) -> Result<GhOutput, GhRunError> {
+                unreachable!()
+            }
+            fn run_prompted(&self, _b: &Path, _a: &[&str], _c: &Path, on_line: &(dyn Fn(&str) + Send + Sync), _p: &str, _r: &str, _can: &AtomicBool, _t: u64) -> Result<GhOutput, GhRunError> {
+                on_line("one-time code: ABCD-1234");
+                Ok(GhOutput { code: 1, stdout: String::new(), stderr: "error: auth cancelled".into() })
+            }
+        }
+        let client = GhClient::with_binary(Some(std::path::PathBuf::from("/gh")), Arc::new(FailPrompted));
+        let err = login_flow(&client, "github.com", &|_| {}, &AtomicBool::new(false)).unwrap_err();
+        assert_eq!(err.code, "gh_command_failed");
+        assert!(err.detail.unwrap_or_default().contains("auth cancelled"));
     }
 
     #[test]

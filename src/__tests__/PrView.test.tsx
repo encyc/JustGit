@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { PrView } from "../components/github/PrView";
 import { WorkspaceTabs } from "../components/WorkspaceTabs";
 import { useGithubStore } from "../store/useGithubStore";
@@ -139,5 +139,30 @@ describe("WorkspaceTabs", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "关闭 PR #12" }));
     expect(useGithubStore.getState().openPrTabs).toEqual([]);
+  });
+});
+
+describe("PrView detail errors", () => {
+  it("shows the error with a retry button that reloads the PR", async () => {
+    useGithubStore.setState({
+      activePrTab: 12,
+      openPrTabs: [12],
+      detail: null,
+      detailError: { code: "gh_command_failed", detail: "network down" },
+      detailLoading: false,
+    });
+    vi.mocked(ghApi.ghPrView).mockResolvedValue(
+      prDetail({ number: 12, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" })
+    );
+    vi.mocked(ghApi.ghPrDiff).mockResolvedValue("");
+    render(<PrView worktreePath="/repo" />);
+    expect(screen.getByTestId("pr-detail-error")).toHaveTextContent("network down");
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() =>
+      expect(ghApi.ghPrView).toHaveBeenCalledWith("/repo", 12)
+    );
+    expect(
+      await screen.findByRole("heading", { name: /#12/ })
+    ).toBeInTheDocument();
   });
 });

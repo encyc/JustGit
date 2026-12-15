@@ -24,7 +24,10 @@ export function PrFilesPane({
 
   const patches = useMemo(() => splitPrDiff(diffText ?? ""), [diffText]);
   const files = detail?.files ?? [];
-  const currentPath = selectedPath ?? files[0]?.path ?? null;
+  const currentPath =
+    selectedPath && files.some((file) => file.path === selectedPath)
+      ? selectedPath
+      : files[0]?.path ?? null;
   const patch = currentPath ? patches.get(currentPath) ?? "" : "";
   const parsed = useMemo(() => parseUnifiedDiff(patch), [patch]);
   const scrollRef = useRef<HTMLDivElement>(null);

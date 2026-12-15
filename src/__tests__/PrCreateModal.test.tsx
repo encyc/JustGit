@@ -135,3 +135,25 @@ describe("PrCreateModal", () => {
     expect(ghApi.ghPrPrefill).toHaveBeenCalledWith("/repo", "feat/login");
   });
 });
+
+describe("PrCreateModal prefill failures", () => {
+  it("blocks submit after a failed prefill and retries", async () => {
+    vi.mocked(ghApi.ghPrPrefill).mockRejectedValueOnce({
+      code: "gh_command_failed",
+      detail: "prefill boom",
+    });
+    render(
+      <PrCreateModal worktreePath="/repo" branch="feat/login" onClose={() => {}} />
+    );
+    expect(await screen.findByTestId("pr-create-error")).toHaveTextContent(
+      "prefill boom"
+    );
+    expect(screen.getByRole("button", { name: "创建 PR" })).toBeDisabled();
+    vi.mocked(ghApi.ghPrPrefill).mockResolvedValueOnce(prPrefill());
+    fireEvent.click(screen.getByTestId("pr-prefill-retry"));
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("feat: add login")).toBeInTheDocument()
+    );
+    expect(screen.getByRole("button", { name: "创建 PR" })).toBeEnabled();
+  });
+});

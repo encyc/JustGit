@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 pub const LIST_JSON_FIELDS: &str = "number,title,state,isDraft,author,headRefName,baseRefName,url,createdAt,updatedAt,reviewDecision,mergeable,statusCheckRollup";
-pub const VIEW_JSON_FIELDS: &str = "number,title,state,isDraft,author,headRefName,baseRefName,headRefOid,url,createdAt,updatedAt,body,reviewDecision,mergeable,mergeStateStatus,commits,files,comments,reviews,statusCheckRollup";
+pub const VIEW_JSON_FIELDS: &str = "number,title,state,isDraft,author,headRefName,baseRefName,headRefOid,url,createdAt,updatedAt,body,reviewDecision,mergeable,mergeStateStatus,isCrossRepository,commits,files,comments,reviews,statusCheckRollup";
 pub const THREADS_QUERY: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{id isResolved isOutdated path line diffSide comments(first:50){nodes{id databaseId author{login} body createdAt}}}}}}}}";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -123,6 +123,7 @@ pub struct PrDetail {
     pub body: String,
     pub head_ref_oid: String,
     pub merge_state_status: Option<String>,
+    pub is_cross_repository: bool,
     pub commits: Vec<PrCommit>,
     pub files: Vec<PrFile>,
     pub comments: Vec<PrComment>,
@@ -314,6 +315,10 @@ pub fn parse_pr_detail(json: &str) -> Result<PrDetail, ApiError> {
         body: str_field(&v, "body"),
         head_ref_oid: str_field(&v, "headRefOid"),
         merge_state_status: opt_str(&v, "mergeStateStatus"),
+        is_cross_repository: v
+            .get("isCrossRepository")
+            .and_then(|b| b.as_bool())
+            .unwrap_or(false),
         commits,
         files,
         comments,
@@ -769,10 +774,7 @@ pub fn for_branch(client: &GhClient, cwd: &Path, branch: &str) -> Result<Option<
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let out = client.run(&refs, cwd)?;
     let prs = parse_pr_list(&out.stdout)?;
-    if let Some(open) = prs.iter().find(|pr| pr.state == "OPEN") {
-        return Ok(Some(open.clone()));
-    }
-    Ok(prs.into_iter().next())
+    Ok(prs.into_iter().find(|pr| pr.state == "OPEN"))
 }
 
 pub fn view(
@@ -859,20 +861,81 @@ pub fn resolve_thread(
     run_args(client, cwd, &args)
 }
 
+/// Result of a multi-step write: every command that actually ran with its
+/// real exit code (for the CLI log), plus the failure if any step failed.
+pub struct WriteOutcome {
+    pub executed: Vec<(Vec<String>, i32)>,
+    pub error: Option<ApiError>,
+}
+
+fn run_logged(client: &GhClient, cwd: &Path, args: &[String]) -> (i32, Option<ApiError>) {
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    match client.run_raw(&refs, cwd) {
+        Ok(out) if out.code == 0 => (0, None),
+        Ok(out) => (out.code, Some(super::gh_command_failed(&out))),
+        Err(error) => (1, Some(error)),
+    }
+}
+
+/// Fork PRs must not delete a branch in the base repo, so the deletion is
+/// skipped unless `gh pr view --json isCrossRepository` confirms a same-repo
+/// head (a failed check also skips deletion).
 fn delete_branch_after(
     client: &GhClient,
     cwd: &Path,
     repo: &GhRepoInfo,
+    number: u64,
     head_branch: &str,
-) -> Result<Vec<String>, ApiError> {
-    let args = delete_remote_branch_args(repo, head_branch);
-    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    if let Err(error) = client.run(&refs, cwd) {
-        let detail = error.detail.unwrap_or_default();
-        return Err(ApiError::new("gh_command_failed")
-            .with_detail(format!("merged but branch delete failed: {detail}")));
+) -> Option<(Vec<String>, i32, Option<ApiError>)> {
+    #[derive(Deserialize)]
+    struct CrossRepo {
+        #[serde(rename = "isCrossRepository")]
+        is_cross_repository: bool,
     }
-    Ok(args)
+    let number_arg = number.to_string();
+    let probe = client.run_json::<CrossRepo>(
+        &["pr", "view", &number_arg, "--json", "isCrossRepository"],
+        cwd,
+    );
+    if !matches!(probe, Ok(CrossRepo { is_cross_repository: false })) {
+        return None;
+    }
+    let args = delete_remote_branch_args(repo, head_branch);
+    let (code, error) = run_logged(client, cwd, &args);
+    let error = error.map(|error| {
+        let detail = error.detail.unwrap_or_default();
+        ApiError::new("gh_command_failed")
+            .with_detail(format!("merged but branch delete failed: {detail}"))
+    });
+    Some((args, code, error))
+}
+
+fn finish_write(
+    client: &GhClient,
+    cwd: &Path,
+    repo: &GhRepoInfo,
+    number: u64,
+    mut executed: Vec<(Vec<String>, i32)>,
+    delete_branch: bool,
+    head_branch: &str,
+) -> WriteOutcome {
+    if delete_branch {
+        if let Some((args, code, error)) =
+            delete_branch_after(client, cwd, repo, number, head_branch)
+        {
+            executed.push((args, code));
+            if let Some(error) = error {
+                return WriteOutcome {
+                    executed,
+                    error: Some(error),
+                };
+            }
+        }
+    }
+    WriteOutcome {
+        executed,
+        error: None,
+    }
 }
 
 pub fn merge(
@@ -883,14 +946,25 @@ pub fn merge(
     method: &str,
     delete_branch: bool,
     head_branch: &str,
-) -> Result<Vec<Vec<String>>, ApiError> {
-    let merge_argv = merge_args(number, method)?;
-    run_args(client, cwd, &merge_argv)?;
-    let mut executed = vec![merge_argv];
-    if delete_branch {
-        executed.push(delete_branch_after(client, cwd, repo, head_branch)?);
+) -> WriteOutcome {
+    let merge_argv = match merge_args(number, method) {
+        Ok(argv) => argv,
+        Err(error) => {
+            return WriteOutcome {
+                executed: Vec::new(),
+                error: Some(error),
+            }
+        }
+    };
+    let (code, error) = run_logged(client, cwd, &merge_argv);
+    let mut executed = vec![(merge_argv, code)];
+    if let Some(error) = error {
+        return WriteOutcome {
+            executed,
+            error: Some(error),
+        };
     }
-    Ok(executed)
+    finish_write(client, cwd, repo, number, executed.split_off(0), delete_branch, head_branch)
 }
 
 pub fn close(
@@ -900,14 +974,17 @@ pub fn close(
     number: u64,
     delete_branch: bool,
     head_branch: &str,
-) -> Result<Vec<Vec<String>>, ApiError> {
+) -> WriteOutcome {
     let close_argv = close_args(number);
-    run_args(client, cwd, &close_argv)?;
-    let mut executed = vec![close_argv];
-    if delete_branch {
-        executed.push(delete_branch_after(client, cwd, repo, head_branch)?);
+    let (code, error) = run_logged(client, cwd, &close_argv);
+    let executed = vec![(close_argv, code)];
+    if let Some(error) = error {
+        return WriteOutcome {
+            executed,
+            error: Some(error),
+        };
     }
-    Ok(executed)
+    finish_write(client, cwd, repo, number, executed, delete_branch, head_branch)
 }
 
 pub fn reopen(client: &GhClient, cwd: &Path, number: u64) -> Result<(), ApiError> {
@@ -1146,6 +1223,10 @@ mod tests {
         assert_eq!(pr.number, 2);
         let (c, _) = client(vec![crate::github::test_support::ok("[]")]);
         assert_eq!(for_branch(&c, Path::new("/repo"), "feat/x").unwrap(), None);
+        // closed/merged PRs do not count: the branch has no active PR
+        let closed = r#"[{"number":1,"title":"old","state":"CLOSED","isDraft":false,"author":{"login":"a"},"headRefName":"h","baseRefName":"b","url":"u","createdAt":"c","updatedAt":"u","reviewDecision":null,"mergeable":null,"statusCheckRollup":[]}]"#;
+        let (c, _) = client(vec![crate::github::test_support::ok(closed)]);
+        assert_eq!(for_branch(&c, Path::new("/repo"), "feat/x").unwrap(), None);
     }
 
     #[test]
@@ -1176,25 +1257,45 @@ mod tests {
         assert_eq!(fake.last_call(), diff_args(12));
     }
 
+    const NOT_FORK: &str = r#"{"isCrossRepository":false}"#;
+    const FORK: &str = r#"{"isCrossRepository":true}"#;
+
     #[test]
     fn merge_never_passes_delete_branch_flag() {
         let (c, fake) = client(vec![
             crate::github::test_support::ok(""),
+            crate::github::test_support::ok(NOT_FORK),
             crate::github::test_support::ok(""),
         ]);
-        let executed = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x").unwrap();
+        let outcome = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x");
+        assert!(outcome.error.is_none());
+        let calls = fake.calls.lock().unwrap().clone();
+        assert_eq!(calls.len(), 3);
+        assert_eq!(calls[0], vec!["pr", "merge", "12", "--squash"]);
+        assert_eq!(calls[1], vec!["pr", "view", "12", "--json", "isCrossRepository"]);
+        assert_eq!(calls[2], delete_remote_branch_args(&repo(), "feat/x"));
+        assert!(calls.iter().all(|call| !call.iter().any(|arg| arg == "--delete-branch")));
+        assert_eq!(outcome.executed.len(), 2);
+    }
+
+    #[test]
+    fn merge_skips_delete_for_fork_prs() {
+        let (c, fake) = client(vec![
+            crate::github::test_support::ok(""),
+            crate::github::test_support::ok(FORK),
+        ]);
+        let outcome = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x");
+        assert!(outcome.error.is_none());
         let calls = fake.calls.lock().unwrap().clone();
         assert_eq!(calls.len(), 2);
-        assert_eq!(calls[0], vec!["pr", "merge", "12", "--squash"]);
-        assert_eq!(calls[1], delete_remote_branch_args(&repo(), "feat/x"));
-        assert!(calls.iter().all(|call| !call.iter().any(|arg| arg == "--delete-branch")));
-        assert_eq!(executed.len(), 2);
+        assert_eq!(outcome.executed.len(), 1);
     }
 
     #[test]
     fn merge_without_delete_branch_runs_single_command() {
         let (c, fake) = client(vec![crate::github::test_support::ok("")]);
-        merge(&c, Path::new("/repo"), &repo(), 12, "squash", false, "feat/x").unwrap();
+        let outcome = merge(&c, Path::new("/repo"), &repo(), 12, "squash", false, "feat/x");
+        assert!(outcome.error.is_none());
         assert_eq!(fake.calls.lock().unwrap().len(), 1);
     }
 
@@ -1204,21 +1305,29 @@ mod tests {
             crate::github::test_support::fail(1, "protected branch"),
             crate::github::test_support::ok(""),
         ]);
-        let err = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x").unwrap_err();
+        let outcome = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x");
+        let err = outcome.error.expect("merge failure");
         assert_eq!(err.code, "gh_command_failed");
         assert!(err.detail.unwrap_or_default().contains("protected branch"));
         assert_eq!(fake.calls.lock().unwrap().len(), 1);
+        assert_eq!(outcome.executed.len(), 1);
+        assert_eq!(outcome.executed[0].1, 1);
     }
 
     #[test]
     fn delete_failure_reports_merged_but_delete_failed() {
         let (c, _) = client(vec![
             crate::github::test_support::ok(""),
+            crate::github::test_support::ok(NOT_FORK),
             crate::github::test_support::fail(1, "404 Not Found"),
         ]);
-        let err = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x").unwrap_err();
+        let outcome = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x");
+        let err = outcome.error.expect("delete failure");
         assert_eq!(err.code, "gh_command_failed");
         assert!(err.detail.unwrap_or_default().starts_with("merged but branch delete failed"));
+        assert_eq!(outcome.executed.len(), 2);
+        assert_eq!(outcome.executed[0].1, 0);
+        assert_eq!(outcome.executed[1].1, 1);
     }
 
     #[test]
