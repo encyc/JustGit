@@ -3,6 +3,7 @@ pub mod commands;
 pub mod conflict;
 pub mod exec;
 pub mod git;
+pub mod github;
 pub mod i18n;
 pub mod log;
 pub mod models;
