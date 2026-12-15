@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
-import { GitCommitHorizontal } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { GitCommitHorizontal, X } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
+import { useI18n } from "../i18n/useI18n";
+import { InlineDetailsPanel } from "./InlineDetailsPanel";
 
 export const LANE_COLORS = [
   "#38BDF8",
@@ -13,7 +15,9 @@ export const LANE_COLORS = [
 
 export const ROW_HEIGHT = 34;
 export const LANE_SPACING = 16;
+export const EXPANDED_HEIGHT = 264;
 const BRANCH_COL_WIDTH = 132;
+const WIP_KEY = "__wip__";
 
 export interface LayoutInput {
   hash: string;
@@ -116,8 +120,23 @@ function laneColor(lane: number): string {
 }
 
 export function GitGraph() {
-  const { snapshot, simulation, selectedTarget, selectTarget } = useJustGitStore();
+  const {
+    snapshot,
+    simulation,
+    selectedTarget,
+    selectTarget,
+    focusedBranch,
+    setFocusedBranch,
+  } = useJustGitStore();
+  const { t } = useI18n();
   const [showPreview, setShowPreview] = useState(true);
+  const [expandedKey, setExpandedKey] = useState<string | null>(() =>
+    selectedTarget.type === "wip" ? WIP_KEY : selectedTarget.hash
+  );
+
+  useEffect(() => {
+    setExpandedKey(selectedTarget.type === "wip" ? WIP_KEY : selectedTarget.hash);
+  }, [selectedTarget]);
 
   const realCommits = snapshot?.commits ?? [];
   const activeFiles = snapshot?.activeStatus.files ?? [];
@@ -146,9 +165,9 @@ export function GitGraph() {
       hash: v.hash,
       shortHash: v.shortHash,
       message: v.message,
-      author: "计划预览",
-      date: "Apply 后生成",
-      refs: [`预览 → ${v.branch}`],
+      author: t("graph.previewAuthor"),
+      date: t("graph.previewDate"),
+      refs: [t("graph.previewRef", { branch: v.branch })],
       parents: v.parents,
     }));
     const realRows: DisplayRow[] = realCommits.map((c) => ({
@@ -166,52 +185,82 @@ export function GitGraph() {
       ...row,
       layoutIndex: idx,
     }));
-  }, [virtualCommits, realCommits]);
+  }, [virtualCommits, realCommits, t]);
 
   const displayRows: DisplayRow[] = useMemo(() => {
     const wip: DisplayRow[] = hasWip
       ? [
           {
-            key: "__wip__",
+            key: WIP_KEY,
             kind: "wip",
-            message: `${activeFiles.length} 个文件有改动`,
+            message: t("graph.wipSummary", { count: activeFiles.length }),
             author: "",
             date: "",
-            refs: ["// WIP"],
+            refs: [t("graph.wip")],
             parents: [],
           },
         ]
       : [];
     return [...wip, ...layoutRows];
-  }, [hasWip, activeFiles.length, layoutRows]);
+  }, [hasWip, activeFiles.length, layoutRows, t]);
+
+  const reachable = useMemo(() => {
+    if (!focusedBranch) return null;
+    const branch = snapshot?.branches.find((b) => b.name === focusedBranch);
+    if (!branch) return null;
+    const parentMap = new Map(realCommits.map((c) => [c.hash, c.parents]));
+    const visited = new Set<string>();
+    const stack = [branch.headOid];
+    while (stack.length > 0) {
+      const current = stack.pop() as string;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      const parents = parentMap.get(current) ?? [];
+      for (const parent of parents) {
+        if (!visited.has(parent)) stack.push(parent);
+      }
+    }
+    return visited;
+  }, [focusedBranch, snapshot?.branches, realCommits]);
 
   const laneCount = Math.max(layout.maxLanes, 1);
   const svgWidth = Math.max(56, laneCount * LANE_SPACING + 24);
-  const totalHeight = displayRows.length * ROW_HEIGHT;
   const offset = hasWip ? 1 : 0;
   const laneX = (lane: number) => 14 + lane * LANE_SPACING;
-  const rowCenterY = (displayIndex: number) =>
-    displayIndex * ROW_HEIGHT + ROW_HEIGHT / 2;
+
+  const rowHeights = displayRows.map(
+    (row) => ROW_HEIGHT + (expandedKey === row.key ? EXPANDED_HEIGHT : 0)
+  );
+  const rowTops: number[] = [];
+  let runningTop = 0;
+  for (const height of rowHeights) {
+    rowTops.push(runningTop);
+    runningTop += height;
+  }
+  const totalHeight = runningTop;
+  const centerY = (displayIndex: number) =>
+    rowTops[displayIndex] + ROW_HEIGHT / 2;
 
   const headLayoutIndex = layoutRows.findIndex(
     (r) => r.kind === "commit" && r.hash === headOid
   );
   const headLane =
-    headLayoutIndex >= 0 ? layout.nodeLanes[headLayoutIndex] : (layout.nodeLanes[0] ?? 0);
+    headLayoutIndex >= 0
+      ? layout.nodeLanes[headLayoutIndex]
+      : (layout.nodeLanes[0] ?? 0);
   const headDisplayIndex = headLayoutIndex >= 0 ? headLayoutIndex + offset : offset;
 
-  const isSelected = (row: DisplayRow) => {
-    if (row.kind === "wip") return selectedTarget.type === "wip";
-    if (row.kind === "commit" && selectedTarget.type === "commit") {
-      return selectedTarget.hash === row.hash;
-    }
-    return false;
-  };
-
   const handleRowClick = (row: DisplayRow) => {
+    if (row.kind === "virtual") return;
+    if (expandedKey === row.key) {
+      setExpandedKey(null);
+      return;
+    }
     if (row.kind === "wip") {
+      setExpandedKey(WIP_KEY);
       selectTarget({ type: "wip" });
-    } else if (row.kind === "commit" && row.hash) {
+    } else if (row.hash) {
+      setExpandedKey(row.hash);
       selectTarget({ type: "commit", hash: row.hash });
     }
   };
@@ -219,35 +268,52 @@ export function GitGraph() {
   return (
     <div className="flex flex-col h-full min-w-0 bg-canvas">
       <div className="h-8 px-3 border-b border-subtle bg-surface/60 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 text-xs text-ink-muted">
-          <GitCommitHorizontal className="w-3.5 h-3.5 text-lane-0" />
-          <span className="font-medium text-ink">提交图谱</span>
+        <div className="flex items-center gap-2 text-xs text-ink-muted min-w-0">
+          <GitCommitHorizontal className="w-3.5 h-3.5 text-lane-0 shrink-0" />
+          <span className="font-medium text-ink shrink-0">
+            {t("graph.title")}
+          </span>
           {virtualCommits.length > 0 && (
-            <span className="px-1.5 py-0.5 rounded bg-preview/15 text-preview text-[10px] border border-preview/40">
-              +{virtualCommits.length} 个预览节点
+            <span className="px-1.5 py-0.5 rounded bg-preview/15 text-preview text-[10px] border border-preview/40 shrink-0">
+              {t("graph.previewBadge", { count: virtualCommits.length })}
+            </span>
+          )}
+          {focusedBranch && (
+            <span className="px-1.5 py-0.5 rounded bg-wip/10 text-wip text-[10px] border border-wip/40 flex items-center gap-1 min-w-0">
+              <span className="truncate">
+                {t("graph.focusChip", { branch: focusedBranch })}
+              </span>
+              <button
+                onClick={() => setFocusedBranch(null)}
+                title={t("graph.clearFocus")}
+                aria-label={t("graph.clearFocus")}
+                className="hover:text-ink cursor-pointer"
+              >
+                <X className="w-2.5 h-2.5" />
+              </button>
             </span>
           )}
         </div>
-        <div className="flex items-center gap-0.5 bg-canvas p-0.5 rounded-md border border-subtle text-[11px]">
+        <div className="flex items-center gap-0.5 bg-canvas p-0.5 rounded-md border border-subtle text-[11px] shrink-0">
           <button
             onClick={() => setShowPreview(false)}
-            className={`px-2 py-0.5 rounded transition ${
+            className={`px-2 py-0.5 rounded transition cursor-pointer ${
               !showPreview
                 ? "bg-elevated text-ink"
                 : "text-ink-muted hover:text-ink"
             }`}
           >
-            仅看当前（对比前）
+            {t("graph.before")}
           </button>
           <button
             onClick={() => setShowPreview(true)}
-            className={`px-2 py-0.5 rounded transition ${
+            className={`px-2 py-0.5 rounded transition cursor-pointer ${
               showPreview
                 ? "bg-elevated text-ink"
                 : "text-ink-muted hover:text-ink"
             }`}
           >
-            叠加预览（对比后）
+            {t("graph.after")}
           </button>
         </div>
       </div>
@@ -255,16 +321,21 @@ export function GitGraph() {
       <div className="flex-1 overflow-auto">
         {displayRows.length === 0 ? (
           <div className="text-xs text-ink-dim text-center py-12">
-            当前仓库还没有提交记录。
+            {t("graph.empty")}
           </div>
         ) : (
           <div
             className="relative"
-            style={{ minWidth: BRANCH_COL_WIDTH + svgWidth + 320 }}
+            style={{ minWidth: BRANCH_COL_WIDTH + svgWidth + 96 }}
           >
             <div className="relative" style={{ height: totalHeight }}>
               {displayRows.map((row, displayIndex) => {
-                const selected = isSelected(row);
+                const selected =
+                  row.kind === "wip"
+                    ? selectedTarget.type === "wip"
+                    : row.kind === "commit" &&
+                      selectedTarget.type === "commit" &&
+                      selectedTarget.hash === row.hash;
                 const nodeLane =
                   row.layoutIndex !== undefined
                     ? layout.nodeLanes[row.layoutIndex]
@@ -275,103 +346,128 @@ export function GitGraph() {
                     : row.kind === "virtual"
                       ? "#818CF8"
                       : laneColor(nodeLane ?? 0);
+                const expanded = expandedKey === row.key;
+                const dimmed =
+                  row.kind === "commit" &&
+                  reachable !== null &&
+                  !reachable.has(row.hash ?? "");
                 return (
                   <div
                     key={row.key}
-                    data-testid={
-                      row.kind === "virtual"
-                        ? "virtual-commit-node"
-                        : row.kind === "wip"
-                          ? "wip-row"
-                          : "real-commit-node"
-                    }
-                    onClick={() => handleRowClick(row)}
-                    className={`flex items-center absolute left-0 right-0 transition-colors ${
-                      row.kind === "virtual"
-                        ? "cursor-default"
-                        : "cursor-pointer"
-                    } ${
-                      selected
-                        ? "bg-elevated"
-                        : row.kind === "wip"
-                          ? "bg-wip/[0.06] hover:bg-wip/[0.1]"
-                          : row.kind === "virtual"
-                            ? "bg-preview/[0.04]"
-                            : "hover:bg-elevated/50"
-                    }`}
+                    className="absolute left-0 right-0"
                     style={{
-                      top: displayIndex * ROW_HEIGHT,
-                      height: ROW_HEIGHT,
+                      top: rowTops[displayIndex],
+                      height: rowHeights[displayIndex],
                     }}
                   >
                     <div
-                      className="shrink-0 px-2 flex items-center gap-1 overflow-hidden"
-                      style={{ width: BRANCH_COL_WIDTH }}
+                      data-testid={
+                        row.kind === "virtual"
+                          ? "virtual-commit-node"
+                          : row.kind === "wip"
+                            ? "wip-row"
+                            : "real-commit-node"
+                      }
+                      onClick={() => handleRowClick(row)}
+                      className={`flex items-center overflow-hidden transition-colors ${
+                        row.kind === "virtual"
+                          ? "cursor-default"
+                          : "cursor-pointer"
+                      } ${dimmed ? "opacity-35" : ""} ${
+                        selected
+                          ? "bg-elevated"
+                          : row.kind === "wip"
+                            ? "bg-wip/[0.06] hover:bg-wip/[0.1]"
+                            : row.kind === "virtual"
+                              ? "bg-preview/[0.04]"
+                              : "hover:bg-elevated/50"
+                      }`}
+                      style={{ height: ROW_HEIGHT }}
                     >
-                      {row.refs.slice(0, 2).map((ref) => {
-                        const label =
-                          row.kind === "commit"
-                            ? ref.replace(/^HEAD -> /, "")
-                            : ref;
-                        return (
+                      <div
+                        className="shrink-0 px-2 flex items-center gap-1 overflow-hidden"
+                        style={{ width: BRANCH_COL_WIDTH }}
+                      >
+                        {row.refs.slice(0, 2).map((ref) => {
+                          const label =
+                            row.kind === "commit"
+                              ? ref.replace(/^HEAD -> /, "")
+                              : ref;
+                          return (
+                            <span
+                              key={ref}
+                              title={ref}
+                              className="px-1.5 py-0.5 rounded text-[10px] font-mono truncate max-w-[112px] border"
+                              style={{
+                                color,
+                                borderColor: `${color}66`,
+                                backgroundColor: `${color}1A`,
+                                borderStyle:
+                                  row.kind === "virtual" ? "dashed" : "solid",
+                              }}
+                            >
+                              {label}
+                            </span>
+                          );
+                        })}
+                      </div>
+
+                      <div
+                        className="shrink-0 h-full"
+                        style={{ width: svgWidth }}
+                      />
+
+                      <div className="flex-1 min-w-0 flex items-center justify-between gap-3 pr-3">
+                        <div className="min-w-0 flex items-center gap-2">
                           <span
-                            key={ref}
-                            title={ref}
-                            className="px-1.5 py-0.5 rounded text-[10px] font-mono truncate max-w-[112px] border"
-                            style={{
-                              color,
-                              borderColor: `${color}66`,
-                              backgroundColor: `${color}1A`,
-                              borderStyle:
-                                row.kind === "virtual" ? "dashed" : "solid",
-                            }}
+                            className={`truncate text-xs ${
+                              row.kind === "virtual"
+                                ? "text-preview"
+                                : row.kind === "wip"
+                                  ? "text-wip"
+                                  : "text-ink"
+                            }`}
                           >
-                            {label}
+                            {row.message}
                           </span>
-                        );
-                      })}
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0 text-[11px]">
+                          {row.shortHash && (
+                            <span className="font-mono text-ink-dim">
+                              {row.shortHash}
+                            </span>
+                          )}
+                          {row.author && (
+                            <span className="text-ink-muted max-w-[96px] truncate">
+                              {row.author}
+                            </span>
+                          )}
+                          {row.date && row.kind === "commit" && (
+                            <span
+                              className="text-ink-dim hidden xl:inline max-w-[120px] truncate"
+                              title={row.date}
+                            >
+                              {row.date.slice(0, 16).replace("T", " ")}
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </div>
 
-                    <div
-                      className="shrink-0 h-full"
-                      style={{ width: svgWidth }}
-                    />
-
-                    <div className="flex-1 min-w-0 flex items-center justify-between gap-3 pr-3">
-                      <div className="min-w-0 flex items-center gap-2">
-                        <span
-                          className={`truncate text-xs ${
-                            row.kind === "virtual"
-                              ? "text-preview"
-                              : row.kind === "wip"
-                                ? "text-wip"
-                                : "text-ink"
-                          }`}
-                        >
-                          {row.message}
-                        </span>
+                    {expanded && (
+                      <div
+                        style={{ height: EXPANDED_HEIGHT }}
+                        className="overflow-y-auto"
+                      >
+                        <InlineDetailsPanel
+                          target={
+                            row.kind === "wip"
+                              ? { type: "wip" }
+                              : { type: "commit", hash: row.hash ?? "" }
+                          }
+                        />
                       </div>
-                      <div className="flex items-center gap-3 shrink-0 text-[11px]">
-                        {row.shortHash && (
-                          <span className="font-mono text-ink-dim">
-                            {row.shortHash}
-                          </span>
-                        )}
-                        {row.author && (
-                          <span className="text-ink-muted max-w-[96px] truncate">
-                            {row.author}
-                          </span>
-                        )}
-                        {row.date && row.kind === "commit" && (
-                          <span
-                            className="text-ink-dim hidden xl:inline max-w-[120px] truncate"
-                            title={row.date}
-                          >
-                            {row.date.slice(0, 16).replace("T", " ")}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                    )}
                   </div>
                 );
               })}
@@ -388,14 +484,19 @@ export function GitGraph() {
                 aria-hidden="true"
               >
                 {layout.passThroughs.map((pt, i) => {
-                  const y = rowCenterY(pt.row + offset);
+                  const display = pt.row + offset;
+                  const y = centerY(display);
+                  const nextY =
+                    display + 1 < displayRows.length
+                      ? centerY(display + 1)
+                      : y + ROW_HEIGHT / 2;
                   return (
                     <line
                       key={`pass-${i}`}
                       x1={laneX(pt.lane)}
-                      y1={y - ROW_HEIGHT / 2}
+                      y1={y}
                       x2={laneX(pt.lane)}
-                      y2={y + ROW_HEIGHT / 2}
+                      y2={nextY}
                       stroke={laneColor(pt.lane)}
                       strokeWidth={2}
                       strokeLinecap="round"
@@ -405,7 +506,7 @@ export function GitGraph() {
 
                 {layout.edges.map((edge, i) => {
                   const fromDisplay = edge.fromRow + offset;
-                  const fromY = rowCenterY(fromDisplay);
+                  const fromY = centerY(fromDisplay);
                   const x1 = laneX(edge.fromLane);
                   const x2 = laneX(edge.toLane);
                   const isVirtualEdge =
@@ -414,8 +515,11 @@ export function GitGraph() {
                     ? "#818CF8"
                     : laneColor(edge.fromLane);
                   const dash = isVirtualEdge ? "5 4" : undefined;
+                  const fromExpanded =
+                    displayRows[fromDisplay]?.key === expandedKey;
+                  const toDisplay = fromDisplay + (fromExpanded ? 2 : 1);
 
-                  if (fromDisplay >= displayRows.length - 1) {
+                  if (toDisplay >= displayRows.length) {
                     return (
                       <line
                         key={`edge-${i}`}
@@ -431,7 +535,7 @@ export function GitGraph() {
                     );
                   }
 
-                  const toY = fromY + ROW_HEIGHT;
+                  const toY = centerY(toDisplay);
                   if (x1 === x2) {
                     return (
                       <line
@@ -467,9 +571,9 @@ export function GitGraph() {
                 {hasWip && headLayoutIndex >= 0 && (
                   <line
                     x1={laneX(headLane)}
-                    y1={rowCenterY(0)}
+                    y1={centerY(0)}
                     x2={laneX(headLane)}
-                    y2={rowCenterY(headDisplayIndex)}
+                    y2={centerY(headDisplayIndex)}
                     stroke="#F59E0B"
                     strokeWidth={1.5}
                     strokeDasharray="4 3"
@@ -480,7 +584,7 @@ export function GitGraph() {
                   const displayIndex = (row.layoutIndex ?? 0) + offset;
                   const lane = layout.nodeLanes[row.layoutIndex ?? 0] ?? 0;
                   const cx = laneX(lane);
-                  const cy = rowCenterY(displayIndex);
+                  const cy = centerY(displayIndex);
                   if (row.kind === "virtual") {
                     return (
                       <circle
@@ -488,7 +592,7 @@ export function GitGraph() {
                         cx={cx}
                         cy={cy}
                         r={4.5}
-                        fill="#16191F"
+                        fill="var(--bg-canvas)"
                         stroke="#818CF8"
                         strokeWidth={2}
                         strokeDasharray="3 2"
@@ -518,9 +622,9 @@ export function GitGraph() {
                 {hasWip && (
                   <circle
                     cx={laneX(headLane)}
-                    cy={rowCenterY(0)}
+                    cy={centerY(0)}
                     r={4.5}
-                    fill="#16191F"
+                    fill="var(--bg-canvas)"
                     stroke="#F59E0B"
                     strokeWidth={2}
                     strokeDasharray="3 2"

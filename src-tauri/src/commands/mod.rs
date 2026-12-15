@@ -5,8 +5,10 @@ use crate::git::{
     BranchInfo, CommitFileEntry, CommitNode, GitAdapter, GitVersion, RepoLockRegistry,
     WorktreeInfo, WorktreeStatus,
 };
+use crate::i18n::ApiError;
 use crate::log::{CliLogStore, CommandLogEntry};
 use crate::models::{GitOperation, OperationExplanation};
+use crate::settings::{Settings, SettingsStore};
 use crate::sim::{RepoFingerprint, SimulationEngine, SimulationResult};
 use crate::watcher::RepoWatcher;
 use chrono::Utc;
@@ -22,6 +24,7 @@ pub struct AppState {
     pub log_store: Arc<CliLogStore>,
     pub executor: PlanExecutor,
     pub watcher: RepoWatcher,
+    pub settings: SettingsStore,
 }
 
 impl AppState {
@@ -44,7 +47,7 @@ impl AppState {
                 timestamp: Utc::now().to_rfc3339(),
                 repo_path: normalized_repo,
                 op_kind: ev.op_kind,
-                summary_zh: ev.summary_zh,
+                summary: ev.summary,
                 command: cmd,
                 args: ev.args,
                 exit_code: ev.exit_code,
@@ -60,6 +63,7 @@ impl AppState {
             log_store,
             executor,
             watcher: RepoWatcher::new(),
+            settings: SettingsStore::default_store(),
         }
     }
 }
@@ -77,16 +81,19 @@ pub struct RepoSnapshot {
 }
 
 #[tauri::command]
-pub fn pick_repository_folder() -> Result<Option<String>, String> {
+pub fn pick_repository_folder(state: State<'_, AppState>) -> Result<Option<String>, ApiError> {
     #[cfg(target_os = "macos")]
     {
+        let locale = state.settings.load().global.locale;
+        let script = if locale == "en-US" {
+            "POSIX path of (choose folder with prompt \"Select a local Git repository folder\")"
+        } else {
+            "POSIX path of (choose folder with prompt \"选择本地 Git 仓库目录\")"
+        };
         let out = std::process::Command::new("osascript")
-            .args([
-                "-e",
-                "POSIX path of (choose folder with prompt \"选择本地 Git 仓库目录\")",
-            ])
+            .args(["-e", script])
             .output()
-            .map_err(|e| format!("无法打开文件夹选择器: {}", e))?;
+            .map_err(|e| ApiError::new("folder_picker_failed").with_detail(e.to_string()))?;
         if !out.status.success() {
             return Ok(None);
         }
@@ -99,13 +106,24 @@ pub fn pick_repository_folder() -> Result<Option<String>, String> {
     }
     #[cfg(not(target_os = "macos"))]
     {
+        let _ = state;
         Ok(None)
     }
 }
 
 #[tauri::command]
-pub fn check_git_version(state: State<'_, AppState>) -> Result<GitVersion, String> {
-    state.adapter.check_version().map_err(|e| e.to_string())
+pub fn get_settings(state: State<'_, AppState>) -> Result<Settings, ApiError> {
+    Ok(state.settings.load())
+}
+
+#[tauri::command]
+pub fn save_settings(settings: Settings, state: State<'_, AppState>) -> Result<(), ApiError> {
+    state.settings.save(&settings)
+}
+
+#[tauri::command]
+pub fn check_git_version(state: State<'_, AppState>) -> Result<GitVersion, ApiError> {
+    state.adapter.check_version().map_err(ApiError::from)
 }
 
 #[tauri::command]
@@ -113,7 +131,7 @@ pub async fn open_repository(
     repo_path: String,
     app_handle: tauri::AppHandle,
     state: State<'_, AppState>,
-) -> Result<RepoSnapshot, String> {
+) -> Result<RepoSnapshot, ApiError> {
     let path = PathBuf::from(&repo_path);
     let mut watch_roots = vec![path.clone()];
     if let Ok(common_dir) = state.adapter.get_common_dir(&path) {
@@ -135,7 +153,7 @@ pub async fn get_repo_snapshot(
     repo_path: String,
     active_worktree: Option<String>,
     state: State<'_, AppState>,
-) -> Result<RepoSnapshot, String> {
+) -> Result<RepoSnapshot, ApiError> {
     let path = PathBuf::from(&repo_path);
     let wt = active_worktree.map(PathBuf::from);
     build_snapshot(&state, &path, wt).await
@@ -145,33 +163,33 @@ async fn build_snapshot(
     state: &State<'_, AppState>,
     repo_path: &PathBuf,
     active_wt: Option<PathBuf>,
-) -> Result<RepoSnapshot, String> {
+) -> Result<RepoSnapshot, ApiError> {
     let common_dir = state
         .adapter
         .get_common_dir(repo_path)
-        .map_err(|e| e.to_string())?;
+        .map_err(ApiError::from)?;
     let worktrees = state
         .adapter
         .list_worktrees(repo_path)
-        .map_err(|e| e.to_string())?;
+        .map_err(ApiError::from)?;
     let branches = state
         .adapter
         .list_branches(repo_path)
-        .map_err(|e| e.to_string())?;
+        .map_err(ApiError::from)?;
     let commits = state
         .adapter
         .list_commits(repo_path, 200)
-        .map_err(|e| e.to_string())?;
+        .map_err(ApiError::from)?;
     let status_wt = active_wt.unwrap_or_else(|| repo_path.clone());
     let active_status = state
         .adapter
         .status(&status_wt)
-        .map_err(|e| e.to_string())?;
+        .map_err(ApiError::from)?;
     let recovery = state
         .executor
         .detect_recovery_state(repo_path)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(ApiError::from)?;
 
     Ok(RepoSnapshot {
         repo_path: repo_path.to_string_lossy().to_string(),
@@ -190,11 +208,11 @@ pub fn get_file_diff(
     file_path: String,
     staged: bool,
     state: State<'_, AppState>,
-) -> Result<String, String> {
+) -> Result<String, ApiError> {
     state
         .adapter
         .get_file_diff(&PathBuf::from(worktree_path), &file_path, staged)
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
@@ -202,11 +220,11 @@ pub fn get_commit_files(
     repo_path: String,
     commit_hash: String,
     state: State<'_, AppState>,
-) -> Result<Vec<CommitFileEntry>, String> {
+) -> Result<Vec<CommitFileEntry>, ApiError> {
     state
         .adapter
         .get_commit_files(&PathBuf::from(repo_path), &commit_hash)
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
@@ -215,11 +233,11 @@ pub fn get_commit_diff(
     commit_hash: String,
     file_path: String,
     state: State<'_, AppState>,
-) -> Result<String, String> {
+) -> Result<String, ApiError> {
     state
         .adapter
         .get_commit_diff(&PathBuf::from(repo_path), &commit_hash, &file_path)
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
@@ -232,11 +250,11 @@ pub fn simulate_plan(
     repo_path: String,
     ops: Vec<GitOperation>,
     state: State<'_, AppState>,
-) -> Result<SimulationResult, String> {
+) -> Result<SimulationResult, ApiError> {
     let engine = SimulationEngine::new(state.adapter.clone());
     engine
         .simulate_plan(&PathBuf::from(repo_path), &ops)
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
@@ -245,22 +263,22 @@ pub async fn apply_plan(
     expected_fingerprint: RepoFingerprint,
     ops: Vec<GitOperation>,
     state: State<'_, AppState>,
-) -> Result<ExecutionSnapshot, String> {
+) -> Result<ExecutionSnapshot, ApiError> {
     state
         .executor
         .apply_plan(&PathBuf::from(repo_path), &expected_fingerprint, ops)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
 pub fn get_conflicts(
     worktree_path: String,
     state: State<'_, AppState>,
-) -> Result<Vec<ConflictFileSummary>, String> {
+) -> Result<Vec<ConflictFileSummary>, ApiError> {
     let cm = ConflictManager::new(state.adapter.clone());
     cm.list_conflicts(&PathBuf::from(worktree_path))
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
@@ -268,10 +286,10 @@ pub fn get_conflict_stages(
     worktree_path: String,
     file_path: String,
     state: State<'_, AppState>,
-) -> Result<ConflictStages, String> {
+) -> Result<ConflictStages, ApiError> {
     let cm = ConflictManager::new(state.adapter.clone());
     cm.get_stages(&PathBuf::from(worktree_path), &file_path)
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
@@ -280,46 +298,46 @@ pub fn resolve_conflict_file(
     file_path: String,
     resolution: ConflictResolution,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<(), ApiError> {
     let cm = ConflictManager::new(state.adapter.clone());
     cm.resolve_file(&PathBuf::from(worktree_path), &file_path, resolution)
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
 pub async fn continue_plan(
     repo_path: String,
     state: State<'_, AppState>,
-) -> Result<ExecutionSnapshot, String> {
+) -> Result<ExecutionSnapshot, ApiError> {
     state
         .executor
         .continue_after_conflict(&PathBuf::from(repo_path))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
 pub async fn abort_current_step(
     repo_path: String,
     state: State<'_, AppState>,
-) -> Result<ExecutionSnapshot, String> {
+) -> Result<ExecutionSnapshot, ApiError> {
     state
         .executor
         .abort_current_step(&PathBuf::from(repo_path))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
 pub async fn rollback_whole_plan(
     repo_path: String,
     state: State<'_, AppState>,
-) -> Result<ExecutionSnapshot, String> {
+) -> Result<ExecutionSnapshot, ApiError> {
     state
         .executor
         .rollback_whole_plan(&PathBuf::from(repo_path))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
@@ -328,7 +346,7 @@ pub fn query_cli_logs(
     search: Option<String>,
     limit: Option<usize>,
     state: State<'_, AppState>,
-) -> Result<Vec<CommandLogEntry>, String> {
+) -> Result<Vec<CommandLogEntry>, ApiError> {
     let normalized = repo_path.and_then(|rp| {
         state
             .adapter
@@ -340,5 +358,5 @@ pub fn query_cli_logs(
     state
         .log_store
         .query(normalized.as_deref(), search.as_deref(), limit.unwrap_or(100))
-        .map_err(|e| e.to_string())
+        .map_err(ApiError::from)
 }

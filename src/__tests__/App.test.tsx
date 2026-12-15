@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import App from "../App";
 import { useJustGitStore } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
@@ -28,6 +28,8 @@ vi.mock("../api/tauri", () => ({
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
+  getSettings: vi.fn(),
+  saveSettings: vi.fn(),
 }));
 
 const snapshot: RepoSnapshot = {
@@ -96,6 +98,29 @@ beforeEach(() => {
   vi.mocked(tauriApi.getConflicts).mockResolvedValue([]);
   vi.mocked(tauriApi.getCommitFiles).mockResolvedValue([]);
   vi.mocked(tauriApi.getCommitDiff).mockResolvedValue("");
+  vi.mocked(tauriApi.getSettings).mockImplementation(async () => {
+    await Promise.resolve();
+    return useJustGitStore.getState().settings;
+  });
+  vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    writable: true,
+    value: 1440,
+  });
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: vi.fn().mockReturnValue({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }),
+  });
+  try {
+    localStorage.clear();
+  } catch {
+    // ignore
+  }
   useJustGitStore.setState({
     activeView: "projects",
     recentProjects: [],
@@ -109,11 +134,18 @@ beforeEach(() => {
     cliLogs: [],
     errorBanner: null,
     staleWarning: null,
-    toastMessage: null,
+    toast: null,
     gitVersion: null,
     gitVersionError: null,
     selectedTarget: { type: "wip" },
-    inspectorTab: "details",
+    selectedFile: null,
+    focusedBranch: null,
+    planSidebarOpen: true,
+    settings: {
+      version: 1,
+      global: { theme: "light", locale: "zh-CN" },
+      projects: {},
+    },
   });
 });
 
@@ -128,7 +160,7 @@ describe("App shell", () => {
     expect(screen.queryByText("提交图谱")).not.toBeInTheDocument();
   });
 
-  it("renders the 5-zone workspace when a project is active", () => {
+  it("renders the workspace with graph, diff, plan sidebar and CLI drawer", () => {
     useJustGitStore.setState({
       activeView: "workspace",
       repoPath: "/Users/mac/JustGit",
@@ -149,6 +181,10 @@ describe("App shell", () => {
     expect(screen.getByText("提交图谱")).toBeInTheDocument();
     expect(screen.getByText("工作区（Worktrees）")).toBeInTheDocument();
     expect(screen.getAllByText("// WIP").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("diff-viewer")).toBeInTheDocument();
+    expect(screen.getByText("Diff 查看器")).toBeInTheDocument();
+    expect(screen.getByTestId("plan-sidebar")).toBeInTheDocument();
+    expect(screen.getByText("操作计划队列")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /展开日志/ })).toBeInTheDocument();
     expect(screen.queryByText("选择你的 Git 项目")).not.toBeInTheDocument();
   });
@@ -178,12 +214,73 @@ describe("App shell", () => {
     expect(await screen.findByText(/所有冲突已解决/)).toBeInTheDocument();
   });
 
-  it("renders toast message", () => {
+  it("renders structured toast messages via the i18n dictionary", () => {
     useJustGitStore.setState({
       activeView: "projects",
-      toastMessage: "已完成：提交变更",
+      toast: { code: "app.toast.completed" },
     });
     render(<App />);
-    expect(screen.getByTestId("toast")).toHaveTextContent("已完成：提交变更");
+    expect(screen.getByTestId("toast")).toHaveTextContent("操作已成功执行");
+  });
+
+  it("switches theme and locale from the global settings popover", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "外观与语言" }));
+    expect(screen.getByTestId("global-settings-popover")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    await waitFor(() =>
+      expect(screen.getByText("Choose your Git project")).toBeInTheDocument()
+    );
+    await waitFor(() => expect(document.documentElement.lang).toBe("en-US"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Dark" }));
+    await waitFor(() =>
+      expect(document.documentElement.dataset.theme).toBe("dark")
+    );
+    expect(tauriApi.saveSettings).toHaveBeenLastCalledWith({
+      version: 1,
+      global: { theme: "dark", locale: "en-US" },
+      projects: {},
+    });
+  });
+
+  it("opens project settings modal and saves a validated worktree root", async () => {
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      activeWorktreePath: "/Users/mac/JustGit",
+      snapshot,
+      openTabs: [
+        {
+          path: "/Users/mac/JustGit",
+          name: "JustGit",
+          lastOpenedAt: "2026-12-15T10:00:00Z",
+        },
+      ],
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "项目设置" }));
+    expect(screen.getByText("Worktree 默认目录")).toBeInTheDocument();
+
+    const input = screen.getByPlaceholderText(".worktrees");
+    fireEvent.change(input, { target: { value: "../outside" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(
+      screen.getByText("请输入仓库内的相对路径（不能是绝对路径或包含 ..）。")
+    ).toBeInTheDocument();
+    expect(tauriApi.saveSettings).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: ".agents/worktree" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(tauriApi.saveSettings).toHaveBeenCalledWith({
+        version: 1,
+        global: { theme: "light", locale: "zh-CN" },
+        projects: {
+          "/Users/mac/JustGit/.git": { worktreeRoot: ".agents/worktree" },
+        },
+      })
+    );
   });
 });

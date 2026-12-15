@@ -7,15 +7,15 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum GitError {
-    #[error("无法执行 git 命令: {0}")]
+    #[error("failed to spawn git: {0}")]
     SpawnFailed(#[from] std::io::Error),
-    #[error("Git 命令执行失败 ({code}): {stderr}")]
+    #[error("git command failed ({code}): {stderr}")]
     CommandFailed { code: i32, stderr: String, stdout: String },
-    #[error("当前 Git 版本 {found} 过低，JustGit 需要 Git >= 2.38.0 以支持无工作区合并预检，请先升级 Git。")]
+    #[error("Git version {found} is too old; JustGit requires Git >= 2.38.0 for workspace-free merge preflight")]
     UnsupportedVersion { found: String },
-    #[error("无法解析 Git 版本输出: {0}")]
+    #[error("failed to parse git version output: {0}")]
     InvalidVersionOutput(String),
-    #[error("无效的仓库路径或状态解析失败: {0}")]
+    #[error("invalid repository path or failed to parse state: {0}")]
     ParseError(String),
 }
 
@@ -499,7 +499,7 @@ impl GitAdapter {
                 )
             })
         {
-            return Err(GitError::ParseError(format!("非法文件路径: {}", file_path)));
+            return Err(GitError::ParseError(format!("invalid file path: {}", file_path)));
         }
         let mut args = vec!["diff"];
         if staged {

@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CliLogDrawer } from "../components/CliLogDrawer";
 import { useJustGitStore } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
+import { translate } from "../i18n";
 
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
@@ -23,6 +24,8 @@ vi.mock("../api/tauri", () => ({
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
+  getSettings: vi.fn(),
+  saveSettings: vi.fn(),
 }));
 
 const logs = [
@@ -31,7 +34,7 @@ const logs = [
     timestamp: "2026-12-15T10:00:00Z",
     repoPath: "/repo",
     opKind: "merge",
-    summaryZh: "合并",
+    summary: { code: "exec.log.merge" },
     command: "git merge --no-ff feat/a",
     args: ["merge", "--no-ff", "feat/a"],
     exitCode: 0,
@@ -42,7 +45,7 @@ const logs = [
     timestamp: "2026-12-15T09:50:00Z",
     repoPath: "/repo",
     opKind: "commit",
-    summaryZh: "提交",
+    summary: { code: "exec.log.commit" },
     command: "git commit -m wip",
     args: ["commit", "-m", "wip"],
     exitCode: 0,
@@ -59,20 +62,20 @@ const simulation = {
     {
       opId: "op-1",
       status: "ready" as const,
-      messageZh: "预计合并",
+      message: { code: "sim.merge.clean", params: { targetBranch: "main", count: "2" } },
       predictedConflicts: [],
       diffSummary: [],
       explanation: {
-        titleZh: "Merge（No-FF）",
-        consequenceZh: "强制生成双父提交",
+        title: { code: "cli.merge.noff.title", params: { source: "feat/a", target: "main" } },
+        consequence: { code: "cli.merge.noff.consequence", params: { source: "feat/a", target: "main" } },
         reversibility: "safe" as const,
         commands: [
           {
             program: "git",
             args: ["merge", "--no-ff", "feat/a"],
             display: "git merge --no-ff feat/a",
-            summaryZh: "强制生成合并提交",
-            flags: [{ flag: "--no-ff", meaningZh: "禁止快进，保留分支轨迹" }],
+            summary: { code: "cli.merge.noff.summary" },
+            flags: [{ flag: "--no-ff", meaning: { code: "cli.merge.noff.flag" } }],
           },
         ],
       },
@@ -97,7 +100,9 @@ describe("CliLogDrawer", () => {
     expect(drawer).toHaveStyle({ height: "34px" });
     expect(screen.getByRole("button", { name: /展开日志/ })).toBeInTheDocument();
     expect(screen.getByText("git merge --no-ff feat/a")).toBeInTheDocument();
-    expect(screen.getByText("强制生成合并提交")).toBeInTheDocument();
+    expect(
+      screen.getByText(translate("zh-CN", "cli.merge.noff.summary"))
+    ).toBeInTheDocument();
     expect(screen.queryByText("即将执行的命令 (1)")).not.toBeInTheDocument();
     expect(screen.queryByText(/禁止快进/)).not.toBeInTheDocument();
   });
@@ -110,7 +115,8 @@ describe("CliLogDrawer", () => {
     expect(screen.getByRole("button", { name: /收起日志/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /即将执行的命令 \(1\)/ })).toBeInTheDocument();
     expect(screen.getAllByText("git merge --no-ff feat/a").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(/禁止快进，保留分支轨迹/)).toBeInTheDocument();
+    expect(screen.getByText("--no-ff")).toBeInTheDocument();
+    expect(screen.getByText(/禁止快进/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /命令学习日志 \(2\)/ }));
     await waitFor(() => expect(tauriApi.queryCliLogs).toHaveBeenCalled());
@@ -130,7 +136,7 @@ describe("CliLogDrawer", () => {
     useJustGitStore.setState({ simulation: null });
     render(<CliLogDrawer />);
     expect(screen.getByText("git merge --no-ff feat/a")).toBeInTheDocument();
-    expect(screen.getByText("合并")).toBeInTheDocument();
+    expect(screen.getByText(translate("zh-CN", "exec.log.merge"))).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /展开日志/ }));
     expect(screen.getByRole("button", { name: /即将执行的命令 \(0\)/ })).toBeInTheDocument();
   });

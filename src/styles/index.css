@@ -1,28 +1,29 @@
 @import "tailwindcss";
 
-@theme {
-  --color-canvas: #16191f;
-  --color-surface: #1e222b;
-  --color-tabbar: #13161b;
-  --color-elevated: #262b36;
-  --color-subtle: #2d3340;
-  --color-ink: #e6eaf2;
-  --color-ink-muted: #8b95a7;
-  --color-ink-dim: #6e778a;
-  --color-preview: #818cf8;
-  --color-wip: #f59e0b;
-  --color-danger: #f87171;
-  --color-lane-0: #38bdf8;
-  --color-lane-1: #a78bfa;
-  --color-lane-2: #34d399;
-  --color-lane-3: #f59e0b;
-  --color-lane-4: #f472b6;
-  --color-lane-5: #2dd4bf;
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-tabbar: var(--bg-tabbar);
+  --color-elevated: var(--bg-elevated);
+  --color-subtle: var(--border-subtle);
+  --color-ink: var(--ink-primary);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-dim: var(--ink-dim);
+  --color-preview: var(--preview);
+  --color-wip: var(--wip);
+  --color-danger: var(--danger);
+  --color-lane-0: var(--lane-0);
+  --color-lane-1: var(--lane-1);
+  --color-lane-2: var(--lane-2);
+  --color-lane-3: var(--lane-3);
+  --color-lane-4: var(--lane-4);
+  --color-lane-5: var(--lane-5);
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
 }
 
-:root {
+:root,
+[data-theme="dark"] {
   --bg-canvas: #16191f;
   --bg-surface: #1e222b;
   --bg-tabbar: #13161b;
@@ -40,7 +41,44 @@
   --preview: #818cf8;
   --wip: #f59e0b;
   --danger: #f87171;
+  --diff-add-bg: rgba(52, 211, 153, 0.12);
+  --diff-add-fg: #6ee7b7;
+  --diff-del-bg: rgba(248, 113, 113, 0.12);
+  --diff-del-fg: #fca5a5;
+  --diff-hunk: #818cf8;
+  --diff-meta: #8b95a7;
+  --scroll-thumb: #333a48;
+  --scroll-thumb-hover: #475166;
   color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg-canvas: #ffffff;
+  --bg-surface: #f6f8fa;
+  --bg-tabbar: #eef1f5;
+  --bg-elevated: #e6eaf0;
+  --border-subtle: #d5dbe4;
+  --ink-primary: #1a202c;
+  --ink-muted: #5a6474;
+  --ink-dim: #7a8494;
+  --lane-0: #0284c7;
+  --lane-1: #7c3aed;
+  --lane-2: #059669;
+  --lane-3: #d97706;
+  --lane-4: #db2777;
+  --lane-5: #0d9488;
+  --preview: #6366f1;
+  --wip: #d97706;
+  --danger: #dc2626;
+  --diff-add-bg: rgba(16, 185, 129, 0.12);
+  --diff-add-fg: #047857;
+  --diff-del-bg: rgba(239, 68, 68, 0.1);
+  --diff-del-fg: #b91c1c;
+  --diff-hunk: #4f46e5;
+  --diff-meta: #5a6474;
+  --scroll-thumb: #c3cad6;
+  --scroll-thumb-hover: #9aa4b5;
+  color-scheme: light;
 }
 
 html,
@@ -69,28 +107,28 @@ pre,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #333a48;
+  background: var(--scroll-thumb);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #475166;
+  background: var(--scroll-thumb-hover);
 }
 
 .diff-line-add {
-  background: rgba(52, 211, 153, 0.12);
-  color: #6ee7b7;
+  background: var(--diff-add-bg);
+  color: var(--diff-add-fg);
 }
 
 .diff-line-del {
-  background: rgba(248, 113, 113, 0.12);
-  color: #fca5a5;
+  background: var(--diff-del-bg);
+  color: var(--diff-del-fg);
 }
 
 .diff-line-hunk {
-  color: #818cf8;
+  color: var(--diff-hunk);
 }
 
 .diff-line-meta {
-  color: #8b95a7;
+  color: var(--diff-meta);
 }

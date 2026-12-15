@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   CommandLogEntry,
   CommitFileEntry,
+  Settings,
   ConflictFileSummary,
   ConflictResolution,
   ConflictStages,
@@ -19,6 +20,11 @@ export const pickRepositoryFolder = (): Promise<string | null> =>
 
 export const checkGitVersion = (): Promise<GitVersion> =>
   invoke("check_git_version");
+
+export const getSettings = (): Promise<Settings> => invoke("get_settings");
+
+export const saveSettings = (settings: Settings): Promise<void> =>
+  invoke("save_settings", { settings });
 
 export const openRepository = (repoPath: string): Promise<RepoSnapshot> =>
   invoke("open_repository", { repoPath });

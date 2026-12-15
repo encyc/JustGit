@@ -5,13 +5,16 @@ import {
   ListChecks,
   Play,
   RefreshCw,
+  Settings2,
 } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
+import { useI18n } from "../i18n/useI18n";
 
 interface TopActionBarProps {
   onOpenBranchCreate: () => void;
   onOpenMerge: () => void;
   onOpenWorktreeAdd: () => void;
+  onOpenProjectSettings: () => void;
 }
 
 function baseName(path: string | null): string {
@@ -25,6 +28,7 @@ export function TopActionBar({
   onOpenBranchCreate,
   onOpenMerge,
   onOpenWorktreeAdd,
+  onOpenProjectSettings,
 }: TopActionBarProps) {
   const {
     repoPath,
@@ -33,11 +37,12 @@ export function TopActionBar({
     planQueue,
     simulation,
     simulating,
-    inspectorTab,
-    setInspectorTab,
+    planSidebarOpen,
+    setPlanSidebarOpen,
     refreshRepo,
     applyPlan,
   } = useJustGitStore();
+  const { t } = useI18n();
 
   const branch = snapshot?.activeStatus.branch ?? "detached HEAD";
   const projectName = baseName(repoPath);
@@ -46,12 +51,12 @@ export function TopActionBar({
   const canApply =
     planQueue.length > 0 && !simulating && (simulation?.canApply ?? false);
   const applyTitle = canApply
-    ? "按顺序执行计划队列中的全部操作"
+    ? t("top.applyTitleOk")
     : planQueue.length === 0
-      ? "计划队列为空"
+      ? t("top.applyTitleEmpty")
       : simulating
-        ? "正在推演最新计划…"
-        : "预演显示存在不可执行或预计冲突的步骤，请先检查右侧计划面板";
+        ? t("top.applyTitleSimulating")
+        : t("top.applyTitleBlocked");
 
   const iconBtn =
     "h-7 px-2 rounded-md text-xs flex items-center gap-1.5 text-ink-muted hover:text-ink hover:bg-elevated transition cursor-pointer";
@@ -74,39 +79,60 @@ export function TopActionBar({
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
-        <button onClick={onOpenBranchCreate} className={iconBtn} title="新建分支">
+        <button
+          onClick={onOpenBranchCreate}
+          className={iconBtn}
+          title={t("top.newBranch")}
+        >
           <GitBranch className="w-3.5 h-3.5" />
-          <span>新建分支</span>
+          <span>{t("top.newBranch")}</span>
         </button>
-        <button onClick={onOpenMerge} className={iconBtn} title="合并分支">
+        <button
+          onClick={onOpenMerge}
+          className={iconBtn}
+          title={t("top.mergeBranch")}
+        >
           <GitMerge className="w-3.5 h-3.5" />
-          <span>合并分支</span>
+          <span>{t("top.mergeBranch")}</span>
         </button>
-        <button onClick={onOpenWorktreeAdd} className={iconBtn} title="新建 Worktree">
+        <button
+          onClick={onOpenWorktreeAdd}
+          className={iconBtn}
+          title={t("top.newWorktree")}
+        >
           <FolderPlus className="w-3.5 h-3.5" />
-          <span>新建 Worktree</span>
+          <span>{t("top.newWorktree")}</span>
         </button>
         <button
           onClick={() => void refreshRepo()}
           className={iconBtn}
-          title="刷新仓库状态"
+          title={t("top.refreshTitle")}
         >
           <RefreshCw className="w-3.5 h-3.5" />
-          <span>刷新</span>
+          <span>{t("top.refresh")}</span>
+        </button>
+        <button
+          onClick={onOpenProjectSettings}
+          className={iconBtn}
+          title={t("top.projectSettings")}
+        >
+          <Settings2 className="w-3.5 h-3.5" />
+          <span>{t("top.projectSettings")}</span>
         </button>
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
         <button
-          onClick={() => setInspectorTab("plan")}
+          onClick={() => setPlanSidebarOpen(!planSidebarOpen)}
+          title={planSidebarOpen ? t("plan.collapse") : t("plan.expand")}
           className={`h-7 px-2.5 rounded-md text-xs flex items-center gap-1.5 border transition cursor-pointer ${
-            inspectorTab === "plan"
+            planSidebarOpen
               ? "bg-elevated border-subtle text-ink"
               : "border-subtle text-ink-muted hover:text-ink hover:bg-elevated"
           }`}
         >
           <ListChecks className="w-3.5 h-3.5" />
-          <span>计划 ({planQueue.length})</span>
+          <span>{t("top.planCount", { count: planQueue.length })}</span>
         </button>
 
         {planQueue.length > 0 && (
@@ -117,7 +143,7 @@ export function TopActionBar({
             className="h-7 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5 bg-lane-0 text-canvas hover:bg-sky-300 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
           >
             <Play className="w-3 h-3" />
-            <span>Apply ({planQueue.length})</span>
+            <span>{t("top.applyCount", { count: planQueue.length })}</span>
           </button>
         )}
       </div>

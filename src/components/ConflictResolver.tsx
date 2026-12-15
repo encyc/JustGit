@@ -7,6 +7,7 @@ import {
 } from "../api/tauri";
 import type { ConflictFileSummary, ConflictStages } from "../types/git";
 import { useJustGitStore } from "../store/useJustGitStore";
+import { useI18n } from "../i18n/useI18n";
 
 export function ConflictResolver() {
   const {
@@ -16,6 +17,7 @@ export function ConflictResolver() {
     abortCurrentStep,
     rollbackWholePlan,
   } = useJustGitStore();
+  const { t } = useI18n();
 
   const worktreePath = execution?.activeWorktree ?? activeWorktreePath ?? "";
   const [files, setFiles] = useState<ConflictFileSummary[]>([]);
@@ -72,10 +74,13 @@ export function ConflictResolver() {
       <div className="px-4 py-2.5 border-b border-wip/40 bg-wip/10 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs text-wip">
           <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span className="font-semibold">三方冲突解决（Conflict Resolution）</span>
+          <span className="font-semibold">{t("conflict.title")}</span>
           <span className="text-wip/80">
-            步骤 {(execution?.currentIndex ?? 0) + 1} / {execution?.totalSteps ?? 1} · 剩余{" "}
-            {files.length} 个冲突文件
+            {t("conflict.progress", {
+              current: (execution?.currentIndex ?? 0) + 1,
+              total: execution?.totalSteps ?? 1,
+              count: files.length,
+            })}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -84,14 +89,14 @@ export function ConflictResolver() {
             className="px-2.5 py-1 rounded-md text-xs bg-elevated hover:bg-subtle text-ink border border-subtle flex items-center gap-1 cursor-pointer"
           >
             <XCircle className="w-3.5 h-3.5" />
-            <span>中止当前步骤</span>
+            <span>{t("conflict.abortStep")}</span>
           </button>
           <button
             onClick={() => setRollbackConfirm(true)}
             className="px-2.5 py-1 rounded-md text-xs bg-danger/15 hover:bg-danger/25 text-danger border border-danger/40 flex items-center gap-1 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>回滚整个计划</span>
+            <span>{t("conflict.rollbackPlan")}</span>
           </button>
           <button
             onClick={() => void continueAfterConflict()}
@@ -99,7 +104,7 @@ export function ConflictResolver() {
             className="px-3 py-1 rounded-md text-xs bg-lane-2 hover:bg-emerald-300 disabled:opacity-40 text-canvas font-semibold flex items-center gap-1 cursor-pointer"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Continue 继续执行</span>
+            <span>{t("conflict.continue")}</span>
           </button>
         </div>
       </div>
@@ -107,11 +112,11 @@ export function ConflictResolver() {
       <div className="flex flex-1 min-h-0">
         <div className="w-56 border-r border-subtle p-2 space-y-1 overflow-y-auto bg-surface">
           <div className="text-[11px] font-medium text-ink-muted px-2 py-1">
-            冲突文件列表
+            {t("conflict.fileList")}
           </div>
           {files.length === 0 && (
             <div className="text-xs text-lane-2 p-2 leading-relaxed">
-              所有冲突已解决！点击右上角 Continue 继续执行剩余计划。
+              {t("conflict.allResolved")}
             </div>
           )}
           {files.map((f) => (
@@ -134,38 +139,38 @@ export function ConflictResolver() {
             <div className="grid grid-cols-3 gap-2 h-1/2 min-h-0">
               <div className="border border-subtle rounded-md bg-surface flex flex-col overflow-hidden">
                 <div className="px-2 py-1 text-[11px] font-medium bg-elevated text-ink-muted border-b border-subtle">
-                  Base（共同祖先）
+                  {t("conflict.base")}
                 </div>
                 <pre className="p-2 text-xs font-mono text-ink-muted overflow-auto flex-1">
-                  {stages.base ?? "(此阶段文件不存在)"}
+                  {stages.base ?? t("conflict.baseMissing")}
                 </pre>
               </div>
               <div className="border border-lane-0/40 rounded-md bg-surface flex flex-col overflow-hidden">
                 <div className="px-2 py-1 text-[11px] font-medium bg-lane-0/10 text-lane-0 border-b border-subtle flex justify-between">
-                  <span>Current（当前目标分支）</span>
+                  <span>{t("conflict.current")}</span>
                   <button
                     onClick={() => setResultText(stages.current ?? "")}
-                    className="underline hover:text-white cursor-pointer"
+                    className="underline hover:text-ink cursor-pointer"
                   >
-                    Accept Current
+                    {t("conflict.acceptCurrent")}
                   </button>
                 </div>
                 <pre className="p-2 text-xs font-mono text-ink overflow-auto flex-1">
-                  {stages.current ?? "(当前分支已删除或不存在)"}
+                  {stages.current ?? t("conflict.currentMissing")}
                 </pre>
               </div>
               <div className="border border-lane-1/40 rounded-md bg-surface flex flex-col overflow-hidden">
                 <div className="px-2 py-1 text-[11px] font-medium bg-lane-1/10 text-lane-1 border-b border-subtle flex justify-between">
-                  <span>Incoming（待合入变更）</span>
+                  <span>{t("conflict.incoming")}</span>
                   <button
                     onClick={() => setResultText(stages.incoming ?? "")}
-                    className="underline hover:text-white cursor-pointer"
+                    className="underline hover:text-ink cursor-pointer"
                   >
-                    Accept Incoming
+                    {t("conflict.acceptIncoming")}
                   </button>
                 </div>
                 <pre className="p-2 text-xs font-mono text-ink overflow-auto flex-1">
-                  {stages.incoming ?? "(来源分支已删除或不存在)"}
+                  {stages.incoming ?? t("conflict.incomingMissing")}
                 </pre>
               </div>
             </div>
@@ -173,30 +178,32 @@ export function ConflictResolver() {
             <div className="flex-1 flex flex-col border border-lane-2/40 rounded-md bg-surface overflow-hidden">
               <div className="px-3 py-1.5 bg-elevated border-b border-subtle flex items-center justify-between text-xs">
                 <span className="font-semibold text-lane-2">
-                  Result（最终合并结果 — 可直接手动编辑）
+                  {t("conflict.result")}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() =>
-                      setResultText(`${stages.current ?? ""}\n${stages.incoming ?? ""}`.trim())
+                      setResultText(
+                        `${stages.current ?? ""}\n${stages.incoming ?? ""}`.trim()
+                      )
                     }
                     className="px-2 py-0.5 rounded bg-surface hover:bg-subtle border border-subtle text-ink text-[11px] cursor-pointer"
                   >
-                    Accept Both
+                    {t("conflict.acceptBoth")}
                   </button>
                   {stages.isDeleteConflict && (
                     <button
                       onClick={() => void handleDeleteResolved()}
                       className="px-2 py-0.5 rounded bg-danger/15 hover:bg-danger/25 border border-danger/40 text-danger text-[11px] cursor-pointer"
                     >
-                      删除该文件并标记已解决
+                      {t("conflict.deleteResolved")}
                     </button>
                   )}
                   <button
                     onClick={() => void handleMarkResolved()}
                     className="px-2.5 py-0.5 rounded bg-lane-2 hover:bg-emerald-300 text-canvas font-medium text-[11px] cursor-pointer"
                   >
-                    Mark as Resolved
+                    {t("conflict.markResolved")}
                   </button>
                 </div>
               </div>
@@ -214,18 +221,17 @@ export function ConflictResolver() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
           <div className="bg-surface border border-subtle rounded-xl max-w-md w-full p-5 space-y-3">
             <h3 className="text-sm font-semibold text-danger">
-              确认回滚整个本次 Apply 计划？
+              {t("conflict.rollbackTitle")}
             </h3>
             <p className="text-xs text-ink-muted leading-relaxed">
-              系统将中止当前冲突，并按逆序安全回退本次计划中已完成的步骤（已
-              Commit 的本地文件会通过 reset --mixed 保留在工作区，不会丢失代码）。
+              {t("conflict.rollbackBody")}
             </p>
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setRollbackConfirm(false)}
                 className="px-3 py-1.5 rounded-md text-xs bg-elevated hover:bg-subtle text-ink-muted border border-subtle cursor-pointer"
               >
-                取消
+                {t("common.cancel")}
               </button>
               <button
                 onClick={() => {
@@ -234,7 +240,7 @@ export function ConflictResolver() {
                 }}
                 className="px-3 py-1.5 rounded-md text-xs bg-danger hover:bg-red-400 text-canvas font-semibold cursor-pointer"
               >
-                确认回滚
+                {t("conflict.confirmRollback")}
               </button>
             </div>
           </div>

@@ -21,6 +21,8 @@ vi.mock("../api/tauri", () => ({
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
+  getSettings: vi.fn(),
+  saveSettings: vi.fn(),
 }));
 
 function makeSnapshot(repoPath = "/repo", dirty = true): RepoSnapshot {
@@ -83,12 +85,12 @@ const readySimulation = {
     {
       opId: "op-1",
       status: "ready" as const,
-      messageZh: "预计创建新提交（1 个文件）",
+      message: { code: "sim.commit.created", params: { count: "1" } },
       predictedConflicts: [],
       diffSummary: [],
       explanation: {
-        titleZh: "提交变更",
-        consequenceZh: "在 main 上生成新提交",
+        title: { code: "cli.commit.title", params: { count: "1" } },
+        consequence: { code: "cli.commit.consequence" },
         reversibility: "safe" as const,
         commands: [],
       },
@@ -125,13 +127,12 @@ describe("useJustGitStore", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       selectedTarget: { type: "wip" },
-      inspectorTab: "details",
       planQueue: [],
       simulation: null,
       execution: null,
       errorBanner: null,
       staleWarning: null,
-      toastMessage: null,
+      toast: null,
     });
   });
 
@@ -145,7 +146,6 @@ describe("useJustGitStore", () => {
     });
 
     expect(useJustGitStore.getState().planQueue).toHaveLength(1);
-    expect(useJustGitStore.getState().inspectorTab).toBe("plan");
     await new Promise((r) => setTimeout(r, 200));
     expect(tauriApi.simulatePlan).toHaveBeenCalledTimes(1);
   });
@@ -222,7 +222,7 @@ describe("useJustGitStore", () => {
     expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [op]);
     expect(tauriApi.applyPlan).toHaveBeenCalledWith("/repo", fingerprint, [op]);
     expect(tauriApi.getRepoSnapshot).toHaveBeenCalled();
-    expect(useJustGitStore.getState().toastMessage).toContain("已完成：提交变更");
+    expect(useJustGitStore.getState().toast).toEqual({ code: "app.toast.completed" });
     expect(useJustGitStore.getState().errorBanner).toBeNull();
   });
 
@@ -234,7 +234,10 @@ describe("useJustGitStore", () => {
         {
           ...readySimulation.steps[0],
           status: "invalid",
-          messageZh: "目标分支正被其他 Worktree 占用",
+          message: {
+            code: "sim.branch.checkedOutElsewhere",
+            params: { branch: "feat/a", path: "/repo-wt" },
+          },
         },
       ],
     });
@@ -247,7 +250,7 @@ describe("useJustGitStore", () => {
 
     expect(tauriApi.applyPlan).not.toHaveBeenCalled();
     expect(useJustGitStore.getState().errorBanner).toContain(
-      "目标分支正被其他 Worktree 占用"
+      "已在另一个 Worktree"
     );
   });
 
@@ -274,6 +277,32 @@ describe("useJustGitStore", () => {
     expect(useJustGitStore.getState().selectedTarget).toEqual({
       type: "commit",
       hash: "bbb2222",
+    });
+  });
+
+  it("loads settings and persists project worktreeRoot", async () => {
+    vi.mocked(tauriApi.getSettings).mockResolvedValue({
+      version: 1,
+      global: { theme: "dark", locale: "en-US" },
+      projects: {},
+    });
+    await useJustGitStore.getState().loadSettings();
+    expect(useJustGitStore.getState().settings.global).toEqual({
+      theme: "dark",
+      locale: "en-US",
+    });
+
+    vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
+    await useJustGitStore
+      .getState()
+      .updateProjectSettings("/repo/.git", { worktreeRoot: ".agents/worktree" });
+    expect(useJustGitStore.getState().settings.projects["/repo/.git"]).toEqual({
+      worktreeRoot: ".agents/worktree",
+    });
+    expect(tauriApi.saveSettings).toHaveBeenCalledWith({
+      version: 1,
+      global: { theme: "dark", locale: "en-US" },
+      projects: { "/repo/.git": { worktreeRoot: ".agents/worktree" } },
     });
   });
 
