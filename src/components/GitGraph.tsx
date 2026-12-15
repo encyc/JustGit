@@ -7,7 +7,7 @@ import {
   FolderOpen,
   GitCommitHorizontal,
 } from "lucide-react";
-import { getCommitFiles } from "../api/tauri";
+import { fetchCommitFiles } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import { buildFileTree, flattenTree } from "../utils/fileTree";
@@ -160,7 +160,7 @@ function CommitInlineDetails({ hash }: { hash: string }) {
     setFiles([]);
     setLoading(true);
     setError(null);
-    void getCommitFiles(repoPath, hash)
+    void fetchCommitFiles(repoPath, hash)
       .then((list) => {
         if (!cancelled) {
           setFiles(list ?? []);

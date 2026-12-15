@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import * as api from "../api/tauri";
 import { formatApiError, pickMessage } from "../i18n";
+import { baseName } from "../utils/paths";
+import { defaultTargetFor } from "../workspace/intent";
 import type {
   CommandLogEntry,
   ExecutionSnapshot,
@@ -9,6 +11,7 @@ import type {
   GlobalSettings,
   InspectorTarget,
   Message,
+  PlanOutcome,
   ProjectRecord,
   ProjectSettings,
   RepoSnapshot,
@@ -52,12 +55,6 @@ function saveRecentProjects(list: ProjectRecord[]) {
   } catch {
     // ignore storage errors in test environments
   }
-}
-
-function repoDisplayName(path: string): string {
-  const cleaned = path.replace(/[\\/]+$/, "");
-  const parts = cleaned.split(/[\\/]/);
-  return parts[parts.length - 1] || cleaned;
 }
 
 function isApiError(value: unknown, code: string): boolean {
@@ -104,7 +101,7 @@ interface JustGitState {
   switchProjectTab: (repoPath: string) => Promise<void>;
   closeProjectTab: (repoPath: string) => Promise<void>;
   removeRecentProject: (repoPath: string) => void;
-  refreshRepo: () => Promise<void>;
+  refreshRepo: (changedPaths?: string[]) => Promise<void>;
   setActiveWorktree: (path: string) => Promise<void>;
   selectTarget: (target: InspectorTarget) => void;
   selectFile: (file: SelectedDiffFile | null) => void;
@@ -139,6 +136,24 @@ function scheduleSimulation(run: () => Promise<void>) {
 export const useJustGitStore = create<JustGitState>((set, get) => {
   const errorText = (e: unknown) =>
     formatApiError(e, get().settings.global.locale);
+
+  // A write outcome already carries the converged snapshot and CLI logs, so a
+  // write never needs a follow-up get_repo_snapshot/query_cli_logs round trip.
+  const applyOutcome = (
+    outcome: PlanOutcome,
+    extra: Partial<JustGitState> = {}
+  ) => {
+    set({
+      execution: outcome.execution,
+      snapshot: outcome.snapshot,
+      cliLogs: outcome.logs ?? [],
+      errorBanner: null,
+      ...extra,
+    });
+    if (get().planQueue.length > 0) {
+      scheduleSimulation(() => get().runSimulation());
+    }
+  };
 
   return {
     gitVersion: null,
@@ -229,7 +244,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         const snapshot = await api.openRepository(repoPath);
         const record: ProjectRecord = {
           path: repoPath,
-          name: repoDisplayName(repoPath),
+          name: baseName(repoPath),
           lastOpenedAt: new Date().toISOString(),
         };
         const recent = [
@@ -245,12 +260,6 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           snapshot.worktrees.find((w) => w.isMain)?.path ??
           snapshot.worktrees[0]?.path ??
           repoPath;
-        const hasChanges = snapshot.activeStatus.files.length > 0;
-        const defaultTarget: InspectorTarget = hasChanges
-          ? { type: "wip" }
-          : snapshot.commits[0]
-            ? { type: "commit", hash: snapshot.commits[0].hash }
-            : { type: "wip" };
 
         set({
           activeView: "workspace",
@@ -258,7 +267,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           openTabs: tabs,
           repoPath,
           activeWorktreePath: mainWorktree,
-          selectedTarget: defaultTarget,
+          selectedTarget: defaultTargetFor(snapshot),
           selectedFile: null,
           diffTabs: [],
           focusedBranch: null,
@@ -311,12 +320,23 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       set({ recentProjects: next });
     },
 
-    refreshRepo: async () => {
-      const { repoPath, activeWorktreePath, planQueue } = get();
+    refreshRepo: async (changedPaths) => {
+      const { repoPath, activeWorktreePath, planQueue, snapshot } = get();
       if (!repoPath) return;
       try {
-        const snapshot = await api.getRepoSnapshot(repoPath, activeWorktreePath);
-        set({ snapshot, execution: snapshot.recovery ?? get().execution });
+        // A watcher event that touches only worktree files cannot have moved
+        // any ref, so refreshing the active status is enough.
+        const worktreeFilesOnly =
+          !!changedPaths?.length &&
+          !!activeWorktreePath &&
+          changedPaths.every((p) => !/[\\/]\.git([\\/]|$)/.test(p));
+        if (worktreeFilesOnly && snapshot && activeWorktreePath) {
+          const activeStatus = await api.getWorktreeStatus(activeWorktreePath);
+          set({ snapshot: { ...snapshot, activeStatus } });
+        } else {
+          const fresh = await api.getRepoSnapshot(repoPath, activeWorktreePath);
+          set({ snapshot: fresh, execution: fresh.recovery ?? get().execution });
+        }
         if (planQueue.length > 0) {
           scheduleSimulation(() => get().runSimulation());
         }
@@ -332,15 +352,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       if (!repoPath) return;
       try {
         const snapshot = await api.getRepoSnapshot(repoPath, path);
-        set({
-          snapshot,
-          selectedTarget:
-            snapshot.activeStatus.files.length > 0
-              ? { type: "wip" }
-              : snapshot.commits[0]
-                ? { type: "commit", hash: snapshot.commits[0].hash }
-                : { type: "wip" },
-        });
+        set({ snapshot, selectedTarget: defaultTargetFor(snapshot) });
       } catch (e) {
         set({ errorBanner: errorText(e) });
       }
@@ -452,17 +464,19 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     applyPlan: async () => {
-      const { repoPath, planQueue, simulation } = get();
+      const { repoPath, planQueue, simulation, activeWorktreePath } = get();
       if (!repoPath || !simulation || planQueue.length === 0) return;
       try {
-        const execution = await api.applyPlan(
+        const outcome = await api.applyPlan(
           repoPath,
           simulation.fingerprint,
-          planQueue
+          planQueue,
+          activeWorktreePath
         );
-        set({ execution, staleWarning: null, errorBanner: null });
+        const { execution } = outcome;
         if (execution.state === "completed") {
-          set({
+          applyOutcome(outcome, {
+            staleWarning: null,
             planQueue: [],
             simulation: null,
             selectedFile: null,
@@ -473,9 +487,16 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
             },
           });
         } else if (execution.state === "aborted") {
-          set({ planQueue: [], simulation: null, selectedFile: null, diffTabs: [] });
+          applyOutcome(outcome, {
+            staleWarning: null,
+            planQueue: [],
+            simulation: null,
+            selectedFile: null,
+            diffTabs: [],
+          });
+        } else {
+          applyOutcome(outcome, { staleWarning: null });
         }
-        await get().refreshRepo();
       } catch (e) {
         if (isApiError(e, "fingerprint_mismatch")) {
           set({ staleWarning: errorText(e) });
@@ -487,7 +508,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     executeNow: async (op: GitOperation) => {
-      const { repoPath } = get();
+      const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       try {
         const sim = await api.simulatePlan(repoPath, [op]);
@@ -501,70 +522,68 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           set({ errorBanner: reason });
           return;
         }
-        const execution = await api.applyPlan(repoPath, sim.fingerprint, [op]);
-        set({
-          execution,
-          errorBanner: null,
+        const outcome = await api.applyPlan(
+          repoPath,
+          sim.fingerprint,
+          [op],
+          activeWorktreePath
+        );
+        applyOutcome(outcome, {
           staleWarning: null,
           toast:
-            execution.state === "completed"
+            outcome.execution.state === "completed"
               ? { code: "app.toast.completed" }
               : null,
         });
-        await get().refreshRepo();
       } catch (e) {
         set({ errorBanner: errorText(e) });
       }
     },
 
     continueAfterConflict: async () => {
-      const { repoPath } = get();
+      const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       try {
-        const execution = await api.continuePlan(repoPath);
-        set({ execution, errorBanner: null });
-        if (execution.state === "completed") {
-          set({
+        const outcome = await api.continuePlan(repoPath, activeWorktreePath);
+        if (outcome.execution.state === "completed") {
+          applyOutcome(outcome, {
             planQueue: [],
             simulation: null,
             selectedFile: null,
             diffTabs: [],
             toast: { code: "app.toast.conflictResolved" },
           });
+        } else {
+          applyOutcome(outcome);
         }
-        await get().refreshRepo();
       } catch (e) {
         set({ errorBanner: errorText(e) });
       }
     },
 
     abortCurrentStep: async () => {
-      const { repoPath } = get();
+      const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       try {
-        const execution = await api.abortCurrentStep(repoPath);
-        set({ execution, planQueue: [], simulation: null, errorBanner: null });
-        await get().refreshRepo();
+        const outcome = await api.abortCurrentStep(repoPath, activeWorktreePath);
+        applyOutcome(outcome, { planQueue: [], simulation: null });
       } catch (e) {
         set({ errorBanner: errorText(e) });
       }
     },
 
     rollbackWholePlan: async () => {
-      const { repoPath } = get();
+      const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       try {
-        const execution = await api.rollbackWholePlan(repoPath);
-        set({
-          execution,
+        const outcome = await api.rollbackWholePlan(repoPath, activeWorktreePath);
+        applyOutcome(outcome, {
           planQueue: [],
           simulation: null,
           selectedFile: null,
           diffTabs: [],
-          errorBanner: null,
           toast: { code: "app.toast.rolledBack" },
         });
-        await get().refreshRepo();
       } catch (e) {
         set({ errorBanner: errorText(e) });
       }

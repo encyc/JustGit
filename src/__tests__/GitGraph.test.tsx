@@ -11,11 +11,10 @@ vi.mock("../api/tauri", () => ({
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
-  getFileDiff: vi.fn(),
-  getCommitFiles: vi.fn(),
-  getCommitDiff: vi.fn(),
-  getWorktreeFileContent: vi.fn(),
-  getCommitFileContent: vi.fn(),
+  getWorktreeStatus: vi.fn(),
+  fetchDiff: vi.fn(),
+  fetchFileContent: vi.fn(),
+  fetchCommitFiles: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -122,7 +121,7 @@ describe("computeGraphLayout", () => {
 describe("GitGraph", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(tauriApi.getCommitFiles).mockResolvedValue([
+    vi.mocked(tauriApi.fetchCommitFiles).mockResolvedValue([
       { path: "src/a.ts", status: "M" },
     ]);
     useJustGitStore.setState({
@@ -176,7 +175,7 @@ describe("GitGraph", () => {
       type: "commit",
       hash: "bbbbbbb2",
     });
-    expect(tauriApi.getCommitFiles).toHaveBeenCalledWith("/repo", "bbbbbbb2");
+    expect(tauriApi.fetchCommitFiles).toHaveBeenCalledWith("/repo", "bbbbbbb2");
     await waitFor(() =>
       expect(screen.getByText("修改文件（1）")).toBeInTheDocument()
     );
@@ -236,7 +235,7 @@ describe("GitGraph", () => {
 
     fireEvent.click(screen.getByText("root commit"));
     await waitFor(() =>
-      expect(tauriApi.getCommitFiles).toHaveBeenCalledWith("/repo", "ddddddd4")
+      expect(tauriApi.fetchCommitFiles).toHaveBeenCalledWith("/repo", "ddddddd4")
     );
     expect(screen.getAllByTestId("commit-inline-details")).toHaveLength(1);
   });

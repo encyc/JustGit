@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { AlertOctagon, CheckCircle2, GitBranch } from "lucide-react";
 import { useJustGitStore } from "./store/useJustGitStore";
+import type { RepoChangedEvent } from "./types/git";
+import { baseName } from "./utils/paths";
 import { useI18n } from "./i18n/useI18n";
 import { ProjectTabBar } from "./components/ProjectTabBar";
 import { ProjectHub } from "./components/ProjectHub";
@@ -17,13 +19,6 @@ import {
   MergeModal,
   WorktreeAddModal,
 } from "./components/GuidedModals";
-
-function baseName(path: string | null): string {
-  if (!path) return "";
-  const cleaned = path.replace(/[\\/]+$/, "");
-  const parts = cleaned.split(/[\\/]/);
-  return parts[parts.length - 1] || cleaned;
-}
 
 function StatusBar() {
   const { snapshot, activeWorktreePath, planQueue, settings } =
@@ -95,8 +90,11 @@ export default function App() {
     void checkVersion();
     void loadSettings();
     let unlisten: (() => void) | undefined;
-    void listen("repo-changed", () => {
-      void refreshRepo();
+    void listen<RepoChangedEvent>("repo-changed", (event) => {
+      const paths = Array.isArray(event?.payload?.paths)
+        ? event.payload.paths
+        : undefined;
+      void refreshRepo(paths);
     })
       .then((fn) => {
         unlisten = fn;

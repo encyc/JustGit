@@ -15,6 +15,7 @@ import {
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import { buildFileTree, flattenTree } from "../utils/fileTree";
+import { isStaged, preSelectedFiles } from "../workspace/intent";
 import { copyText } from "../utils/clipboard";
 import {
   ContextMenuHost,
@@ -22,13 +23,6 @@ import {
   type ContextMenuItem,
 } from "./ContextMenu";
 import type { FileStatusEntry, OperationKind } from "../types/git";
-
-function isExternallyStaged(entry: {
-  indexStatus: string;
-  worktreeStatus: string;
-}): boolean {
-  return entry.indexStatus !== "." && entry.indexStatus !== "?";
-}
 
 export function wipStatusLetter(entry: {
   indexStatus: string;
@@ -79,7 +73,7 @@ export function ChangesSection() {
   } = useContextMenu();
 
   useEffect(() => {
-    setSelectedFiles(files.filter(isExternallyStaged).map((f) => f.path));
+    setSelectedFiles(preSelectedFiles(files));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeWorktreePath, snapshot?.activeStatus.headOid, filesKey]);
 
@@ -284,7 +278,7 @@ export function ChangesSection() {
                     selectedFile?.source === "wip" &&
                     selectedFile.path === file.path;
                   const checked = selectedFiles.includes(file.path);
-                  const staged = isExternallyStaged(file);
+                  const staged = isStaged(file);
                   return (
                     <div
                       key={`file-${node.path}`}

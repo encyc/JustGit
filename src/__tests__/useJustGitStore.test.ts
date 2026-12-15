@@ -2,17 +2,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useJustGitStore } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
+import { planOutcome } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
-  getFileDiff: vi.fn(),
-  getCommitFiles: vi.fn(),
-  getCommitDiff: vi.fn(),
-  getWorktreeFileContent: vi.fn(),
-  getCommitFileContent: vi.fn(),
+  getWorktreeStatus: vi.fn(),
+  fetchDiff: vi.fn(),
+  fetchFileContent: vi.fn(),
+  fetchCommitFiles: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -202,17 +202,37 @@ describe("useJustGitStore", () => {
     expect(state.repoPath).toBeNull();
   });
 
+  it("refreshRepo narrows to the active status when only worktree files changed", async () => {
+    const before = makeSnapshot("/repo", true);
+    useJustGitStore.setState({ snapshot: before });
+    vi.mocked(tauriApi.getWorktreeStatus).mockResolvedValue({
+      ...before.activeStatus,
+      files: [],
+    });
+
+    await useJustGitStore.getState().refreshRepo(["/repo/src/a.ts"]);
+
+    expect(tauriApi.getWorktreeStatus).toHaveBeenCalledWith("/repo");
+    expect(tauriApi.getRepoSnapshot).not.toHaveBeenCalled();
+    const after = useJustGitStore.getState().snapshot;
+    expect(after?.activeStatus.files).toEqual([]);
+    // refs and commits were left untouched by the narrow refresh
+    expect(after?.branches).toEqual(before.branches);
+    expect(after?.commits).toEqual(before.commits);
+
+    vi.clearAllMocks();
+    vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
+    vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(makeSnapshot("/repo", false));
+    await useJustGitStore.getState().refreshRepo(["/repo/.git/index"]);
+    expect(tauriApi.getRepoSnapshot).toHaveBeenCalledWith("/repo", "/repo");
+    expect(tauriApi.getWorktreeStatus).not.toHaveBeenCalled();
+  });
+
   it("executeNow simulates first, applies, toasts success, and refreshes repo", async () => {
     vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
-    vi.mocked(tauriApi.applyPlan).mockResolvedValue({
-      sessionId: "s1",
-      state: "completed",
-      currentIndex: 0,
-      totalSteps: 1,
-      conflictedFiles: [],
-      warnings: [],
-    });
-    vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(makeSnapshot("/repo", false));
+    vi.mocked(tauriApi.applyPlan).mockResolvedValue(
+      planOutcome(makeSnapshot("/repo", false), { sessionId: "s1" })
+    );
 
     const op = {
       id: "op-1",
@@ -222,8 +242,9 @@ describe("useJustGitStore", () => {
     await useJustGitStore.getState().executeNow(op);
 
     expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [op]);
-    expect(tauriApi.applyPlan).toHaveBeenCalledWith("/repo", fingerprint, [op]);
-    expect(tauriApi.getRepoSnapshot).toHaveBeenCalled();
+    expect(tauriApi.applyPlan).toHaveBeenCalledWith("/repo", fingerprint, [op], "/repo");
+    // the outcome already carried the converged snapshot: no follow-up round trip
+    expect(tauriApi.getRepoSnapshot).not.toHaveBeenCalled();
     expect(useJustGitStore.getState().toast).toEqual({ code: "app.toast.completed" });
     expect(useJustGitStore.getState().errorBanner).toBeNull();
   });

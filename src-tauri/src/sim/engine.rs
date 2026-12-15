@@ -2,10 +2,11 @@ use crate::cli_explain::explain_operation;
 use crate::git::{GitAdapter, GitError};
 use crate::i18n::{msg, Message};
 use crate::models::{GitOperation, MergeStrategy, OperationExplanation, OperationKind};
+use crate::ops::squash_commit_message;
+use super::state::{EphemeralOdb, VirtualRepoState, VirtualWorktree};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
-use tempfile::TempDir;
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -62,50 +63,6 @@ pub struct SimulationResult {
     pub virtual_commits: Vec<VirtualCommitNode>,
     pub virtual_refs: HashMap<String, String>,
     pub can_apply: bool,
-}
-
-struct EphemeralOdb {
-    _dir: TempDir,
-    objects_dir: PathBuf,
-    alternate_objects_dir: PathBuf,
-}
-
-impl EphemeralOdb {
-    fn new(common_dir: &Path) -> Result<Self, GitError> {
-        let dir = TempDir::new()?;
-        let objects_dir = dir.path().join("objects");
-        std::fs::create_dir_all(&objects_dir)?;
-        let alternate_objects_dir = common_dir.join("objects");
-        Ok(Self {
-            _dir: dir,
-            objects_dir,
-            alternate_objects_dir,
-        })
-    }
-
-    fn envs(&self) -> [(&str, &str); 2] {
-        [
-            ("GIT_OBJECT_DIRECTORY", self.objects_dir.to_str().unwrap_or("")),
-            (
-                "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-                self.alternate_objects_dir.to_str().unwrap_or(""),
-            ),
-        ]
-    }
-}
-
-#[derive(Debug, Clone)]
-struct VirtualWorktree {
-    path: PathBuf,
-    branch: Option<String>,
-    dirty_files: BTreeSet<String>,
-}
-
-struct VirtualRepoState {
-    refs: HashMap<String, String>,
-    worktrees: HashMap<PathBuf, VirtualWorktree>,
-    halted: bool,
-    has_invalid: bool,
 }
 
 pub struct SimulationEngine {
@@ -182,19 +139,14 @@ impl SimulationEngine {
             );
         }
 
-        let mut state = VirtualRepoState {
-            refs,
-            worktrees,
-            halted: false,
-            has_invalid: false,
-        };
+        let mut state = VirtualRepoState::new(refs, worktrees);
 
         let mut steps = Vec::with_capacity(ops.len());
         let mut virtual_commits = Vec::new();
 
         for (idx, op) in ops.iter().enumerate() {
             let explanation = explain_operation(op);
-            if state.halted {
+            if state.is_halted() {
                 steps.push(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::BlockedByPrevious,
@@ -208,21 +160,16 @@ impl SimulationEngine {
             }
 
             let step = self.simulate_step(idx, op, explanation, repo_path, &odb, &mut state, &mut virtual_commits)?;
-            if step.status == StepStatus::ConflictPredicted {
-                state.halted = true;
-            } else if step.status == StepStatus::Invalid {
-                state.halted = true;
-                state.has_invalid = true;
-            }
+            state.record_step_status(step.status);
             steps.push(step);
         }
 
-        let can_apply = !state.has_invalid;
+        let can_apply = state.can_apply();
         Ok(SimulationResult {
             fingerprint,
             steps,
             virtual_commits,
-            virtual_refs: state.refs,
+            virtual_refs: state.into_refs(),
             can_apply,
         })
     }
@@ -249,15 +196,15 @@ impl SimulationEngine {
                 if message.trim().is_empty() {
                     return Ok(invalid_step(op, explanation, msg("sim.commit.noMessage")));
                 }
-                let Some(wt) = state.worktrees.get(&wt_key).cloned() else {
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
                     return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 };
                 let Some(branch) = wt.branch.clone() else {
                     return Ok(invalid_step(op, explanation, msg("sim.commit.detached")));
                 };
-                let parent_oid = state.refs.get(&branch).cloned();
+                let parent_oid = state.head_of(&branch).cloned();
 
-                let tmp_index = odb._dir.path().join(format!("index_{}", idx));
+                let tmp_index = odb.scratch_path(&format!("index_{}", idx));
                 let tmp_index_str = tmp_index.to_str().unwrap_or("");
                 let envs = [odb_envs[0], odb_envs[1], ("GIT_INDEX_FILE", tmp_index_str)];
 
@@ -302,12 +249,8 @@ impl SimulationEngine {
                 let new_oid = self.adapter.run(repo_path, &commit_args, &envs)?.stdout.trim().to_string();
                 let short_hash = new_oid.chars().take(7).collect();
 
-                state.refs.insert(branch.clone(), new_oid.clone());
-                if let Some(w) = state.worktrees.get_mut(&wt_key) {
-                    for f in files {
-                        w.dirty_files.remove(f);
-                    }
-                }
+                state.set_head(&branch, new_oid.clone());
+                state.clear_dirty(&wt_key, files);
                 virtual_commits.push(VirtualCommitNode {
                     hash: new_oid.clone(),
                     short_hash,
@@ -332,10 +275,10 @@ impl SimulationEngine {
                 if name.trim().is_empty() {
                     return Ok(invalid_step(op, explanation, msg("sim.branch.nameEmpty")));
                 }
-                if state.refs.contains_key(name) {
+                if state.has_branch(name) {
                     return Ok(invalid_step(op, explanation, msg("sim.branch.exists").param("name", name)));
                 }
-                let oid = if let Some(v) = state.refs.get(start_point) {
+                let oid = if let Some(v) = state.head_of(start_point) {
                     v.clone()
                 } else {
                     let rev = self.adapter.run_allow_exit(
@@ -352,7 +295,7 @@ impl SimulationEngine {
                     }
                     rev.stdout.trim().to_string()
                 };
-                state.refs.insert(name.clone(), oid);
+                state.set_head(name, oid);
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
@@ -365,21 +308,17 @@ impl SimulationEngine {
             }
 
             OperationKind::BranchSwitch { branch } => {
-                if !state.refs.contains_key(branch) {
+                if !state.has_branch(branch) {
                     return Ok(invalid_step(op, explanation, msg("sim.branch.missing").param("branch", branch)));
                 }
-                if let Some(other) = state
-                    .worktrees
-                    .values()
-                    .find(|w| w.path != wt_key && w.branch.as_deref() == Some(branch.as_str()))
-                {
+                if let Some(other) = state.branch_checked_out_elsewhere(&wt_key, branch) {
                     return Ok(invalid_step(
                         op,
                         explanation,
                         msg("sim.branch.checkedOutElsewhere").param("branch", branch).param("path", other.path.display()),
                     ));
                 }
-                let Some(wt) = state.worktrees.get(&wt_key) else {
+                let Some(wt) = state.worktree(&wt_key) else {
                     return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 };
                 if !wt.dirty_files.is_empty() {
@@ -389,9 +328,7 @@ impl SimulationEngine {
                         msg("sim.branchSwitch.dirty").param("count", wt.dirty_files.len()),
                     ));
                 }
-                if let Some(w) = state.worktrees.get_mut(&wt_key) {
-                    w.branch = Some(branch.clone());
-                }
+                state.switch_branch(&wt_key, branch);
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
@@ -404,27 +341,22 @@ impl SimulationEngine {
             }
 
             OperationKind::BranchDelete { branch, force } => {
-                if !state.refs.contains_key(branch) {
+                if !state.has_branch(branch) {
                     return Ok(invalid_step(op, explanation, msg("sim.branch.missing").param("branch", branch)));
                 }
-                if state
-                    .worktrees
-                    .values()
-                    .any(|w| w.branch.as_deref() == Some(branch.as_str()))
-                {
+                if state.worktree_on_branch(branch).is_some() {
                     return Ok(invalid_step(
                         op,
                         explanation,
                         msg("sim.branchDelete.checkedOut").param("branch", branch),
                     ));
                 }
-                let target_oid = state.refs.get(branch).cloned().unwrap_or_default();
+                let target_oid = state.head_of(branch).cloned().unwrap_or_default();
                 let main_wt_key = std::fs::canonicalize(repo_path).unwrap_or_else(|_| repo_path.to_path_buf());
                 let head_branch = state
-                    .worktrees
-                    .get(&main_wt_key)
-                    .and_then(|w| w.branch.as_ref())
-                    .and_then(|b| state.refs.get(b));
+                    .worktree(&main_wt_key)
+                    .and_then(|w| w.branch.as_deref())
+                    .and_then(|b| state.head_of(b));
                 let is_merged = if let Some(head_oid) = head_branch {
                     self.adapter
                         .run_allow_exit(
@@ -444,7 +376,7 @@ impl SimulationEngine {
                         msg("sim.branchDelete.unmerged").param("branch", branch),
                     ));
                 }
-                state.refs.remove(branch);
+                state.delete_branch(branch);
                 let status = if !is_merged {
                     StepStatus::Warning
                 } else {
@@ -472,18 +404,13 @@ impl SimulationEngine {
                 strategy,
                 squash_message,
             } => {
-                let Some(source_oid) = state.refs.get(source_branch).cloned() else {
+                let Some(source_oid) = state.head_of(source_branch).cloned() else {
                     return Ok(invalid_step(op, explanation, msg("sim.merge.sourceMissing").param("sourceBranch", source_branch)));
                 };
-                let Some(target_oid) = state.refs.get(target_branch).cloned() else {
+                let Some(target_oid) = state.head_of(target_branch).cloned() else {
                     return Ok(invalid_step(op, explanation, msg("sim.merge.targetMissing").param("targetBranch", target_branch)));
                 };
-                let Some(target_wt) = state
-                    .worktrees
-                    .values()
-                    .find(|w| w.branch.as_deref() == Some(target_branch.as_str()))
-                    .cloned()
-                else {
+                let Some(target_wt) = state.worktree_on_branch(target_branch).cloned() else {
                     return Ok(invalid_step(
                         op,
                         explanation,
@@ -515,7 +442,7 @@ impl SimulationEngine {
 
                 if *strategy == MergeStrategy::FfOnly && is_ff {
                     let diff_summary = self.diff_trees(repo_path, &target_oid, &source_oid, &odb_envs)?;
-                    state.refs.insert(target_branch.clone(), source_oid.clone());
+                    state.set_head(target_branch, source_oid.clone());
                     return Ok(StepSimulation {
                         op_id: op.id.clone(),
                         status: StepStatus::Ready,
@@ -560,10 +487,9 @@ impl SimulationEngine {
                 let diff_summary = self.diff_trees(repo_path, &target_oid, &merged_tree, &odb_envs)?;
 
                 let commit_message = match strategy {
-                    MergeStrategy::Squash => squash_message
-                        .clone()
-                        .filter(|m| !m.trim().is_empty())
-                        .unwrap_or_else(|| format!("merge: squash {}", source_branch)),
+                    MergeStrategy::Squash => {
+                        squash_commit_message(source_branch, squash_message.as_deref())
+                    }
                     _ => format!("Merge branch '{}' into {}", source_branch, target_branch),
                 };
 
@@ -575,7 +501,7 @@ impl SimulationEngine {
                 let new_oid = self.adapter.run(repo_path, &commit_args, &odb_envs)?.stdout.trim().to_string();
                 let short_hash = new_oid.chars().take(7).collect();
 
-                state.refs.insert(target_branch.clone(), new_oid.clone());
+                state.set_head(target_branch, new_oid.clone());
                 virtual_commits.push(VirtualCommitNode {
                     hash: new_oid.clone(),
                     short_hash,
@@ -609,22 +535,18 @@ impl SimulationEngine {
                 if path.exists() {
                     return Ok(invalid_step(op, explanation, msg("sim.worktreeAdd.dirExists").param("path", path.display())));
                 }
-                if *create_branch && state.refs.contains_key(branch) {
+                if *create_branch && state.has_branch(branch) {
                     return Ok(invalid_step(op, explanation, msg("sim.worktreeAdd.branchExists").param("branch", branch)));
                 }
-                if !*create_branch && !state.refs.contains_key(branch) {
+                if !*create_branch && !state.has_branch(branch) {
                     return Ok(invalid_step(op, explanation, msg("sim.branch.missing").param("branch", branch)));
                 }
-                if state
-                    .worktrees
-                    .values()
-                    .any(|w| w.branch.as_deref() == Some(branch.as_str()))
-                {
+                if state.worktree_on_branch(branch).is_some() {
                     return Ok(invalid_step(op, explanation, msg("sim.worktreeAdd.branchCheckedOut").param("branch", branch)));
                 }
                 if *create_branch {
                     let sp = start_point.as_deref().unwrap_or("HEAD");
-                    let oid = if let Some(v) = state.refs.get(sp) {
+                    let oid = if let Some(v) = state.head_of(sp) {
                         v.clone()
                     } else {
                         let rev = self.adapter.run_allow_exit(
@@ -641,16 +563,9 @@ impl SimulationEngine {
                         }
                         rev.stdout.trim().to_string()
                     };
-                    state.refs.insert(branch.clone(), oid);
+                    state.set_head(branch, oid);
                 }
-                state.worktrees.insert(
-                    path.clone(),
-                    VirtualWorktree {
-                        path: path.clone(),
-                        branch: Some(branch.clone()),
-                        dirty_files: BTreeSet::new(),
-                    },
-                );
+                state.add_worktree(path.clone(), Some(branch.clone()));
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
@@ -664,7 +579,7 @@ impl SimulationEngine {
 
             OperationKind::WorktreeRemove { path, force } => {
                 let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
-                let Some(wt) = state.worktrees.get(&key).cloned() else {
+                let Some(wt) = state.worktree(&key).cloned() else {
                     return Ok(invalid_step(op, explanation, msg("sim.worktreeRemove.missing")));
                 };
                 if !wt.dirty_files.is_empty() && !*force {
@@ -674,7 +589,7 @@ impl SimulationEngine {
                         msg("sim.worktreeRemove.dirty"),
                     ));
                 }
-                state.worktrees.remove(&key);
+                state.remove_worktree(&key);
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Warning,
@@ -717,7 +632,7 @@ impl SimulationEngine {
                         msg("sim.remote.unknown").param("remote", remote),
                     ));
                 }
-                if !state.worktrees.contains_key(&wt_key) {
+                if !state.has_worktree(&wt_key) {
                     return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 }
                 Ok(StepSimulation {
@@ -744,7 +659,7 @@ impl SimulationEngine {
                         msg("sim.remote.unknown").param("remote", remote),
                     ));
                 }
-                if !state.refs.contains_key(branch) {
+                if !state.has_branch(branch) {
                     return Ok(invalid_step(
                         op,
                         explanation,
@@ -770,7 +685,7 @@ impl SimulationEngine {
                 include_untracked,
                 files,
             } => {
-                let Some(wt) = state.worktrees.get(&wt_key).cloned() else {
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
                     return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 };
                 let matching: Vec<String> = if files.is_empty() {
@@ -785,11 +700,7 @@ impl SimulationEngine {
                 if matching.is_empty() {
                     return Ok(invalid_step(op, explanation, msg("sim.stash.nothing")));
                 }
-                if let Some(wt_mut) = state.worktrees.get_mut(&wt_key) {
-                    for f in &matching {
-                        wt_mut.dirty_files.remove(f);
-                    }
-                }
+                state.clear_dirty(&wt_key, &matching);
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
@@ -814,7 +725,7 @@ impl SimulationEngine {
                 if files.is_empty() {
                     return Ok(invalid_step(op, explanation, msg("sim.stage.noFiles")));
                 }
-                let Some(wt) = state.worktrees.get(&wt_key).cloned() else {
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
                     return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 };
                 let matching = files
@@ -839,7 +750,7 @@ impl SimulationEngine {
                 if files.is_empty() {
                     return Ok(invalid_step(op, explanation, msg("sim.unstage.noFiles")));
                 }
-                if !state.worktrees.contains_key(&wt_key) {
+                if !state.has_worktree(&wt_key) {
                     return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 }
                 Ok(StepSimulation {
@@ -857,7 +768,7 @@ impl SimulationEngine {
                 if files.is_empty() {
                     return Ok(invalid_step(op, explanation, msg("sim.discard.noFiles")));
                 }
-                let Some(wt) = state.worktrees.get(&wt_key).cloned() else {
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
                     return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 };
                 for file in files {
@@ -869,11 +780,7 @@ impl SimulationEngine {
                         ));
                     }
                 }
-                if let Some(wt_mut) = state.worktrees.get_mut(&wt_key) {
-                    for f in files {
-                        wt_mut.dirty_files.remove(f);
-                    }
-                }
+                state.clear_dirty(&wt_key, files);
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Warning,
@@ -886,7 +793,7 @@ impl SimulationEngine {
             }
 
             OperationKind::StashApply { index } | OperationKind::StashPop { index } => {
-                if !state.worktrees.contains_key(&wt_key) {
+                if !state.has_worktree(&wt_key) {
                     return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 }
                 let stashes = self.adapter.list_stashes(repo_path)?;
@@ -989,8 +896,8 @@ fn parse_merge_tree_conflicts(stdout: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{GitOperation, MergeStrategy, OperationKind};
     use tempfile::TempDir;
+    use crate::models::{GitOperation, MergeStrategy, OperationKind};
 
     fn count_objects(objects_dir: &Path) -> usize {
         let mut count = 0;

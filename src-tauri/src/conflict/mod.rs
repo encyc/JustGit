@@ -1,6 +1,6 @@
 use crate::git::{GitAdapter, GitError};
 use serde::{Deserialize, Serialize};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -124,16 +124,7 @@ impl ConflictManager {
 }
 
 fn resolve_safe_subpath(root: &Path, rel: &str) -> Result<PathBuf, GitError> {
-    let rel_path = Path::new(rel);
-    if rel_path.is_absolute() {
-        return Err(GitError::ParseError(format!("absolute paths are not allowed: {}", rel)));
-    }
-    for comp in rel_path.components() {
-        if matches!(comp, Component::ParentDir | Component::RootDir | Component::Prefix(_)) {
-            return Err(GitError::ParseError(format!("invalid relative path: {}", rel)));
-        }
-    }
-    Ok(root.join(rel_path))
+    crate::git::paths::resolve_under(root, rel)
 }
 
 #[cfg(test)]

@@ -2,19 +2,23 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   CommandLogEntry,
   CommitFileEntry,
-  Settings,
   ConflictFileSummary,
   ConflictResolution,
   ConflictStages,
-  ExecutionSnapshot,
   FileContentPreview,
   GitOperation,
   GitVersion,
   OperationExplanation,
+  PlanOutcome,
   RepoFingerprint,
   RepoSnapshot,
+  SelectedDiffFile,
+  Settings,
   SimulationResult,
+  WorktreeStatus,
 } from "../types/git";
+
+// ---- app shell -------------------------------------------------------------
 
 export const pickRepositoryFolder = (): Promise<string | null> =>
   invoke("pick_repository_folder");
@@ -36,50 +40,71 @@ export const getRepoSnapshot = (
 ): Promise<RepoSnapshot> =>
   invoke("get_repo_snapshot", { repoPath, activeWorktree: activeWorktree ?? null });
 
-export const getFileDiff = (
-  worktreePath: string,
-  filePath: string,
-  staged = false,
-  fullContext = false
-): Promise<string> =>
-  invoke("get_file_diff", {
-    worktreePath,
-    filePath,
-    staged,
-    ...(fullContext ? { fullContext: true } : {}),
-  });
+/** Status only: used when a watcher event shows only worktree files changed. */
+export const getWorktreeStatus = (
+  worktreePath: string
+): Promise<WorktreeStatus> =>
+  invoke("get_worktree_status", { worktreePath });
 
-export const getCommitFiles = (
+// ---- reading one file, wherever it lives in history ------------------------
+
+export interface DiffOptions {
+  /** wip targets only: show the staged side of the index instead of the worktree. */
+  staged?: boolean;
+  /** show whole-file context instead of three lines around each hunk. */
+  fullContext?: boolean;
+}
+
+/**
+ * The diff for `target`. `root` is the worktree path for `wip` targets and the
+ * repository path for `commit` targets — callers get it from the workspace
+ * intent module rather than deciding per view.
+ */
+export function fetchDiff(
+  target: SelectedDiffFile,
+  root: string,
+  options: DiffOptions = {}
+): Promise<string> {
+  if (target.source === "wip") {
+    return invoke("get_file_diff", {
+      worktreePath: root,
+      filePath: target.path,
+      staged: options.staged ?? false,
+      ...(options.fullContext ? { fullContext: true } : {}),
+    });
+  }
+  return invoke("get_commit_diff", {
+    repoPath: root,
+    commitHash: target.hash,
+    filePath: target.path,
+    ...(options.fullContext ? { fullContext: true } : {}),
+  });
+}
+
+/** The full contents of `target`, rendered by the preview pane. */
+export function fetchFileContent(
+  target: SelectedDiffFile,
+  root: string
+): Promise<FileContentPreview> {
+  return target.source === "wip"
+    ? invoke("get_worktree_file_content", {
+        worktreePath: root,
+        filePath: target.path,
+      })
+    : invoke("get_commit_file_content", {
+        repoPath: root,
+        commitHash: target.hash,
+        filePath: target.path,
+      });
+}
+
+export const fetchCommitFiles = (
   repoPath: string,
   commitHash: string
 ): Promise<CommitFileEntry[]> =>
   invoke("get_commit_files", { repoPath, commitHash });
 
-export const getWorktreeFileContent = (
-  worktreePath: string,
-  filePath: string
-): Promise<FileContentPreview> =>
-  invoke("get_worktree_file_content", { worktreePath, filePath });
-
-export const getCommitFileContent = (
-  repoPath: string,
-  commitHash: string,
-  filePath: string
-): Promise<FileContentPreview> =>
-  invoke("get_commit_file_content", { repoPath, commitHash, filePath });
-
-export const getCommitDiff = (
-  repoPath: string,
-  commitHash: string,
-  filePath: string,
-  fullContext = false
-): Promise<string> =>
-  invoke("get_commit_diff", {
-    repoPath,
-    commitHash,
-    filePath,
-    ...(fullContext ? { fullContext: true } : {}),
-  });
+// ---- plan: explain, simulate, apply, recover -------------------------------
 
 export const explainGitOperation = (op: GitOperation): Promise<OperationExplanation> =>
   invoke("explain_git_operation", { op });
@@ -87,15 +112,39 @@ export const explainGitOperation = (op: GitOperation): Promise<OperationExplanat
 export const simulatePlan = (
   repoPath: string,
   ops: GitOperation[]
-): Promise<SimulationResult> =>
-  invoke("simulate_plan", { repoPath, ops });
+): Promise<SimulationResult> => invoke("simulate_plan", { repoPath, ops });
 
 export const applyPlan = (
   repoPath: string,
   expectedFingerprint: RepoFingerprint,
-  ops: GitOperation[]
-): Promise<ExecutionSnapshot> =>
-  invoke("apply_plan", { repoPath, expectedFingerprint, ops });
+  ops: GitOperation[],
+  activeWorktree: string | null = null
+): Promise<PlanOutcome> =>
+  invoke("apply_plan", {
+    repoPath,
+    expectedFingerprint,
+    ops,
+    activeWorktree,
+  });
+
+export const continuePlan = (
+  repoPath: string,
+  activeWorktree: string | null = null
+): Promise<PlanOutcome> => invoke("continue_plan", { repoPath, activeWorktree });
+
+export const abortCurrentStep = (
+  repoPath: string,
+  activeWorktree: string | null = null
+): Promise<PlanOutcome> =>
+  invoke("abort_current_step", { repoPath, activeWorktree });
+
+export const rollbackWholePlan = (
+  repoPath: string,
+  activeWorktree: string | null = null
+): Promise<PlanOutcome> =>
+  invoke("rollback_whole_plan", { repoPath, activeWorktree });
+
+// ---- conflicts -------------------------------------------------------------
 
 export const getConflicts = (worktreePath: string): Promise<ConflictFileSummary[]> =>
   invoke("get_conflicts", { worktreePath });
@@ -113,14 +162,7 @@ export const resolveConflictFile = (
 ): Promise<void> =>
   invoke("resolve_conflict_file", { worktreePath, filePath, resolution });
 
-export const continuePlan = (repoPath: string): Promise<ExecutionSnapshot> =>
-  invoke("continue_plan", { repoPath });
-
-export const abortCurrentStep = (repoPath: string): Promise<ExecutionSnapshot> =>
-  invoke("abort_current_step", { repoPath });
-
-export const rollbackWholePlan = (repoPath: string): Promise<ExecutionSnapshot> =>
-  invoke("rollback_whole_plan", { repoPath });
+// ---- command log -----------------------------------------------------------
 
 export const queryCliLogs = (
   repoPath?: string | null,

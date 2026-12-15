@@ -83,6 +83,50 @@ pub struct RepoSnapshot {
     pub stashes: Vec<StashEntry>,
 }
 
+/// Result of a write operation: the execution snapshot plus everything the
+/// workspace needs to converge (refreshed repo snapshot + recent CLI logs),
+/// so the caller does not have to ask for them in extra round trips.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanOutcome {
+    pub execution: ExecutionSnapshot,
+    pub snapshot: RepoSnapshot,
+    pub logs: Vec<CommandLogEntry>,
+}
+
+fn normalized_repo_path(state: &State<'_, AppState>, repo_path: &str) -> String {
+    state
+        .adapter
+        .get_common_dir(&PathBuf::from(repo_path))
+        .ok()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|| repo_path.to_string())
+}
+
+fn recent_logs(state: &State<'_, AppState>, repo_path: &str) -> Vec<CommandLogEntry> {
+    let normalized = normalized_repo_path(state, repo_path);
+    state
+        .log_store
+        .query(Some(normalized.as_str()), None, 100)
+        .unwrap_or_default()
+}
+
+async fn plan_outcome(
+    state: &State<'_, AppState>,
+    repo_path: &str,
+    active_worktree: Option<String>,
+    execution: ExecutionSnapshot,
+) -> Result<PlanOutcome, ApiError> {
+    let path = PathBuf::from(repo_path);
+    let snapshot = build_snapshot(state, &path, active_worktree.map(PathBuf::from)).await?;
+    let logs = recent_logs(state, repo_path);
+    Ok(PlanOutcome {
+        execution,
+        snapshot,
+        logs,
+    })
+}
+
 #[tauri::command]
 pub fn pick_repository_folder(state: State<'_, AppState>) -> Result<Option<String>, ApiError> {
     #[cfg(target_os = "macos")]
@@ -220,6 +264,19 @@ async fn build_snapshot(
     })
 }
 
+/// Status only. Used when a watcher event shows that only worktree files
+/// changed, so refs and commits cannot have moved.
+#[tauri::command]
+pub fn get_worktree_status(
+    worktree_path: String,
+    state: State<'_, AppState>,
+) -> Result<WorktreeStatus, ApiError> {
+    state
+        .adapter
+        .status(&PathBuf::from(worktree_path))
+        .map_err(ApiError::from)
+}
+
 #[tauri::command]
 pub fn get_file_diff(
     worktree_path: String,
@@ -317,13 +374,15 @@ pub async fn apply_plan(
     repo_path: String,
     expected_fingerprint: RepoFingerprint,
     ops: Vec<GitOperation>,
+    active_worktree: Option<String>,
     state: State<'_, AppState>,
-) -> Result<ExecutionSnapshot, ApiError> {
-    state
+) -> Result<PlanOutcome, ApiError> {
+    let execution = state
         .executor
-        .apply_plan(&PathBuf::from(repo_path), &expected_fingerprint, ops)
+        .apply_plan(&PathBuf::from(&repo_path), &expected_fingerprint, ops)
         .await
-        .map_err(ApiError::from)
+        .map_err(ApiError::from)?;
+    plan_outcome(&state, &repo_path, active_worktree, execution).await
 }
 
 #[tauri::command]
@@ -362,37 +421,43 @@ pub fn resolve_conflict_file(
 #[tauri::command]
 pub async fn continue_plan(
     repo_path: String,
+    active_worktree: Option<String>,
     state: State<'_, AppState>,
-) -> Result<ExecutionSnapshot, ApiError> {
-    state
+) -> Result<PlanOutcome, ApiError> {
+    let execution = state
         .executor
-        .continue_after_conflict(&PathBuf::from(repo_path))
+        .continue_after_conflict(&PathBuf::from(&repo_path))
         .await
-        .map_err(ApiError::from)
+        .map_err(ApiError::from)?;
+    plan_outcome(&state, &repo_path, active_worktree, execution).await
 }
 
 #[tauri::command]
 pub async fn abort_current_step(
     repo_path: String,
+    active_worktree: Option<String>,
     state: State<'_, AppState>,
-) -> Result<ExecutionSnapshot, ApiError> {
-    state
+) -> Result<PlanOutcome, ApiError> {
+    let execution = state
         .executor
-        .abort_current_step(&PathBuf::from(repo_path))
+        .abort_current_step(&PathBuf::from(&repo_path))
         .await
-        .map_err(ApiError::from)
+        .map_err(ApiError::from)?;
+    plan_outcome(&state, &repo_path, active_worktree, execution).await
 }
 
 #[tauri::command]
 pub async fn rollback_whole_plan(
     repo_path: String,
+    active_worktree: Option<String>,
     state: State<'_, AppState>,
-) -> Result<ExecutionSnapshot, ApiError> {
-    state
+) -> Result<PlanOutcome, ApiError> {
+    let execution = state
         .executor
-        .rollback_whole_plan(&PathBuf::from(repo_path))
+        .rollback_whole_plan(&PathBuf::from(&repo_path))
         .await
-        .map_err(ApiError::from)
+        .map_err(ApiError::from)?;
+    plan_outcome(&state, &repo_path, active_worktree, execution).await
 }
 
 #[tauri::command]
@@ -402,14 +467,7 @@ pub fn query_cli_logs(
     limit: Option<usize>,
     state: State<'_, AppState>,
 ) -> Result<Vec<CommandLogEntry>, ApiError> {
-    let normalized = repo_path.and_then(|rp| {
-        state
-            .adapter
-            .get_common_dir(&PathBuf::from(&rp))
-            .ok()
-            .map(|p| p.to_string_lossy().to_string())
-            .or(Some(rp))
-    });
+    let normalized = repo_path.map(|rp| normalized_repo_path(&state, &rp));
     state
         .log_store
         .query(normalized.as_deref(), search.as_deref(), limit.unwrap_or(100))

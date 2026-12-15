@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
+import { baseName } from "../utils/paths";
 import { useI18n } from "../i18n/useI18n";
 import { ChangesSection } from "./ChangesSection";
 import { GitGraph } from "./GitGraph";
@@ -58,13 +59,6 @@ function abbreviatePath(path: string): string {
   const parts = cleaned.split(/[\\/]/).filter(Boolean);
   if (parts.length <= 2) return cleaned;
   return `…/${parts.slice(-2).join("/")}`;
-}
-
-function baseName(path: string | null): string {
-  if (!path) return "";
-  const cleaned = path.replace(/[\\/]+$/, "");
-  const parts = cleaned.split(/[\\/]/);
-  return parts[parts.length - 1] || cleaned;
 }
 
 interface SidebarProps {

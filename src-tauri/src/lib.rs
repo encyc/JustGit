@@ -6,6 +6,7 @@ pub mod git;
 pub mod i18n;
 pub mod log;
 pub mod models;
+pub mod ops;
 pub mod settings;
 pub mod sim;
 pub mod watcher;
@@ -30,6 +31,7 @@ pub fn run() {
             commands::check_git_version,
             commands::open_repository,
             commands::get_repo_snapshot,
+            commands::get_worktree_status,
             commands::get_file_diff,
             commands::get_commit_files,
             commands::get_commit_diff,

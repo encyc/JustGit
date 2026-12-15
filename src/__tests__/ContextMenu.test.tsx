@@ -7,17 +7,17 @@ import { ChangesSection } from "../components/ChangesSection";
 import { useJustGitStore } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
+import { planOutcome } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
-  getFileDiff: vi.fn(),
-  getCommitFiles: vi.fn(),
-  getCommitDiff: vi.fn(),
-  getWorktreeFileContent: vi.fn(),
-  getCommitFileContent: vi.fn(),
+  getWorktreeStatus: vi.fn(),
+  fetchDiff: vi.fn(),
+  fetchFileContent: vi.fn(),
+  fetchCommitFiles: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -121,17 +121,12 @@ const readySimulation = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
-  vi.mocked(tauriApi.applyPlan).mockResolvedValue({
-    sessionId: "s",
-    state: "completed",
-    currentIndex: 0,
-    totalSteps: 1,
-    conflictedFiles: [],
-    warnings: [],
-  });
+  vi.mocked(tauriApi.applyPlan).mockResolvedValue(
+    planOutcome(makeSnapshot(), { sessionId: "s" })
+  );
   vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(makeSnapshot());
-  vi.mocked(tauriApi.getCommitFiles).mockResolvedValue([]);
-  vi.mocked(tauriApi.getFileDiff).mockResolvedValue("");
+  vi.mocked(tauriApi.fetchCommitFiles).mockResolvedValue([]);
+  vi.mocked(tauriApi.fetchDiff).mockResolvedValue("");
   vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
   useJustGitStore.setState({
     repoPath: "/repo",

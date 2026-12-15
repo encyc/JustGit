@@ -1,8 +1,11 @@
 use crate::conflict::ConflictManager;
-use crate::exec::journal::{ExecutionJournal, ExecutionState, StepUndoRecord};
+use crate::exec::journal::{ExecutionJournal, ExecutionState, StepUndoRecord, UndoKind};
+use crate::git::exclude::ensure_worktree_excluded;
+use crate::git::paths::ensure_relative;
 use crate::git::{GitAdapter, GitError, OperationInProgress, RepoLockRegistry};
 use crate::i18n::{msg, ApiError, Message};
 use crate::models::{GitOperation, MergeStrategy, OperationKind};
+use crate::ops::{args_of, discard_restore_file, invocations};
 use crate::sim::{RepoFingerprint, SimulationEngine};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -230,7 +233,7 @@ impl PlanExecutor {
             journal.undo_records.push(StepUndoRecord {
                 op_id: op.id,
                 worktree_path: active_wt,
-                step_type: "merge".into(),
+                kind: UndoKind::Merge,
                 pre_head: journal.active_pre_head.take(),
                 target_branch: journal.active_target_branch.take(),
                 previous_branch: None,
@@ -291,8 +294,8 @@ impl PlanExecutor {
 
         // Reverse compensating rollback
         for rec in journal.undo_records.iter().rev() {
-            let res: Result<(), ExecError> = match rec.step_type.as_str() {
-                "commit" => {
+            let res: Result<(), ExecError> = match rec.kind {
+                UndoKind::Commit => {
                     if let Some(ref head) = rec.pre_head {
                         self.run_logged(
                             &rec.worktree_path,
@@ -305,7 +308,7 @@ impl PlanExecutor {
                     }
                     Ok(())
                 }
-                "merge" => {
+                UndoKind::Merge => {
                     if let Some(ref head) = rec.pre_head {
                         self.run_logged(
                             &rec.worktree_path,
@@ -318,19 +321,19 @@ impl PlanExecutor {
                     }
                     Ok(())
                 }
-                "branchCreate" => {
+                UndoKind::BranchCreate => {
                     if let Some(ref b) = rec.created_branch {
                         self.run_logged(repo_path, "rollback", msg("exec.log.rollbackDeleteBranch"), &["branch", "-D", b], &[], false)?;
                     }
                     Ok(())
                 }
-                "branchSwitch" => {
+                UndoKind::BranchSwitch => {
                     if let Some(ref prev) = rec.previous_branch {
                         self.run_logged(&rec.worktree_path, "rollback", msg("exec.log.rollbackSwitch"), &["switch", prev], &[], false)?;
                     }
                     Ok(())
                 }
-                "worktreeAdd" => {
+                UndoKind::WorktreeAdd => {
                     if let Some(ref wt_path) = rec.created_worktree {
                         if wt_path.exists() {
                             let st = self.adapter.status(wt_path)?;
@@ -353,7 +356,6 @@ impl PlanExecutor {
                     }
                     Ok(())
                 }
-                _ => Ok(()),
             };
 
             if let Err(e) = res {
@@ -471,30 +473,30 @@ impl PlanExecutor {
         op: &GitOperation,
         journal: &mut ExecutionJournal,
     ) -> Result<StepOutcome, ExecError> {
+        let argv = invocations(op);
         match &op.kind {
-            OperationKind::Commit { files, message } => {
+            OperationKind::Commit { .. } => {
                 let pre_head = self.current_head(&op.worktree_path);
-                let mut add_args = vec!["add", "--"];
-                for f in files {
-                    add_args.push(f.as_str());
-                }
-                self.run_logged(&op.worktree_path, "commit", msg("exec.log.stageFiles"), &add_args, &[], false)?;
-                let mut commit_args = vec!["commit", "--only", "-m", message, "--"];
-                for f in files {
-                    commit_args.push(f.as_str());
-                }
+                self.run_logged(
+                    &op.worktree_path,
+                    "commit",
+                    msg("exec.log.stageFiles"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
                 self.run_logged(
                     &op.worktree_path,
                     "commit",
                     msg("exec.log.commit"),
-                    &commit_args,
+                    &args_of(&argv, 1),
                     &[],
                     false,
                 )?;
                 journal.undo_records.push(StepUndoRecord {
                     op_id: op.id.clone(),
                     worktree_path: op.worktree_path.clone(),
-                    step_type: "commit".into(),
+                    kind: UndoKind::Commit,
                     pre_head,
                     target_branch: None,
                     previous_branch: None,
@@ -503,19 +505,19 @@ impl PlanExecutor {
                 });
                 Ok(StepOutcome::Done)
             }
-            OperationKind::BranchCreate { name, start_point } => {
+            OperationKind::BranchCreate { name, .. } => {
                 self.run_logged(
                     repo_path,
                     "branchCreate",
                     msg("exec.log.createBranch"),
-                    &["branch", name, start_point],
+                    &args_of(&argv, 0),
                     &[],
                     false,
                 )?;
                 journal.undo_records.push(StepUndoRecord {
                     op_id: op.id.clone(),
                     worktree_path: op.worktree_path.clone(),
-                    step_type: "branchCreate".into(),
+                    kind: UndoKind::BranchCreate,
                     pre_head: None,
                     target_branch: None,
                     previous_branch: None,
@@ -524,13 +526,13 @@ impl PlanExecutor {
                 });
                 Ok(StepOutcome::Done)
             }
-            OperationKind::BranchSwitch { branch } => {
+            OperationKind::BranchSwitch { .. } => {
                 let prev = self.adapter.status(&op.worktree_path)?.branch;
-                self.run_logged(&op.worktree_path, "branchSwitch", msg("exec.log.switchBranch"), &["switch", branch], &[], false)?;
+                self.run_logged(&op.worktree_path, "branchSwitch", msg("exec.log.switchBranch"), &args_of(&argv, 0), &[], false)?;
                 journal.undo_records.push(StepUndoRecord {
                     op_id: op.id.clone(),
                     worktree_path: op.worktree_path.clone(),
-                    step_type: "branchSwitch".into(),
+                    kind: UndoKind::BranchSwitch,
                     pre_head: None,
                     target_branch: None,
                     previous_branch: prev,
@@ -539,16 +541,15 @@ impl PlanExecutor {
                 });
                 Ok(StepOutcome::Done)
             }
-            OperationKind::BranchDelete { branch, force } => {
-                let flag = if *force { "-D" } else { "-d" };
-                self.run_logged(repo_path, "branchDelete", msg("exec.log.deleteBranch"), &["branch", flag, branch], &[], false)?;
+            OperationKind::BranchDelete { .. } => {
+                self.run_logged(repo_path, "branchDelete", msg("exec.log.deleteBranch"), &args_of(&argv, 0), &[], false)?;
                 Ok(StepOutcome::Done)
             }
             OperationKind::Merge {
-                source_branch,
                 target_branch,
                 strategy,
                 squash_message,
+                ..
             } => {
                 let worktrees = self.adapter.list_worktrees(repo_path)?;
                 let target_wt = worktrees
@@ -564,12 +565,14 @@ impl PlanExecutor {
                 journal.active_merge_strategy = Some(*strategy);
                 journal.active_squash_message = squash_message.clone();
 
-                let args = match strategy {
-                    MergeStrategy::FfOnly => vec!["merge", "--ff-only", source_branch.as_str()],
-                    MergeStrategy::NoFf => vec!["merge", "--no-ff", "--no-edit", source_branch.as_str()],
-                    MergeStrategy::Squash => vec!["merge", "--squash", source_branch.as_str()],
-                };
-                let out = self.run_logged(&target_wt, "merge", msg("exec.log.merge"), &args, &[], true)?;
+                let out = self.run_logged(
+                    &target_wt,
+                    "merge",
+                    msg("exec.log.merge"),
+                    &args_of(&argv, 0),
+                    &[],
+                    true,
+                )?;
                 if out.code != 0 {
                     let cm = ConflictManager::new(self.adapter.clone());
                     let conflicts: Vec<String> = cm
@@ -588,17 +591,20 @@ impl PlanExecutor {
                 }
 
                 if *strategy == MergeStrategy::Squash {
-                    let commit_msg = squash_message
-                        .clone()
-                        .filter(|m| !m.trim().is_empty())
-                        .unwrap_or_else(|| format!("merge: squash {}", source_branch));
-                    self.run_logged(&target_wt, "merge", msg("exec.log.squashCommitChanges"), &["commit", "-m", commit_msg.as_str()], &[], false)?;
+                    self.run_logged(
+                        &target_wt,
+                        "merge",
+                        msg("exec.log.squashCommitChanges"),
+                        &args_of(&argv, 1),
+                        &[],
+                        false,
+                    )?;
                 }
 
                 journal.undo_records.push(StepUndoRecord {
                     op_id: op.id.clone(),
                     worktree_path: target_wt,
-                    step_type: "merge".into(),
+                    kind: UndoKind::Merge,
                     pre_head,
                     target_branch: Some(target_branch.clone()),
                     previous_branch: None,
@@ -611,27 +617,21 @@ impl PlanExecutor {
                 path,
                 branch,
                 create_branch,
-                start_point,
+                ..
             } => {
-                let path_str = path.to_string_lossy().to_string();
-                let mut args = vec!["worktree", "add"];
-                if *create_branch {
-                    args.push("-b");
-                    args.push(branch);
-                    args.push(&path_str);
-                    if let Some(sp) = start_point {
-                        args.push(sp);
-                    }
-                } else {
-                    args.push(&path_str);
-                    args.push(branch);
-                }
-                self.ensure_worktree_exclude(repo_path, path)?;
-                self.run_logged(repo_path, "worktreeAdd", msg("exec.log.addWorktree"), &args, &[], false)?;
+                ensure_worktree_excluded(&self.adapter, repo_path, path)?;
+                self.run_logged(
+                    repo_path,
+                    "worktreeAdd",
+                    msg("exec.log.addWorktree"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
                 journal.undo_records.push(StepUndoRecord {
                     op_id: op.id.clone(),
                     worktree_path: op.worktree_path.clone(),
-                    step_type: "worktreeAdd".into(),
+                    kind: UndoKind::WorktreeAdd,
                     pre_head: None,
                     target_branch: None,
                     previous_branch: None,
@@ -640,27 +640,23 @@ impl PlanExecutor {
                 });
                 Ok(StepOutcome::Done)
             }
-            OperationKind::WorktreeRemove { path, force } => {
-                let path_str = path.to_string_lossy().to_string();
-                let mut args = vec!["worktree", "remove"];
-                if *force {
-                    args.push("--force");
-                }
-                args.push(&path_str);
-                self.run_logged(repo_path, "worktreeRemove", msg("exec.log.removeWorktree"), &args, &[], false)?;
+            OperationKind::WorktreeRemove { .. } => {
+                self.run_logged(
+                    repo_path,
+                    "worktreeRemove",
+                    msg("exec.log.removeWorktree"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
                 Ok(StepOutcome::Done)
             }
-            OperationKind::Fetch { remote, prune } => {
-                let mut args = vec!["fetch"];
-                if *prune {
-                    args.push("--prune");
-                }
-                args.push(remote.as_str());
+            OperationKind::Fetch { remote, .. } => {
                 self.run_logged(
                     &op.worktree_path,
                     "fetch",
                     msg("exec.log.fetch").param("remote", remote),
-                    &args,
+                    &args_of(&argv, 0),
                     &[],
                     false,
                 )?;
@@ -675,7 +671,7 @@ impl PlanExecutor {
                     &op.worktree_path,
                     "pull",
                     msg("exec.log.pull").param("remote", remote),
-                    &["pull", "--no-rebase", remote.as_str()],
+                    &args_of(&argv, 0),
                     &[],
                     true,
                 )?;
@@ -701,7 +697,7 @@ impl PlanExecutor {
                 journal.undo_records.push(StepUndoRecord {
                     op_id: op.id.clone(),
                     worktree_path: op.worktree_path.clone(),
-                    step_type: "merge".into(),
+                    kind: UndoKind::Merge,
                     pre_head,
                     target_branch: None,
                     previous_branch: None,
@@ -710,92 +706,56 @@ impl PlanExecutor {
                 });
                 Ok(StepOutcome::Done)
             }
-            OperationKind::Push {
-                remote,
-                branch,
-                set_upstream,
-            } => {
-                let mut args = vec!["push"];
-                if *set_upstream {
-                    args.push("--set-upstream");
-                }
-                args.push(remote.as_str());
-                args.push(branch.as_str());
+            OperationKind::Push { remote, branch, .. } => {
                 self.run_logged(
                     &op.worktree_path,
                     "push",
                     msg("exec.log.push")
                         .param("remote", remote)
                         .param("branch", branch),
-                    &args,
+                    &args_of(&argv, 0),
                     &[],
                     false,
                 )?;
                 Ok(StepOutcome::Done)
             }
-            OperationKind::StashPush {
-                message,
-                include_untracked,
-                files,
-            } => {
-                let mut args = vec!["stash", "push"];
-                if *include_untracked {
-                    args.push("--include-untracked");
-                }
-                let trimmed = message
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|m| !m.is_empty());
-                if let Some(m) = trimmed {
-                    args.push("-m");
-                    args.push(m);
-                }
-                if !files.is_empty() {
-                    for f in files {
-                        Self::validate_relative_path(f)?;
-                    }
-                    args.push("--");
-                    for f in files {
-                        args.push(f.as_str());
-                    }
+            OperationKind::StashPush { files, .. } => {
+                for f in files {
+                    ensure_relative(f)?;
                 }
                 self.run_logged(
                     &op.worktree_path,
                     "stash",
                     msg("exec.log.stashPush"),
-                    &args,
+                    &args_of(&argv, 0),
                     &[],
                     false,
                 )?;
                 Ok(StepOutcome::Done)
             }
             OperationKind::Stage { files } => {
-                let mut args = vec!["add", "--"];
                 for f in files {
-                    Self::validate_relative_path(f)?;
-                    args.push(f.as_str());
+                    ensure_relative(f)?;
                 }
                 self.run_logged(
                     &op.worktree_path,
                     "stage",
                     msg("exec.log.stage"),
-                    &args,
+                    &args_of(&argv, 0),
                     &[],
                     false,
                 )?;
                 Ok(StepOutcome::Done)
             }
             OperationKind::Unstage { files } => {
-                let mut args = vec!["reset", "--"];
                 for f in files {
-                    Self::validate_relative_path(f)?;
-                    args.push(f.as_str());
+                    ensure_relative(f)?;
                 }
                 self.run_logged(
                     &op.worktree_path,
                     "unstage",
                     msg("exec.log.unstage"),
-                    &args,
+                    &args_of(&argv, 0),
                     &[],
                     false,
                 )?;
@@ -803,7 +763,7 @@ impl PlanExecutor {
             }
             OperationKind::Discard { files } => {
                 for f in files {
-                    Self::validate_relative_path(f)?;
+                    ensure_relative(f)?;
                     let in_head = self
                         .adapter
                         .run_allow_exit(
@@ -814,18 +774,14 @@ impl PlanExecutor {
                         .code
                         == 0;
                     let out = if in_head {
+                        let restore_args = discard_restore_file(f);
+                        let restore_refs: Vec<&str> =
+                            restore_args.iter().map(String::as_str).collect();
                         self.run_logged(
                             &op.worktree_path,
                             "discard",
                             msg("exec.log.discard"),
-                            &[
-                                "restore",
-                                "--source=HEAD",
-                                "--staged",
-                                "--worktree",
-                                "--",
-                                f.as_str(),
-                            ],
+                            &restore_refs,
                             &[],
                             true,
                         )?
@@ -870,12 +826,11 @@ impl PlanExecutor {
                 Ok(StepOutcome::Done)
             }
             OperationKind::StashApply { index } => {
-                let refname = format!("stash@{{{}}}", index);
                 let out = self.run_logged(
                     &op.worktree_path,
                     "stash",
                     msg("exec.log.stashApply").param("index", index),
-                    &["stash", "apply", refname.as_str()],
+                    &args_of(&argv, 0),
                     &[],
                     true,
                 )?;
@@ -889,12 +844,11 @@ impl PlanExecutor {
                 Ok(StepOutcome::Done)
             }
             OperationKind::StashPop { index } => {
-                let refname = format!("stash@{{{}}}", index);
                 let out = self.run_logged(
                     &op.worktree_path,
                     "stash",
                     msg("exec.log.stashPop").param("index", index),
-                    &["stash", "pop", refname.as_str()],
+                    &args_of(&argv, 0),
                     &[],
                     true,
                 )?;
@@ -908,80 +862,17 @@ impl PlanExecutor {
                 Ok(StepOutcome::Done)
             }
             OperationKind::StashDrop { index } => {
-                let refname = format!("stash@{{{}}}", index);
                 self.run_logged(
                     &op.worktree_path,
                     "stash",
                     msg("exec.log.stashDrop").param("index", index),
-                    &["stash", "drop", refname.as_str()],
+                    &args_of(&argv, 0),
                     &[],
                     false,
                 )?;
                 Ok(StepOutcome::Done)
             }
         }
-    }
-
-    fn ensure_worktree_exclude(&self, repo_path: &Path, new_path: &Path) -> Result<(), ExecError> {
-        let worktrees = self.adapter.list_worktrees(repo_path)?;
-        let main_root = worktrees
-            .into_iter()
-            .find(|w| w.is_main)
-            .map(|w| w.path)
-            .unwrap_or_else(|| repo_path.to_path_buf());
-        let main_canon = canonicalize_best(&main_root);
-        let new_abs = if new_path.is_absolute() {
-            new_path.to_path_buf()
-        } else {
-            main_root.join(new_path)
-        };
-        let new_canon = canonicalize_best(&new_abs);
-        let Ok(rel) = new_canon.strip_prefix(&main_canon) else {
-            return Ok(());
-        };
-        let Some(parent) = rel.parent() else {
-            return Ok(());
-        };
-        if parent.as_os_str().is_empty() {
-            return Ok(());
-        }
-        let pattern = format!("/{}/", parent.to_string_lossy().replace('\\', "/"));
-        let exclude_path = self.adapter.get_common_dir(repo_path)?.join("info").join("exclude");
-        if let Some(parent_dir) = exclude_path.parent() {
-            std::fs::create_dir_all(parent_dir)?;
-        }
-        let existing = std::fs::read_to_string(&exclude_path).unwrap_or_default();
-        if existing.lines().any(|line| line.trim() == pattern) {
-            return Ok(());
-        }
-        let mut content = existing;
-        if !content.is_empty() && !content.ends_with('\n') {
-            content.push('\n');
-        }
-        content.push_str(&pattern);
-        content.push('\n');
-        std::fs::write(&exclude_path, content)?;
-        Ok(())
-    }
-
-    fn validate_relative_path(file_path: &str) -> Result<(), ExecError> {
-        let rel = Path::new(file_path);
-        if rel.is_absolute()
-            || rel.components().any(|c| {
-                matches!(
-                    c,
-                    std::path::Component::ParentDir
-                        | std::path::Component::RootDir
-                        | std::path::Component::Prefix(_)
-                )
-            })
-        {
-            return Err(ExecError::Git(GitError::ParseError(format!(
-                "invalid file path: {}",
-                file_path
-            ))));
-        }
-        Ok(())
     }
 
     fn current_head(&self, wt: &Path) -> Option<String> {
@@ -1005,25 +896,6 @@ impl PlanExecutor {
             warnings: j.warnings.clone(),
         }
     }
-}
-
-fn canonicalize_best(path: &Path) -> PathBuf {
-    let mut suffix = Vec::new();
-    let mut cur = path.to_path_buf();
-    while !cur.exists() {
-        if let Some(name) = cur.file_name() {
-            suffix.push(name.to_os_string());
-        }
-        match cur.parent() {
-            Some(parent) if parent != cur => cur = parent.to_path_buf(),
-            _ => break,
-        }
-    }
-    let mut base = std::fs::canonicalize(&cur).unwrap_or(cur);
-    for part in suffix.into_iter().rev() {
-        base.push(part);
-    }
-    base
 }
 
 enum StepOutcome {

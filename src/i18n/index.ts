@@ -2,7 +2,7 @@ import type { Locale, Message } from "../types/git";
 
 type Dict = Record<string, string>;
 
-const zhCN: Dict = {
+const zhCN = {
   // Shared
   "common.cancel": "取消",
   "common.close": "关闭",
@@ -320,7 +320,10 @@ const zhCN: Dict = {
   "app.toast.completed": "操作已成功执行",
   "app.toast.conflictResolved": "冲突已解决，计划全部执行完成",
   "app.toast.rolledBack": "已安全回滚本次计划",
+  "app.state.idle": "空闲",
   "app.state.executing": "执行中",
+  "app.state.completed": "已完成",
+  "app.state.aborted": "已中止",
   "app.state.conflictPaused": "冲突暂停",
   "app.state.failed": "失败",
   "app.state.recovery": "待恢复",
@@ -557,9 +560,9 @@ const zhCN: Dict = {
   "exec.log.unstage": "取消暂存文件",
   "exec.log.discard": "放弃文件更改",
 
-};
+} satisfies Dict;
 
-const enUS: Dict = {
+const enUS = {
   // Shared
   "common.cancel": "Cancel",
   "common.close": "Close",
@@ -889,7 +892,10 @@ const enUS: Dict = {
   "app.toast.completed": "Operation completed",
   "app.toast.conflictResolved": "Conflicts resolved; plan completed",
   "app.toast.rolledBack": "Plan rolled back safely",
+  "app.state.idle": "Idle",
   "app.state.executing": "Executing",
+  "app.state.completed": "Completed",
+  "app.state.aborted": "Aborted",
   "app.state.conflictPaused": "Conflict paused",
   "app.state.failed": "Failed",
   "app.state.recovery": "Recovery needed",
@@ -1150,9 +1156,12 @@ const enUS: Dict = {
   "exec.log.unstage": "Unstage files",
   "exec.log.discard": "Discard file changes",
 
-};
+} satisfies Dict;
 
-const DICTIONARIES: Record<Locale, Dict> = {
+/** Every copy key, derived from the Chinese dictionary itself. */
+export type DictKey = keyof typeof zhCN;
+
+export const DICTIONARIES: Record<Locale, Dict> = {
   "zh-CN": zhCN,
   "en-US": enUS,
 };
@@ -1162,8 +1171,8 @@ export function translate(
   key: string,
   params?: Record<string, string | number>
 ): string {
-  const dict = DICTIONARIES[locale] ?? zhCN;
-  const template = dict[key] ?? zhCN[key] ?? key;
+  const dict: Dict = DICTIONARIES[locale] ?? zhCN;
+  const template = dict[key] ?? (zhCN as Dict)[key] ?? key;
   return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) => {
     const value = params?.[name];
     return value === undefined ? `{{${name}}}` : String(value);

@@ -15,11 +15,10 @@ vi.mock("../api/tauri", () => ({
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
-  getFileDiff: vi.fn(),
-  getCommitFiles: vi.fn(),
-  getCommitDiff: vi.fn(),
-  getWorktreeFileContent: vi.fn(),
-  getCommitFileContent: vi.fn(),
+  getWorktreeStatus: vi.fn(),
+  fetchDiff: vi.fn(),
+  fetchFileContent: vi.fn(),
+  fetchCommitFiles: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -95,11 +94,10 @@ beforeEach(() => {
     patch: 0,
     raw: "git version 2.54.0",
   });
-  vi.mocked(tauriApi.getFileDiff).mockResolvedValue("+hello");
+  vi.mocked(tauriApi.fetchDiff).mockResolvedValue("+hello");
   vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
   vi.mocked(tauriApi.getConflicts).mockResolvedValue([]);
-  vi.mocked(tauriApi.getCommitFiles).mockResolvedValue([]);
-  vi.mocked(tauriApi.getCommitDiff).mockResolvedValue("");
+  vi.mocked(tauriApi.fetchCommitFiles).mockResolvedValue([]);
   vi.mocked(tauriApi.getSettings).mockImplementation(async () => {
     await Promise.resolve();
     return useJustGitStore.getState().settings;

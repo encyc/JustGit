@@ -1,4 +1,5 @@
 use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
+use serde::Serialize;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -6,6 +7,15 @@ use tauri::Emitter;
 
 pub struct RepoWatcher {
     watcher: Mutex<Option<RecommendedWatcher>>,
+}
+
+/// Emitted on `repo-changed`. Carries the paths that triggered the event so
+/// the frontend can tell a worktree-file edit from a `.git` ref change.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoChangedEvent {
+    pub repo_id: String,
+    pub paths: Vec<String>,
 }
 
 fn is_ignored_path(path: &Path) -> bool {
@@ -35,14 +45,25 @@ impl RepoWatcher {
         let watcher = RecommendedWatcher::new(
             move |res: Result<notify::Event, notify::Error>| {
                 if let Ok(event) = res {
-                    let relevant = event.paths.iter().any(|p| !is_ignored_path(p));
-                    if !relevant {
+                    let paths: Vec<String> = event
+                        .paths
+                        .iter()
+                        .filter(|p| !is_ignored_path(p))
+                        .map(|p| p.to_string_lossy().to_string())
+                        .collect();
+                    if paths.is_empty() {
                         return;
                     }
                     let mut last = last_emit.lock().unwrap();
                     if last.elapsed() >= Duration::from_millis(150) {
                         *last = Instant::now();
-                        let _ = app_handle.emit("repo-changed", repo_id.clone());
+                        let _ = app_handle.emit(
+                            "repo-changed",
+                            RepoChangedEvent {
+                                repo_id: repo_id.clone(),
+                                paths,
+                            },
+                        );
                     }
                 }
             },

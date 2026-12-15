@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { GitOperation, MergeStrategy } from "../types/git";
 import { useJustGitStore, projectSettingsFor } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
+import type { DictKey } from "../i18n";
 
 interface ModalProps {
   isOpen: boolean;
@@ -10,11 +11,11 @@ interface ModalProps {
 
 const MERGE_CARDS: {
   strategy: MergeStrategy;
-  titleKey: string;
+  titleKey: DictKey;
   flag: string;
-  scenarioKey: string;
-  graphKey: string;
-  revKey: string;
+  scenarioKey: DictKey;
+  graphKey: DictKey;
+  revKey: DictKey;
 }[] = [
   {
     strategy: "ffOnly",

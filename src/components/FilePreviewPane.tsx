@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
-import { getCommitFileContent, getWorktreeFileContent } from "../api/tauri";
+import { fetchFileContent } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
+import { rootFor } from "../workspace/intent";
 import { useI18n } from "../i18n/useI18n";
 import type { FileContentPreview } from "../types/git";
 
@@ -384,17 +385,10 @@ export function FilePreviewPane({ onClose }: { onClose: () => void }) {
     setError(null);
     setPreview(null);
 
-    const request =
-      selectedFile.source === "wip"
-        ? getWorktreeFileContent(
-            activeWorktreePath ?? repoPath ?? "",
-            selectedFile.path
-          )
-        : getCommitFileContent(
-            repoPath ?? "",
-            selectedFile.hash,
-            selectedFile.path
-          );
+    const request = fetchFileContent(
+      selectedFile,
+      rootFor(selectedFile, { repoPath, worktreePath: activeWorktreePath })
+    );
 
     void request
       .then((res) => {

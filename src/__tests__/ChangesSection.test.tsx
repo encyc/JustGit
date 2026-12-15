@@ -5,17 +5,17 @@ import { ChangesSection } from "../components/ChangesSection";
 import { useJustGitStore } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
+import { planOutcome } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
-  getFileDiff: vi.fn(),
-  getCommitFiles: vi.fn(),
-  getCommitDiff: vi.fn(),
-  getWorktreeFileContent: vi.fn(),
-  getCommitFileContent: vi.fn(),
+  getWorktreeStatus: vi.fn(),
+  fetchDiff: vi.fn(),
+  fetchFileContent: vi.fn(),
+  fetchCommitFiles: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -75,14 +75,12 @@ function makeSnapshot(files: RepoSnapshot["activeStatus"]["files"]): RepoSnapsho
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
-  vi.mocked(tauriApi.applyPlan).mockResolvedValue({
-    sessionId: "s1",
-    state: "completed",
-    currentIndex: 0,
-    totalSteps: 1,
-    conflictedFiles: [],
-    warnings: [],
-  });
+  // the outcome carries the converged snapshot the mock store currently holds
+  vi.mocked(tauriApi.applyPlan).mockImplementation(async () =>
+    planOutcome(useJustGitStore.getState().snapshot ?? makeSnapshot([]), {
+      sessionId: "s1",
+    })
+  );
   vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(null as never);
   useJustGitStore.setState({
     repoPath: "/repo",

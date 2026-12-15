@@ -17,12 +17,25 @@ pub enum ExecutionState {
     Recovery,
 }
 
+/// What kind of compensation a recorded step needs. The rollback switch is
+/// exhaustive over this enum, so a new operation can't silently skip undo.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum UndoKind {
+    Commit,
+    BranchCreate,
+    BranchSwitch,
+    Merge,
+    WorktreeAdd,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StepUndoRecord {
     pub op_id: String,
     pub worktree_path: PathBuf,
-    pub step_type: String,
+    #[serde(alias = "stepType")]
+    pub kind: UndoKind,
     pub pre_head: Option<String>,
     pub target_branch: Option<String>,
     pub previous_branch: Option<String>,

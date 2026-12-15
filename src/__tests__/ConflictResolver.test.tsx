@@ -4,12 +4,16 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ConflictResolver } from "../components/ConflictResolver";
 import { useJustGitStore } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
+import { emptySnapshot, planOutcome } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
-  getFileDiff: vi.fn(),
+  getWorktreeStatus: vi.fn(),
+  fetchDiff: vi.fn(),
+  fetchFileContent: vi.fn(),
+  fetchCommitFiles: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -50,14 +54,13 @@ describe("ConflictResolver", () => {
       isDeleteConflict: false,
     });
     vi.mocked(tauriApi.resolveConflictFile).mockResolvedValue(undefined);
-    vi.mocked(tauriApi.rollbackWholePlan).mockResolvedValue({
-      sessionId: "sess-1",
-      state: "aborted",
-      currentIndex: 0,
-      totalSteps: 2,
-      conflictedFiles: [],
-      warnings: [],
-    });
+    vi.mocked(tauriApi.rollbackWholePlan).mockResolvedValue(
+      planOutcome(emptySnapshot(), {
+        sessionId: "sess-1",
+        state: "aborted",
+        totalSteps: 2,
+      })
+    );
   });
 
   it("displays 3-way stages, resolves via Accept Incoming + Mark as Resolved, and confirms rollback", async () => {
@@ -87,7 +90,7 @@ describe("ConflictResolver", () => {
     fireEvent.click(screen.getByRole("button", { name: "确认回滚" }));
 
     await waitFor(() => {
-      expect(tauriApi.rollbackWholePlan).toHaveBeenCalledWith("/repo");
+      expect(tauriApi.rollbackWholePlan).toHaveBeenCalledWith("/repo", "/repo");
     });
   });
 

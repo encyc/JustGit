@@ -612,23 +612,7 @@ impl GitAdapter {
     }
 
     fn validate_relative_file_path(file_path: &str) -> Result<(), GitError> {
-        let rel_path = Path::new(file_path);
-        if rel_path.is_absolute()
-            || rel_path.components().any(|c| {
-                matches!(
-                    c,
-                    std::path::Component::ParentDir
-                        | std::path::Component::RootDir
-                        | std::path::Component::Prefix(_)
-                )
-            })
-        {
-            return Err(GitError::ParseError(format!(
-                "invalid file path: {}",
-                file_path
-            )));
-        }
-        Ok(())
+        super::paths::ensure_relative(file_path)
     }
 
     pub fn get_worktree_file_content(

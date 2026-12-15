@@ -11,11 +11,10 @@ vi.mock("../api/tauri", () => ({
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
-  getFileDiff: vi.fn(),
-  getCommitFiles: vi.fn(),
-  getCommitDiff: vi.fn(),
-  getWorktreeFileContent: vi.fn(),
-  getCommitFileContent: vi.fn(),
+  getWorktreeStatus: vi.fn(),
+  fetchDiff: vi.fn(),
+  fetchFileContent: vi.fn(),
+  fetchCommitFiles: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -73,7 +72,7 @@ beforeEach(() => {
 
 describe("FilePreviewPane", () => {
   it("renders markdown for commit files and supports zoom/close", async () => {
-    vi.mocked(tauriApi.getCommitFileContent).mockResolvedValue({
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
       exists: true,
       binary: false,
       content:
@@ -86,10 +85,9 @@ describe("FilePreviewPane", () => {
     render(<FilePreviewPane onClose={onClose} />);
 
     await waitFor(() =>
-      expect(tauriApi.getCommitFileContent).toHaveBeenCalledWith(
-        "/repo",
-        "bbb2222",
-        "doc.md"
+      expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
+        { source: "commit", hash: "bbb2222", path: "doc.md" },
+        "/repo"
       )
     );
     expect(await screen.findByRole("heading", { name: "Title" })).toBeInTheDocument();
@@ -109,21 +107,21 @@ describe("FilePreviewPane", () => {
   });
 
   it("pretty prints JSON and renders CSV as a table", async () => {
-    vi.mocked(tauriApi.getWorktreeFileContent).mockResolvedValue({
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
       exists: true,
       binary: false,
       content: '{"b":1,"a":2}',
     });
     const { rerender } = render(<FilePreviewPane onClose={() => {}} />);
     await waitFor(() =>
-      expect(tauriApi.getWorktreeFileContent).toHaveBeenCalledWith(
-        "/repo",
-        "data.json"
+      expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
+        { source: "wip", path: "data.json" },
+        "/repo"
       )
     );
     expect(await screen.findByText('"b": 1,')).toBeInTheDocument();
 
-    vi.mocked(tauriApi.getWorktreeFileContent).mockResolvedValue({
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
       exists: true,
       binary: false,
       content: "name,value\nalpha,1\nbeta,2\n",
@@ -138,7 +136,7 @@ describe("FilePreviewPane", () => {
   });
 
   it("shows binary and missing states", async () => {
-    vi.mocked(tauriApi.getWorktreeFileContent).mockResolvedValue({
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
       exists: true,
       binary: true,
       content: null,
@@ -146,7 +144,7 @@ describe("FilePreviewPane", () => {
     const { rerender } = render(<FilePreviewPane onClose={() => {}} />);
     expect(await screen.findByText("二进制文件暂不支持预览。")).toBeInTheDocument();
 
-    vi.mocked(tauriApi.getWorktreeFileContent).mockResolvedValue({
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
       exists: false,
       binary: false,
       content: null,

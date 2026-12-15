@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Eye, FileDiff } from "lucide-react";
-import {
-  getCommitDiff,
-  getCommitFileContent,
-  getFileDiff,
-  getWorktreeFileContent,
-} from "../api/tauri";
+import { fetchDiff, fetchFileContent } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
+import { baseName } from "../utils/paths";
+import { isStagedOnly, rootFor } from "../workspace/intent";
 import { useI18n } from "../i18n/useI18n";
 import {
   buildOverviewMarkers,
@@ -29,13 +26,6 @@ function marker(type: DiffLine["type"]): string {
   if (type === "del") return "-";
   if (type === "meta") return "\\";
   return " ";
-}
-
-function baseName(path: string | null): string {
-  if (!path) return "";
-  const cleaned = path.replace(/[\\/]+$/, "");
-  const parts = cleaned.split(/[\\/]/);
-  return parts[parts.length - 1] || cleaned;
 }
 
 export function DiffViewer() {
@@ -75,42 +65,17 @@ export function DiffViewer() {
     setError(null);
     setRawDiff("");
 
-    let request: Promise<string>;
-    if (selectedFile.source === "wip") {
-      const entry = snapshot?.activeStatus.files.find(
-        (f) => f.path === selectedFile.path
-      );
-      const stagedOnly =
-        !!entry &&
-        entry.indexStatus !== "." &&
-        entry.indexStatus !== "?" &&
-        entry.worktreeStatus === ".";
-      request = fullFile
-        ? getFileDiff(
-            activeWorktreePath ?? repoPath ?? "",
-            selectedFile.path,
-            stagedOnly,
-            true
-          )
-        : getFileDiff(
-            activeWorktreePath ?? repoPath ?? "",
-            selectedFile.path,
-            stagedOnly
-          );
-    } else {
-      request = fullFile
-        ? getCommitDiff(
-            repoPath ?? "",
-            selectedFile.hash,
-            selectedFile.path,
-            true
-          )
-        : getCommitDiff(
-            repoPath ?? "",
-            selectedFile.hash,
-            selectedFile.path
-          );
-    }
+    const request = fetchDiff(
+      selectedFile,
+      rootFor(selectedFile, { repoPath, worktreePath: activeWorktreePath }),
+      {
+        staged:
+          selectedFile.source === "wip"
+            ? isStagedOnly(snapshot, selectedFile.path)
+            : false,
+        fullContext: fullFile,
+      }
+    );
 
     void request
       .then((text) => {
@@ -145,17 +110,10 @@ export function DiffViewer() {
       return;
     }
     let cancelled = false;
-    const request =
-      selectedFile.source === "wip"
-        ? getWorktreeFileContent(
-            activeWorktreePath ?? repoPath ?? "",
-            selectedFile.path
-          )
-        : getCommitFileContent(
-            repoPath ?? "",
-            selectedFile.hash,
-            selectedFile.path
-          );
+    const request = fetchFileContent(
+      selectedFile,
+      rootFor(selectedFile, { repoPath, worktreePath: activeWorktreePath })
+    );
     void Promise.resolve(request)
       .then((res) => {
         if (cancelled) return;

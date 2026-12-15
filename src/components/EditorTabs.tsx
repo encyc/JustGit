@@ -1,12 +1,8 @@
 import { FileText, X } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
+import { baseName } from "../utils/paths";
 import { useI18n } from "../i18n/useI18n";
 import type { SelectedDiffFile } from "../types/git";
-
-function baseName(path: string): string {
-  const parts = path.split("/");
-  return parts[parts.length - 1] || path;
-}
 
 function sameFile(a: SelectedDiffFile, b: SelectedDiffFile): boolean {
   return (

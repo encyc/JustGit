@@ -11,11 +11,10 @@ vi.mock("../api/tauri", () => ({
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
-  getFileDiff: vi.fn(),
-  getCommitFiles: vi.fn(),
-  getCommitDiff: vi.fn(),
-  getWorktreeFileContent: vi.fn(),
-  getCommitFileContent: vi.fn(),
+  getWorktreeStatus: vi.fn(),
+  fetchDiff: vi.fn(),
+  fetchFileContent: vi.fn(),
+  fetchCommitFiles: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -64,8 +63,8 @@ const sampleDiff =
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(tauriApi.getFileDiff).mockResolvedValue(sampleDiff);
-  vi.mocked(tauriApi.getCommitDiff).mockResolvedValue(sampleDiff);
+  vi.mocked(tauriApi.fetchDiff).mockResolvedValue(sampleDiff);
+  vi.mocked(tauriApi.fetchDiff).mockResolvedValue(sampleDiff);
   useJustGitStore.setState({
     repoPath: "/repo",
     activeWorktreePath: "/repo",
@@ -92,7 +91,11 @@ describe("DiffViewer", () => {
     render(<DiffViewer />);
 
     await waitFor(() =>
-      expect(tauriApi.getFileDiff).toHaveBeenCalledWith("/repo", "a.ts", false)
+      expect(tauriApi.fetchDiff).toHaveBeenCalledWith(
+        { source: "wip", path: "a.ts" },
+        "/repo",
+        { staged: false, fullContext: false }
+      )
     );
     expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
     expect(screen.getByText("const b = 2;")).toBeInTheDocument();
@@ -104,16 +107,16 @@ describe("DiffViewer", () => {
     expect(screen.getByText("const b = 3;")).toBeInTheDocument();
   });
 
-  it("loads commit diff via getCommitDiff", async () => {
+  it("loads commit diff via fetchDiff", async () => {
     useJustGitStore.setState({
       selectedFile: { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
     });
     render(<DiffViewer />);
     await waitFor(() =>
-      expect(tauriApi.getCommitDiff).toHaveBeenCalledWith(
+      expect(tauriApi.fetchDiff).toHaveBeenCalledWith(
+        { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
         "/repo",
-        "bbb2222cccc",
-        "a.ts"
+        { staged: false, fullContext: false }
       )
     );
     expect(await screen.findByText("const a = 1;")).toBeInTheDocument();
@@ -132,21 +135,20 @@ describe("DiffViewer", () => {
 
     fireEvent.click(whole);
     await waitFor(() =>
-      expect(tauriApi.getFileDiff).toHaveBeenLastCalledWith(
+      expect(tauriApi.fetchDiff).toHaveBeenLastCalledWith(
+        { source: "wip", path: "a.ts" },
         "/repo",
-        "a.ts",
-        false,
-        true
+        { staged: false, fullContext: true }
       )
     );
     expect(whole).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(diffOnly);
     await waitFor(() =>
-      expect(tauriApi.getFileDiff).toHaveBeenLastCalledWith(
+      expect(tauriApi.fetchDiff).toHaveBeenLastCalledWith(
+        { source: "wip", path: "a.ts" },
         "/repo",
-        "a.ts",
-        false
+        { staged: false, fullContext: false }
       )
     );
 
@@ -154,25 +156,24 @@ describe("DiffViewer", () => {
       selectedFile: { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
     });
     await waitFor(() =>
-      expect(tauriApi.getCommitDiff).toHaveBeenLastCalledWith(
+      expect(tauriApi.fetchDiff).toHaveBeenLastCalledWith(
+        { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
         "/repo",
-        "bbb2222cccc",
-        "a.ts"
+        { staged: false, fullContext: false }
       )
     );
     fireEvent.click(screen.getByRole("button", { name: "整个文件" }));
     await waitFor(() =>
-      expect(tauriApi.getCommitDiff).toHaveBeenLastCalledWith(
+      expect(tauriApi.fetchDiff).toHaveBeenLastCalledWith(
+        { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
         "/repo",
-        "bbb2222cccc",
-        "a.ts",
-        true
+        { staged: false, fullContext: true }
       )
     );
   });
 
   it("renders the change overview bar with markers and scroll viewport thumb", async () => {
-    vi.mocked(tauriApi.getWorktreeFileContent).mockResolvedValue({
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
       exists: true,
       binary: false,
       content: Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n"),
@@ -222,7 +223,7 @@ describe("DiffViewer", () => {
   });
 
   it("opens and closes the file preview pane for commit files", async () => {
-    vi.mocked(tauriApi.getCommitFileContent).mockResolvedValue({
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
       exists: true,
       binary: false,
       content: "# Preview Title\n\nHello **world**\n",
@@ -236,10 +237,9 @@ describe("DiffViewer", () => {
     const toggle = screen.getByRole("button", { name: "预览" });
     fireEvent.click(toggle);
     await waitFor(() =>
-      expect(tauriApi.getCommitFileContent).toHaveBeenCalledWith(
-        "/repo",
-        "bbb2222cccc",
-        "a.md"
+      expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
+        { source: "commit", hash: "bbb2222cccc", path: "a.md" },
+        "/repo"
       )
     );
     expect(screen.getByTestId("file-preview-pane")).toBeInTheDocument();
@@ -252,7 +252,7 @@ describe("DiffViewer", () => {
   });
 
   it("handles binary and empty diffs", async () => {
-    vi.mocked(tauriApi.getFileDiff).mockResolvedValue(
+    vi.mocked(tauriApi.fetchDiff).mockResolvedValue(
       "Binary files a/x.png and b/x.png differ\n"
     );
     useJustGitStore.setState({
@@ -264,13 +264,13 @@ describe("DiffViewer", () => {
     ).toBeInTheDocument();
     unmount();
 
-    vi.mocked(tauriApi.getFileDiff).mockResolvedValue("");
+    vi.mocked(tauriApi.fetchDiff).mockResolvedValue("");
     render(<DiffViewer />);
     expect(await screen.findByText("此文件没有文本差异。")).toBeInTheDocument();
   });
 
   it("renders backend error messages", async () => {
-    vi.mocked(tauriApi.getFileDiff).mockRejectedValue({
+    vi.mocked(tauriApi.fetchDiff).mockRejectedValue({
       code: "git_command_failed",
       params: { code: "128" },
       detail: "boom",

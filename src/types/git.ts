@@ -251,6 +251,20 @@ export interface ExecutionSnapshot {
   warnings: Message[];
 }
 
+/** What a write operation returns: the execution state plus everything the
+ * workspace needs to converge (refreshed snapshot + recent CLI logs). */
+/** Payload of the `repo-changed` event: which paths triggered the refresh. */
+export interface RepoChangedEvent {
+  repoId: string;
+  paths: string[];
+}
+
+export interface PlanOutcome {
+  execution: ExecutionSnapshot;
+  snapshot: RepoSnapshot;
+  logs: CommandLogEntry[];
+}
+
 export interface RepoSnapshot {
   repoPath: string;
   commonDir: string;

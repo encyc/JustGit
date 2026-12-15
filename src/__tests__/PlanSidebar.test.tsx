@@ -4,17 +4,17 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { PlanSidebar } from "../components/PlanSidebar";
 import { useJustGitStore } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
+import { emptySnapshot, planOutcome } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
-  getFileDiff: vi.fn(),
-  getCommitFiles: vi.fn(),
-  getCommitDiff: vi.fn(),
-  getWorktreeFileContent: vi.fn(),
-  getCommitFileContent: vi.fn(),
+  getWorktreeStatus: vi.fn(),
+  fetchDiff: vi.fn(),
+  fetchFileContent: vi.fn(),
+  fetchCommitFiles: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -124,14 +124,9 @@ describe("PlanSidebar", () => {
         ],
       },
     });
-    vi.mocked(tauriApi.applyPlan).mockResolvedValue({
-      sessionId: "s1",
-      state: "completed",
-      currentIndex: 0,
-      totalSteps: 2,
-      conflictedFiles: [],
-      warnings: [],
-    });
+    vi.mocked(tauriApi.applyPlan).mockResolvedValue(
+      planOutcome(emptySnapshot(), { sessionId: "s1", totalSteps: 2 })
+    );
 
     render(<PlanSidebar />);
     expect(screen.getByText(/创建 Branch `feat\/a`/)).toBeInTheDocument();
