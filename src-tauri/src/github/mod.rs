@@ -1,4 +1,5 @@
 pub mod locate;
+pub mod remote;
 
 use crate::i18n::{ApiError, Message};
 use crate::log::CommandLogEntry;
