@@ -1,3 +1,4 @@
+use crate::i18n::{msg, Message};
 use crate::models::{
     CliCommandSpec, FlagExplanation, GitOperation, MergeStrategy, OperationExplanation,
     OperationKind, Reversibility,
@@ -17,21 +18,21 @@ fn format_display(args: &[String]) -> String {
     format!("git {}", quoted.join(" "))
 }
 
-fn spec(args: Vec<String>, summary_zh: impl Into<String>, flags: Vec<FlagExplanation>) -> CliCommandSpec {
+fn spec(args: Vec<String>, summary: Message, flags: Vec<FlagExplanation>) -> CliCommandSpec {
     let display = format_display(&args);
     CliCommandSpec {
         program: "git".to_string(),
         args,
         display,
-        summary_zh: summary_zh.into(),
+        summary,
         flags,
     }
 }
 
-fn flag(f: &str, meaning_zh: &str) -> FlagExplanation {
+fn flag(f: &str, meaning: Message) -> FlagExplanation {
     FlagExplanation {
         flag: f.to_string(),
-        meaning_zh: meaning_zh.to_string(),
+        meaning,
     }
 }
 
@@ -42,31 +43,41 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
             add_args.extend(files.iter().cloned());
             let commit_args = vec!["commit".to_string(), "-m".to_string(), message.clone()];
             OperationExplanation {
-                title_zh: format!("Commit 提交 {} 个文件", files.len()),
-                consequence_zh: "将勾选的文件改动打包为一个新的 Commit 记录到当前分支，不会影响其他分支或远程仓库。".to_string(),
+                title: msg("cli.commit.title").param("count", files.len()),
+                consequence: msg("cli.commit.consequence"),
                 reversibility: Reversibility::Safe,
                 commands: vec![
-                    spec(add_args, "将选中的文件加入暂存区（Index）", vec![flag("--", "分隔参数与文件路径，防止文件名被误认为选项")]),
-                    spec(commit_args, "生成新的 Commit 提交记录", vec![flag("-m", "直接指定本次提交的说明文字")]),
+                    spec(
+                        add_args,
+                        msg("cli.commit.addSummary"),
+                        vec![flag("--", msg("cli.commit.addFlagSep"))],
+                    ),
+                    spec(
+                        commit_args,
+                        msg("cli.commit.commitSummary"),
+                        vec![flag("-m", msg("cli.commit.flagM"))],
+                    ),
                 ],
             }
         }
         OperationKind::BranchCreate { name, start_point } => {
             let args = vec!["branch".to_string(), name.clone(), start_point.clone()];
             OperationExplanation {
-                title_zh: format!("创建 Branch `{}`", name),
-                consequence_zh: format!("从 `{}` 所在位置创建新分支 `{}`，不会切换当前工作区。", start_point, name),
+                title: msg("cli.branchCreate.title").param("name", name),
+                consequence: msg("cli.branchCreate.consequence")
+                    .param("startPoint", start_point)
+                    .param("name", name),
                 reversibility: Reversibility::Safe,
-                commands: vec![spec(args, "创建新分支指针", vec![])],
+                commands: vec![spec(args, msg("cli.branchCreate.summary"), vec![])],
             }
         }
         OperationKind::BranchSwitch { branch } => {
             let args = vec!["switch".to_string(), branch.clone()];
             OperationExplanation {
-                title_zh: format!("切换到 Branch `{}`", branch),
-                consequence_zh: format!("将当前工作区切换到分支 `{}`（要求工作区先保持干净）。", branch),
+                title: msg("cli.branchSwitch.title").param("branch", branch),
+                consequence: msg("cli.branchSwitch.consequence").param("branch", branch),
                 reversibility: Reversibility::Safe,
-                commands: vec![spec(args, "安全切换当前工作区所在分支", vec![])],
+                commands: vec![spec(args, msg("cli.branchSwitch.summary"), vec![])],
             }
         }
         OperationKind::BranchDelete { branch, force } => {
@@ -78,22 +89,22 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 Reversibility::Safe
             };
             OperationExplanation {
-                title_zh: format!("删除 Branch `{}`", branch),
-                consequence_zh: if *force {
-                    format!("强制删除分支 `{}`（即使它还有未合并的提交；后续可通过 reflog 找回）。", branch)
+                title: msg("cli.branchDelete.title").param("branch", branch),
+                consequence: if *force {
+                    msg("cli.branchDelete.consequenceForce").param("branch", branch)
                 } else {
-                    format!("安全删除已合并的分支 `{}`（如果还有未合并提交，Git 会阻止删除）。", branch)
+                    msg("cli.branchDelete.consequenceSafe").param("branch", branch)
                 },
                 reversibility: rev,
                 commands: vec![spec(
                     args,
-                    "删除本地分支引用",
+                    msg("cli.branchDelete.summary"),
                     vec![flag(
                         delete_flag,
                         if *force {
-                            "强制删除分支，忽略是否已经合并"
+                            msg("cli.branchDelete.flagForce")
                         } else {
-                            "仅在分支已完全合并时才允许删除"
+                            msg("cli.branchDelete.flagSafe")
                         },
                     )],
                 )],
@@ -106,52 +117,55 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
             squash_message,
         } => match strategy {
             MergeStrategy::FfOnly => OperationExplanation {
-                title_zh: format!("Merge（Fast-Forward）：`{}` → `{}`", source_branch, target_branch),
-                consequence_zh: format!(
-                    "直接把 `{}` 的指针快进移动到 `{}`，不产生额外的合并提交；如果两条分支已经分叉，会拒绝执行。",
-                    target_branch, source_branch
-                ),
+                title: msg("cli.merge.ff.title")
+                    .param("source", source_branch)
+                    .param("target", target_branch),
+                consequence: msg("cli.merge.ff.consequence")
+                    .param("target", target_branch)
+                    .param("source", source_branch),
                 reversibility: Reversibility::Safe,
                 commands: vec![spec(
                     vec!["merge".to_string(), "--ff-only".to_string(), source_branch.clone()],
-                    "仅允许 Fast-Forward 快进合并，保持线性历史",
-                    vec![flag("--ff-only", "若无法直接快进则中止合并，绝不产生分叉合并节点")],
+                    msg("cli.merge.ff.summary"),
+                    vec![flag("--ff-only", msg("cli.merge.ff.flag"))],
                 )],
             },
             MergeStrategy::NoFf => OperationExplanation {
-                title_zh: format!("Merge（No-FF）：`{}` → `{}`", source_branch, target_branch),
-                consequence_zh: format!(
-                    "无论是否能快进，都在 `{}` 上创建一个双父合并提交，完整保留 `{}` 的分支开发轨迹。",
-                    target_branch, source_branch
-                ),
+                title: msg("cli.merge.noff.title")
+                    .param("source", source_branch)
+                    .param("target", target_branch),
+                consequence: msg("cli.merge.noff.consequence")
+                    .param("target", target_branch)
+                    .param("source", source_branch),
                 reversibility: Reversibility::Safe,
                 commands: vec![spec(
                     vec!["merge".to_string(), "--no-ff".to_string(), source_branch.clone()],
-                    "强制生成合并提交（保留分支历史）",
-                    vec![flag("--no-ff", "禁止快进，强制创建一个双父 Merge Commit")],
+                    msg("cli.merge.noff.summary"),
+                    vec![flag("--no-ff", msg("cli.merge.noff.flag"))],
                 )],
             },
             MergeStrategy::Squash => {
-                let msg = squash_message
+                let commit_msg = squash_message
                     .clone()
                     .unwrap_or_else(|| format!("merge: squash {}", source_branch));
                 OperationExplanation {
-                    title_zh: format!("Merge（Squash）：`{}` → `{}`", source_branch, target_branch),
-                    consequence_zh: format!(
-                        "把 `{}` 上的多个零碎提交压缩成 1 个干净的新提交合入 `{}`。",
-                        source_branch, target_branch
-                    ),
+                    title: msg("cli.merge.squash.title")
+                        .param("source", source_branch)
+                        .param("target", target_branch),
+                    consequence: msg("cli.merge.squash.consequence")
+                        .param("source", source_branch)
+                        .param("target", target_branch),
                     reversibility: Reversibility::Safe,
                     commands: vec![
                         spec(
                             vec!["merge".to_string(), "--squash".to_string(), source_branch.clone()],
-                            "将来源分支的所有改动压缩到暂存区",
-                            vec![flag("--squash", "压缩所有来源提交的改动，不保留合并父节点")],
+                            msg("cli.merge.squash.mergeSummary"),
+                            vec![flag("--squash", msg("cli.merge.squash.flag"))],
                         ),
                         spec(
-                            vec!["commit".to_string(), "-m".to_string(), msg],
-                            "将压缩后的改动生成 1 个新 Commit",
-                            vec![flag("-m", "指定压缩合并后的单一提交说明")],
+                            vec!["commit".to_string(), "-m".to_string(), commit_msg],
+                            msg("cli.merge.squash.commitSummary"),
+                            vec![flag("-m", msg("cli.commit.flagM"))],
                         ),
                     ],
                 }
@@ -173,20 +187,18 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 if let Some(sp) = start_point {
                     args.push(sp.clone());
                 }
-                flags.push(flag("-b", "在创建 Worktree 的同时新建一个本地分支"));
+                flags.push(flag("-b", msg("cli.worktreeAdd.flagNewBranch")));
             } else {
                 args.push(path_str);
                 args.push(branch.clone());
             }
             OperationExplanation {
-                title_zh: format!("新建 Worktree（分支 `{}`）", branch),
-                consequence_zh: format!(
-                    "在独立目录 `{}` 检出分支 `{}`，可同时开另一个编辑器或 AI Agent 并行开发而互不干扰。",
-                    path.display(),
-                    branch
-                ),
+                title: msg("cli.worktreeAdd.title").param("branch", branch),
+                consequence: msg("cli.worktreeAdd.consequence")
+                    .param("path", path.display())
+                    .param("branch", branch),
                 reversibility: Reversibility::Safe,
-                commands: vec![spec(args, "创建独立的关联工作区目录", flags)],
+                commands: vec![spec(args, msg("cli.worktreeAdd.summary"), flags)],
             }
         }
         OperationKind::WorktreeRemove { path, force } => {
@@ -194,17 +206,14 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
             let mut flags = Vec::new();
             if *force {
                 args.push("--force".to_string());
-                flags.push(flag("--force", "强制删除即使存在未提交改动的工作区目录（不可逆！）"));
+                flags.push(flag("--force", msg("cli.worktreeRemove.flagForce")));
             }
             args.push(path.to_string_lossy().to_string());
             OperationExplanation {
-                title_zh: format!("移除 Worktree `{}`", path.display()),
-                consequence_zh: format!(
-                    "从磁盘删除工作区目录 `{}`（对应的分支本身不会被删除，但未提交文件将永久丢失）。",
-                    path.display()
-                ),
+                title: msg("cli.worktreeRemove.title").param("path", path.display()),
+                consequence: msg("cli.worktreeRemove.consequence").param("path", path.display()),
                 reversibility: Reversibility::Destructive,
-                commands: vec![spec(args, "移除不再需要的 Worktree 目录", flags)],
+                commands: vec![spec(args, msg("cli.worktreeRemove.summary"), flags)],
             }
         }
     }
@@ -234,7 +243,9 @@ mod tests {
         assert!(exp.commands[0]
             .flags
             .iter()
-            .any(|f| f.flag == "--no-ff" && !f.meaning_zh.is_empty()));
+            .any(|f| f.flag == "--no-ff" && f.meaning.code == "cli.merge.noff.flag"));
+        assert_eq!(exp.title.code, "cli.merge.noff.title");
+        assert_eq!(exp.title.params["source"], "feat/a");
     }
 
     #[test]

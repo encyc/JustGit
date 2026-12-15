@@ -1,3 +1,4 @@
+use crate::i18n::Message;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -65,7 +66,7 @@ pub enum Reversibility {
 #[serde(rename_all = "camelCase")]
 pub struct FlagExplanation {
     pub flag: String,
-    pub meaning_zh: String,
+    pub meaning: Message,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -74,15 +75,15 @@ pub struct CliCommandSpec {
     pub program: String,
     pub args: Vec<String>,
     pub display: String,
-    pub summary_zh: String,
+    pub summary: Message,
     pub flags: Vec<FlagExplanation>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OperationExplanation {
-    pub title_zh: String,
-    pub consequence_zh: String,
+    pub title: Message,
+    pub consequence: Message,
     pub reversibility: Reversibility,
     pub commands: Vec<CliCommandSpec>,
 }

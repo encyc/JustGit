@@ -1,3 +1,36 @@
+export interface Message {
+  code: string;
+  params?: Record<string, string>;
+}
+
+export interface ApiError {
+  code: string;
+  params?: Record<string, string>;
+  detail?: string;
+}
+
+export type ThemeMode = "system" | "light" | "dark";
+export type Locale = "zh-CN" | "en-US";
+
+export interface GlobalSettings {
+  theme: ThemeMode;
+  locale: Locale;
+}
+
+export interface ProjectSettings {
+  worktreeRoot: string;
+}
+
+export interface Settings {
+  version: number;
+  global: GlobalSettings;
+  projects: Record<string, ProjectSettings>;
+}
+
+export type SelectedDiffFile =
+  | { source: "wip"; path: string }
+  | { source: "commit"; hash: string; path: string };
+
 export type MergeStrategy = "ffOnly" | "noFf" | "squash";
 
 export type Reversibility = "safe" | "recoverableViaReflog" | "destructive";
@@ -31,20 +64,20 @@ export interface GitOperation {
 
 export interface FlagExplanation {
   flag: string;
-  meaningZh: string;
+  meaning: Message;
 }
 
 export interface CliCommandSpec {
   program: string;
   args: string[];
   display: string;
-  summaryZh: string;
+  summary: Message;
   flags: FlagExplanation[];
 }
 
 export interface OperationExplanation {
-  titleZh: string;
-  consequenceZh: string;
+  title: Message;
+  consequence: Message;
   reversibility: Reversibility;
   commands: CliCommandSpec[];
 }
@@ -146,7 +179,7 @@ export interface VirtualCommitNode {
 export interface StepSimulation {
   opId: string;
   status: StepStatus;
-  messageZh: string;
+  message: Message;
   predictedConflicts: string[];
   diffSummary: FileDiffStat[];
   createdCommitHash?: string | null;
@@ -177,8 +210,9 @@ export interface ExecutionSnapshot {
   totalSteps: number;
   activeWorktree?: string | null;
   conflictedFiles: string[];
-  errorMessage?: string | null;
-  warnings: string[];
+  errorMessage?: Message | null;
+  errorDetail?: string | null;
+  warnings: Message[];
 }
 
 export interface RepoSnapshot {
@@ -215,7 +249,7 @@ export interface CommandLogEntry {
   timestamp: string;
   repoPath: string;
   opKind: string;
-  summaryZh: string;
+  summary: Message;
   command: string;
   args: string[];
   exitCode: number;

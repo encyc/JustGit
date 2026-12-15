@@ -1,8 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { GitGraph, computeGraphLayout } from "../components/GitGraph";
 import { useJustGitStore } from "../store/useJustGitStore";
+import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
 
 vi.mock("../api/tauri", () => ({
@@ -23,14 +24,16 @@ vi.mock("../api/tauri", () => ({
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
+  getSettings: vi.fn(),
+  saveSettings: vi.fn(),
 }));
 
-function makeSnapshot(files: number): RepoSnapshot {
+function makeSnapshot(files: number, branches: RepoSnapshot["branches"] = []): RepoSnapshot {
   return {
     repoPath: "/repo",
     commonDir: "/repo/.git",
     worktrees: [],
-    branches: [],
+    branches,
     commits: [
       {
         hash: "aaaaaaa1",
@@ -117,9 +120,16 @@ describe("computeGraphLayout", () => {
 describe("GitGraph", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(tauriApi.getCommitFiles).mockResolvedValue([
+      { path: "src/a.ts", status: "M" },
+    ]);
     useJustGitStore.setState({
       repoPath: "/repo",
+      activeWorktreePath: "/repo",
       selectedTarget: { type: "wip" },
+      selectedFile: null,
+      diffTabs: [],
+      focusedBranch: null,
       snapshot: makeSnapshot(1),
       simulation: {
         fingerprint: { branchHeads: {}, worktreeStatuses: {} },
@@ -140,14 +150,13 @@ describe("GitGraph", () => {
     });
   });
 
-  it("renders multi-lane SVG bezier edges, WIP row, and preview nodes with toggle", () => {
+  it("renders multi-lane SVG edges, commit rows, and preview nodes with toggle", () => {
     render(<GitGraph />);
 
     expect(screen.getAllByTestId("real-commit-node")).toHaveLength(4);
     expect(screen.getAllByTestId("virtual-commit-node")).toHaveLength(1);
-    expect(screen.getByTestId("wip-row")).toBeInTheDocument();
-    expect(screen.getByText("// WIP")).toBeInTheDocument();
-    expect(screen.getByText("1 个文件有改动")).toBeInTheDocument();
+    expect(screen.queryByTestId("wip-row")).not.toBeInTheDocument();
+    expect(screen.getByText("图谱 (5)")).toBeInTheDocument();
     expect(screen.getAllByTestId("graph-curve").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("预览提交")).toBeInTheDocument();
 
@@ -157,21 +166,115 @@ describe("GitGraph", () => {
     expect(screen.getAllByTestId("virtual-commit-node")).toHaveLength(1);
   });
 
-  it("selects WIP and historical commits into the inspector target", () => {
+  it("expands inline file tree under the selected commit and clicking a file selects it", async () => {
     render(<GitGraph />);
-    fireEvent.click(screen.getByTestId("wip-row"));
-    expect(useJustGitStore.getState().selectedTarget).toEqual({ type: "wip" });
-
     fireEvent.click(screen.getByText("feat: login"));
+
     expect(useJustGitStore.getState().selectedTarget).toEqual({
       type: "commit",
       hash: "bbbbbbb2",
     });
+    expect(tauriApi.getCommitFiles).toHaveBeenCalledWith("/repo", "bbbbbbb2");
+    await waitFor(() =>
+      expect(screen.getByText("修改文件（1）")).toBeInTheDocument()
+    );
+
+    expect(screen.getByText("src")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("a.ts"));
+    expect(useJustGitStore.getState().selectedFile).toEqual({
+      source: "commit",
+      hash: "bbbbbbb2",
+      path: "src/a.ts",
+    });
+    expect(useJustGitStore.getState().diffTabs).toEqual([
+      { source: "commit", hash: "bbbbbbb2", path: "src/a.ts" },
+    ]);
   });
 
-  it("hides WIP row when worktree is clean", () => {
-    useJustGitStore.setState({ snapshot: makeSnapshot(0) });
+  it("collapses and expands the graph section", () => {
     render(<GitGraph />);
-    expect(screen.queryByTestId("wip-row")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("real-commit-node")).toHaveLength(4);
+    fireEvent.click(screen.getByRole("button", { name: "折叠 图谱" }));
+    expect(screen.queryAllByTestId("real-commit-node")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "展开 图谱" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "展开 图谱" }));
+    expect(screen.getAllByTestId("real-commit-node")).toHaveLength(4);
+  });
+
+  it("reserves a dedicated SVG strip and offsets the expanded panel beside it", async () => {
+    const { container } = render(<GitGraph />);
+    fireEvent.click(screen.getByText("feat: login"));
+    await waitFor(() =>
+      expect(screen.getByText("修改文件（1）")).toBeInTheDocument()
+    );
+
+    const svg = container.querySelector('[data-testid="graph-svg"]');
+    expect(svg).toBeTruthy();
+    const svgWidth = Number(svg?.getAttribute("width"));
+    expect(svgWidth).toBeGreaterThan(0);
+
+    const panel = screen.getByTestId("commit-inline-panel");
+    expect(panel.className).toContain("border-l");
+    expect(panel.style.height).toBe("");
+    expect(panel.className).not.toMatch(/max-h|min-h/);
+    const marginLeft = Number.parseFloat(panel.style.marginLeft);
+    expect(marginLeft).toBeGreaterThanOrEqual(svgWidth);
+  });
+
+  it("only keeps one inline details panel open at a time", async () => {
+    render(<GitGraph />);
+    fireEvent.click(screen.getByText("feat: login"));
+    await waitFor(() =>
+      expect(screen.getByText("修改文件（1）")).toBeInTheDocument()
+    );
+    expect(screen.getAllByTestId("commit-inline-details")).toHaveLength(1);
+
+    fireEvent.click(screen.getByText("root commit"));
+    await waitFor(() =>
+      expect(tauriApi.getCommitFiles).toHaveBeenCalledWith("/repo", "ddddddd4")
+    );
+    expect(screen.getAllByTestId("commit-inline-details")).toHaveLength(1);
+  });
+
+  it("focuses a branch read-only by dimming commits outside its reachable set", () => {
+    useJustGitStore.setState({
+      snapshot: makeSnapshot(1, [
+        {
+          name: "feature",
+          headOid: "bbbbbbb2",
+          isCurrent: false,
+          checkedOutIn: null,
+        },
+        {
+          name: "main",
+          headOid: "aaaaaaa1",
+          isCurrent: true,
+          checkedOutIn: "/repo",
+        },
+      ]),
+      focusedBranch: "feature",
+    });
+    render(<GitGraph />);
+
+    expect(screen.getByText("聚焦：feature")).toBeInTheDocument();
+    const reachableRow = screen
+      .getByText("feat: login")
+      .closest("[data-testid='real-commit-node']");
+    const outsideRow = screen
+      .getByText("Merge feat/a")
+      .closest("[data-testid='real-commit-node']");
+    expect(reachableRow?.className).not.toContain("opacity-35");
+    expect(outsideRow?.className).toContain("opacity-35");
+  });
+
+  it("shows empty state when there are no commits", () => {
+    const snap = makeSnapshot(0);
+    snap.commits = [];
+    useJustGitStore.setState({ snapshot: snap, simulation: null });
+    render(<GitGraph />);
+    expect(screen.getByText("当前仓库还没有提交记录。")).toBeInTheDocument();
   });
 });

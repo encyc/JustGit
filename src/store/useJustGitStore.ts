@@ -1,18 +1,37 @@
 import { create } from "zustand";
 import * as api from "../api/tauri";
+import { formatApiError, pickMessage } from "../i18n";
 import type {
   CommandLogEntry,
   ExecutionSnapshot,
   GitOperation,
   GitVersion,
+  GlobalSettings,
   InspectorTarget,
+  Message,
   ProjectRecord,
+  ProjectSettings,
   RepoSnapshot,
+  SelectedDiffFile,
+  Settings,
   SimulationResult,
 } from "../types/git";
 
 export type AppView = "projects" | "workspace";
-export type InspectorTab = "details" | "plan";
+
+export const DEFAULT_SETTINGS: Settings = {
+  version: 1,
+  global: { theme: "system", locale: "zh-CN" },
+  projects: {},
+};
+
+export function projectSettingsFor(
+  settings: Settings,
+  commonDir?: string | null
+): ProjectSettings {
+  if (!commonDir) return { worktreeRoot: ".worktrees" };
+  return settings.projects[commonDir] ?? { worktreeRoot: ".worktrees" };
+}
 
 const STORAGE_KEY = "justgit:recent-projects";
 
@@ -41,16 +60,28 @@ function repoDisplayName(path: string): string {
   return parts[parts.length - 1] || cleaned;
 }
 
+function isApiError(value: unknown, code: string): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { code?: unknown }).code === code
+  );
+}
+
 interface JustGitState {
   gitVersion: GitVersion | null;
   gitVersionError: string | null;
+  settings: Settings;
   activeView: AppView;
   recentProjects: ProjectRecord[];
   openTabs: ProjectRecord[];
   repoPath: string | null;
   activeWorktreePath: string | null;
   selectedTarget: InspectorTarget;
-  inspectorTab: InspectorTab;
+  selectedFile: SelectedDiffFile | null;
+  diffTabs: SelectedDiffFile[];
+  focusedBranch: string | null;
+  planSidebarOpen: boolean;
   snapshot: RepoSnapshot | null;
   planQueue: GitOperation[];
   simulation: SimulationResult | null;
@@ -59,9 +90,15 @@ interface JustGitState {
   cliLogs: CommandLogEntry[];
   staleWarning: string | null;
   errorBanner: string | null;
-  toastMessage: string | null;
+  toast: Message | null;
 
   checkVersion: () => Promise<void>;
+  loadSettings: () => Promise<void>;
+  updateGlobalSettings: (patch: Partial<GlobalSettings>) => Promise<void>;
+  updateProjectSettings: (
+    projectKey: string,
+    patch: Partial<ProjectSettings>
+  ) => Promise<void>;
   goHomeProjects: () => void;
   openRepo: (repoPath: string) => Promise<void>;
   switchProjectTab: (repoPath: string) => Promise<void>;
@@ -70,7 +107,10 @@ interface JustGitState {
   refreshRepo: () => Promise<void>;
   setActiveWorktree: (path: string) => Promise<void>;
   selectTarget: (target: InspectorTarget) => void;
-  setInspectorTab: (tab: InspectorTab) => void;
+  selectFile: (file: SelectedDiffFile | null) => void;
+  closeDiffTab: (file: SelectedDiffFile) => void;
+  setFocusedBranch: (branch: string | null) => void;
+  setPlanSidebarOpen: (open: boolean) => void;
   addOperation: (op: GitOperation) => void;
   prependOperations: (ops: GitOperation[]) => void;
   removeOperation: (id: string) => void;
@@ -96,325 +136,451 @@ function scheduleSimulation(run: () => Promise<void>) {
   }, 150);
 }
 
-export const useJustGitStore = create<JustGitState>((set, get) => ({
-  gitVersion: null,
-  gitVersionError: null,
-  activeView: "projects",
-  recentProjects: loadRecentProjects(),
-  openTabs: [],
-  repoPath: null,
-  activeWorktreePath: null,
-  selectedTarget: { type: "wip" },
-  inspectorTab: "details",
-  snapshot: null,
-  planQueue: [],
-  simulation: null,
-  simulating: false,
-  execution: null,
-  cliLogs: [],
-  staleWarning: null,
-  errorBanner: null,
-  toastMessage: null,
+export const useJustGitStore = create<JustGitState>((set, get) => {
+  const errorText = (e: unknown) =>
+    formatApiError(e, get().settings.global.locale);
 
-  checkVersion: async () => {
-    try {
-      const v = await api.checkGitVersion();
-      set({ gitVersion: v, gitVersionError: null });
-    } catch (e) {
-      set({ gitVersionError: String(e) });
-    }
-  },
+  return {
+    gitVersion: null,
+    gitVersionError: null,
+    settings: DEFAULT_SETTINGS,
+    activeView: "projects",
+    recentProjects: loadRecentProjects(),
+    openTabs: [],
+    repoPath: null,
+    activeWorktreePath: null,
+    selectedTarget: { type: "wip" },
+    selectedFile: null,
+    diffTabs: [],
+    focusedBranch: null,
+    planSidebarOpen: true,
+    snapshot: null,
+    planQueue: [],
+    simulation: null,
+    simulating: false,
+    execution: null,
+    cliLogs: [],
+    staleWarning: null,
+    errorBanner: null,
+    toast: null,
 
-  goHomeProjects: () => set({ activeView: "projects" }),
-
-  openRepo: async (repoPath: string) => {
-    try {
-      const snapshot = await api.openRepository(repoPath);
-      const record: ProjectRecord = {
-        path: repoPath,
-        name: repoDisplayName(repoPath),
-        lastOpenedAt: new Date().toISOString(),
-      };
-      const recent = [
-        record,
-        ...get().recentProjects.filter((p) => p.path !== repoPath),
-      ].slice(0, 12);
-      saveRecentProjects(recent);
-      const tabs = get().openTabs.some((t) => t.path === repoPath)
-        ? get().openTabs
-        : [...get().openTabs, record];
-
-      const mainWorktree =
-        snapshot.worktrees.find((w) => w.isMain)?.path ??
-        snapshot.worktrees[0]?.path ??
-        repoPath;
-      const hasChanges = snapshot.activeStatus.files.length > 0;
-      const defaultTarget: InspectorTarget = hasChanges
-        ? { type: "wip" }
-        : snapshot.commits[0]
-          ? { type: "commit", hash: snapshot.commits[0].hash }
-          : { type: "wip" };
-
-      set({
-        activeView: "workspace",
-        recentProjects: recent,
-        openTabs: tabs,
-        repoPath,
-        activeWorktreePath: mainWorktree,
-        selectedTarget: defaultTarget,
-        inspectorTab: "details",
-        snapshot,
-        execution: snapshot.recovery,
-        planQueue: [],
-        simulation: null,
-        staleWarning: null,
-        errorBanner: null,
-      });
-      await get().loadCliLogs();
-    } catch (e) {
-      set({ errorBanner: String(e) });
-    }
-  },
-
-  switchProjectTab: async (repoPath: string) => {
-    if (get().repoPath === repoPath && get().activeView === "workspace") return;
-    await get().openRepo(repoPath);
-  },
-
-  closeProjectTab: async (repoPath: string) => {
-    const remaining = get().openTabs.filter((t) => t.path !== repoPath);
-    if (get().repoPath !== repoPath) {
-      set({ openTabs: remaining });
-      return;
-    }
-    if (remaining.length === 0) {
-      set({
-        openTabs: [],
-        activeView: "projects",
-        repoPath: null,
-        snapshot: null,
-        planQueue: [],
-        simulation: null,
-      });
-    } else {
-      set({ openTabs: remaining });
-      await get().openRepo(remaining[remaining.length - 1].path);
-    }
-  },
-
-  removeRecentProject: (repoPath: string) => {
-    const next = get().recentProjects.filter((p) => p.path !== repoPath);
-    saveRecentProjects(next);
-    set({ recentProjects: next });
-  },
-
-  refreshRepo: async () => {
-    const { repoPath, activeWorktreePath, planQueue } = get();
-    if (!repoPath) return;
-    try {
-      const snapshot = await api.getRepoSnapshot(repoPath, activeWorktreePath);
-      set({ snapshot, execution: snapshot.recovery ?? get().execution });
-      if (planQueue.length > 0) {
-        scheduleSimulation(() => get().runSimulation());
+    checkVersion: async () => {
+      try {
+        const v = await api.checkGitVersion();
+        set({ gitVersion: v, gitVersionError: null });
+      } catch (e) {
+        set({ gitVersionError: errorText(e) });
       }
-      await get().loadCliLogs();
-    } catch (e) {
-      set({ errorBanner: String(e) });
-    }
-  },
+    },
 
-  setActiveWorktree: async (path: string) => {
-    const { repoPath } = get();
-    set({ activeWorktreePath: path });
-    if (!repoPath) return;
-    try {
-      const snapshot = await api.getRepoSnapshot(repoPath, path);
-      set({
-        snapshot,
-        selectedTarget:
-          snapshot.activeStatus.files.length > 0
-            ? { type: "wip" }
-            : snapshot.commits[0]
-              ? { type: "commit", hash: snapshot.commits[0].hash }
-              : { type: "wip" },
-      });
-    } catch (e) {
-      set({ errorBanner: String(e) });
-    }
-  },
+    loadSettings: async () => {
+      try {
+        const loaded = await api.getSettings();
+        if (loaded && loaded.global && loaded.global.theme && loaded.global.locale) {
+          set({
+            settings: {
+              version: loaded.version ?? 1,
+              global: loaded.global,
+              projects: loaded.projects ?? {},
+            },
+          });
+        }
+      } catch {
+        // keep defaults when settings file/SDK is unavailable
+      }
+    },
 
-  selectTarget: (target) => set({ selectedTarget: target, inspectorTab: "details" }),
+    updateGlobalSettings: async (patch) => {
+      const prev = get().settings;
+      const next: Settings = {
+        ...prev,
+        global: { ...prev.global, ...patch },
+      };
+      set({ settings: next });
+      try {
+        await api.saveSettings(next);
+      } catch (e) {
+        set({ errorBanner: formatApiError(e, next.global.locale) });
+      }
+    },
 
-  setInspectorTab: (tab) => set({ inspectorTab: tab }),
+    updateProjectSettings: async (projectKey, patch) => {
+      const prev = get().settings;
+      const current = projectSettingsFor(prev, projectKey);
+      const next: Settings = {
+        ...prev,
+        projects: {
+          ...prev.projects,
+          [projectKey]: { ...current, ...patch },
+        },
+      };
+      set({ settings: next });
+      try {
+        await api.saveSettings(next);
+      } catch (e) {
+        set({ errorBanner: formatApiError(e, next.global.locale) });
+      }
+    },
 
-  addOperation: (op) => {
-    set((s) => ({
-      planQueue: [...s.planQueue, op],
-      inspectorTab: "plan",
-      staleWarning: null,
-    }));
-    scheduleSimulation(() => get().runSimulation());
-  },
+    goHomeProjects: () => set({ activeView: "projects" }),
 
-  prependOperations: (ops) => {
-    set((s) => ({
-      planQueue: [...ops, ...s.planQueue],
-      inspectorTab: "plan",
-      staleWarning: null,
-    }));
-    scheduleSimulation(() => get().runSimulation());
-  },
+    openRepo: async (repoPath: string) => {
+      try {
+        const snapshot = await api.openRepository(repoPath);
+        const record: ProjectRecord = {
+          path: repoPath,
+          name: repoDisplayName(repoPath),
+          lastOpenedAt: new Date().toISOString(),
+        };
+        const recent = [
+          record,
+          ...get().recentProjects.filter((p) => p.path !== repoPath),
+        ].slice(0, 12);
+        saveRecentProjects(recent);
+        const tabs = get().openTabs.some((t) => t.path === repoPath)
+          ? get().openTabs
+          : [...get().openTabs, record];
 
-  removeOperation: (id) => {
-    set((s) => ({
-      planQueue: s.planQueue.filter((o) => o.id !== id),
-      staleWarning: null,
-    }));
-    scheduleSimulation(() => get().runSimulation());
-  },
+        const mainWorktree =
+          snapshot.worktrees.find((w) => w.isMain)?.path ??
+          snapshot.worktrees[0]?.path ??
+          repoPath;
+        const hasChanges = snapshot.activeStatus.files.length > 0;
+        const defaultTarget: InspectorTarget = hasChanges
+          ? { type: "wip" }
+          : snapshot.commits[0]
+            ? { type: "commit", hash: snapshot.commits[0].hash }
+            : { type: "wip" };
 
-  reorderOperation: (index, direction) => {
-    const next = [...get().planQueue];
-    const target = index + direction;
-    if (target < 0 || target >= next.length) return;
-    const [item] = next.splice(index, 1);
-    next.splice(target, 0, item);
-    set({ planQueue: next, staleWarning: null });
-    scheduleSimulation(() => get().runSimulation());
-  },
-
-  clearPlan: () => set({ planQueue: [], simulation: null, staleWarning: null }),
-
-  runSimulation: async () => {
-    const { repoPath, planQueue } = get();
-    if (!repoPath) return;
-    if (planQueue.length === 0) {
-      set({ simulation: null, simulating: false });
-      return;
-    }
-    set({ simulating: true });
-    try {
-      const simulation = await api.simulatePlan(repoPath, planQueue);
-      set({ simulation, simulating: false, errorBanner: null });
-    } catch (e) {
-      set({ simulating: false, errorBanner: String(e) });
-    }
-  },
-
-  applyPlan: async () => {
-    const { repoPath, planQueue, simulation } = get();
-    if (!repoPath || !simulation || planQueue.length === 0) return;
-    try {
-      const execution = await api.applyPlan(repoPath, simulation.fingerprint, planQueue);
-      set({ execution, staleWarning: null, errorBanner: null });
-      if (execution.state === "completed") {
         set({
+          activeView: "workspace",
+          recentProjects: recent,
+          openTabs: tabs,
+          repoPath,
+          activeWorktreePath: mainWorktree,
+          selectedTarget: defaultTarget,
+          selectedFile: null,
+          diffTabs: [],
+          focusedBranch: null,
+          planSidebarOpen: true,
+          snapshot,
+          execution: snapshot.recovery,
           planQueue: [],
           simulation: null,
-          inspectorTab: "details",
-          toastMessage: `已成功执行 ${execution.totalSteps} 个操作`,
+          staleWarning: null,
+          errorBanner: null,
         });
-      } else if (execution.state === "aborted") {
-        set({ planQueue: [], simulation: null });
+        await get().loadCliLogs();
+      } catch (e) {
+        set({ errorBanner: errorText(e) });
       }
-      await get().refreshRepo();
-    } catch (e) {
-      const msg = String(e);
-      if (msg.includes("变化")) {
-        set({ staleWarning: msg });
-        await get().runSimulation();
-      } else {
-        set({ errorBanner: msg });
-      }
-    }
-  },
+    },
 
-  executeNow: async (op: GitOperation) => {
-    const { repoPath } = get();
-    if (!repoPath) return;
-    try {
-      const sim = await api.simulatePlan(repoPath, [op]);
-      if (!sim.canApply) {
-        const reason = sim.steps[0]?.messageZh ?? "前置条件不满足，无法直接执行。";
-        set({ errorBanner: reason });
+    switchProjectTab: async (repoPath: string) => {
+      if (get().repoPath === repoPath && get().activeView === "workspace") return;
+      await get().openRepo(repoPath);
+    },
+
+    closeProjectTab: async (repoPath: string) => {
+      const remaining = get().openTabs.filter((t) => t.path !== repoPath);
+      if (get().repoPath !== repoPath) {
+        set({ openTabs: remaining });
         return;
       }
-      const execution = await api.applyPlan(repoPath, sim.fingerprint, [op]);
-      set({
-        execution,
-        errorBanner: null,
-        staleWarning: null,
-        toastMessage:
-          execution.state === "completed"
-            ? `已完成：${sim.steps[0]?.explanation.titleZh ?? "操作"}`
-            : null,
-      });
-      await get().refreshRepo();
-    } catch (e) {
-      set({ errorBanner: String(e) });
-    }
-  },
-
-  continueAfterConflict: async () => {
-    const { repoPath } = get();
-    if (!repoPath) return;
-    try {
-      const execution = await api.continuePlan(repoPath);
-      set({ execution, errorBanner: null });
-      if (execution.state === "completed") {
+      if (remaining.length === 0) {
         set({
+          openTabs: [],
+          activeView: "projects",
+          repoPath: null,
+          snapshot: null,
           planQueue: [],
           simulation: null,
-          inspectorTab: "details",
-          toastMessage: "冲突已解决，计划全部执行完成",
+          selectedFile: null,
+          diffTabs: [],
+          focusedBranch: null,
         });
+      } else {
+        set({ openTabs: remaining });
+        await get().openRepo(remaining[remaining.length - 1].path);
       }
-      await get().refreshRepo();
-    } catch (e) {
-      set({ errorBanner: String(e) });
-    }
-  },
+    },
 
-  abortCurrentStep: async () => {
-    const { repoPath } = get();
-    if (!repoPath) return;
-    try {
-      const execution = await api.abortCurrentStep(repoPath);
-      set({ execution, planQueue: [], simulation: null, errorBanner: null });
-      await get().refreshRepo();
-    } catch (e) {
-      set({ errorBanner: String(e) });
-    }
-  },
+    removeRecentProject: (repoPath: string) => {
+      const next = get().recentProjects.filter((p) => p.path !== repoPath);
+      saveRecentProjects(next);
+      set({ recentProjects: next });
+    },
 
-  rollbackWholePlan: async () => {
-    const { repoPath } = get();
-    if (!repoPath) return;
-    try {
-      const execution = await api.rollbackWholePlan(repoPath);
+    refreshRepo: async () => {
+      const { repoPath, activeWorktreePath, planQueue } = get();
+      if (!repoPath) return;
+      try {
+        const snapshot = await api.getRepoSnapshot(repoPath, activeWorktreePath);
+        set({ snapshot, execution: snapshot.recovery ?? get().execution });
+        if (planQueue.length > 0) {
+          scheduleSimulation(() => get().runSimulation());
+        }
+        await get().loadCliLogs();
+      } catch (e) {
+        set({ errorBanner: errorText(e) });
+      }
+    },
+
+    setActiveWorktree: async (path: string) => {
+      const { repoPath } = get();
+      set({ activeWorktreePath: path, selectedFile: null, diffTabs: [] });
+      if (!repoPath) return;
+      try {
+        const snapshot = await api.getRepoSnapshot(repoPath, path);
+        set({
+          snapshot,
+          selectedTarget:
+            snapshot.activeStatus.files.length > 0
+              ? { type: "wip" }
+              : snapshot.commits[0]
+                ? { type: "commit", hash: snapshot.commits[0].hash }
+                : { type: "wip" },
+        });
+      } catch (e) {
+        set({ errorBanner: errorText(e) });
+      }
+    },
+
+    selectTarget: (target) => set({ selectedTarget: target }),
+
+    selectFile: (file) => {
+      if (!file) {
+        set({ selectedFile: null });
+        return;
+      }
+      const tabs = get().diffTabs;
+      const exists = tabs.some(
+        (t) =>
+          t.source === file.source &&
+          t.path === file.path &&
+          (t.source === "wip" ||
+            (file.source === "commit" && t.hash === file.hash))
+      );
       set({
-        execution,
-        planQueue: [],
-        simulation: null,
-        errorBanner: null,
-        toastMessage: "已安全回滚本次计划",
+        selectedFile: file,
+        diffTabs: exists ? tabs : [...tabs, file],
       });
-      await get().refreshRepo();
-    } catch (e) {
-      set({ errorBanner: String(e) });
-    }
-  },
+    },
 
-  loadCliLogs: async (search) => {
-    const { repoPath } = get();
-    try {
-      const cliLogs = await api.queryCliLogs(repoPath, search ?? null, 100);
-      set({ cliLogs });
-    } catch {
-      // ignore initial load error
-    }
-  },
+    closeDiffTab: (file) => {
+      const tabs = get().diffTabs;
+      const index = tabs.findIndex(
+        (t) =>
+          t.source === file.source &&
+          t.path === file.path &&
+          (t.source === "wip" ||
+            (file.source === "commit" && t.hash === file.hash))
+      );
+      if (index === -1) return;
+      const nextTabs = tabs.filter((_, i) => i !== index);
+      const current = get().selectedFile;
+      const closingCurrent =
+        !!current &&
+        current.source === file.source &&
+        current.path === file.path &&
+        (current.source === "wip" ||
+          (file.source === "commit" && current.hash === file.hash));
+      set({
+        diffTabs: nextTabs,
+        selectedFile: closingCurrent
+          ? (nextTabs[Math.min(index, nextTabs.length - 1)] ?? null)
+          : current,
+      });
+    },
 
-  clearError: () => set({ errorBanner: null, staleWarning: null }),
-  clearToast: () => set({ toastMessage: null }),
-}));
+    setFocusedBranch: (branch) => set({ focusedBranch: branch }),
+
+    setPlanSidebarOpen: (open) => set({ planSidebarOpen: open }),
+
+    addOperation: (op) => {
+      set((s) => ({
+        planQueue: [...s.planQueue, op],
+        planSidebarOpen: true,
+        staleWarning: null,
+      }));
+      scheduleSimulation(() => get().runSimulation());
+    },
+
+    prependOperations: (ops) => {
+      set((s) => ({
+        planQueue: [...ops, ...s.planQueue],
+        planSidebarOpen: true,
+        staleWarning: null,
+      }));
+      scheduleSimulation(() => get().runSimulation());
+    },
+
+    removeOperation: (id) => {
+      set((s) => ({
+        planQueue: s.planQueue.filter((o) => o.id !== id),
+        staleWarning: null,
+      }));
+      scheduleSimulation(() => get().runSimulation());
+    },
+
+    reorderOperation: (index, direction) => {
+      const next = [...get().planQueue];
+      const target = index + direction;
+      if (target < 0 || target >= next.length) return;
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      set({ planQueue: next, staleWarning: null });
+      scheduleSimulation(() => get().runSimulation());
+    },
+
+    clearPlan: () => set({ planQueue: [], simulation: null, staleWarning: null }),
+
+    runSimulation: async () => {
+      const { repoPath, planQueue } = get();
+      if (!repoPath) return;
+      if (planQueue.length === 0) {
+        set({ simulation: null, simulating: false });
+        return;
+      }
+      set({ simulating: true });
+      try {
+        const simulation = await api.simulatePlan(repoPath, planQueue);
+        set({ simulation, simulating: false, errorBanner: null });
+      } catch (e) {
+        set({ simulating: false, errorBanner: errorText(e) });
+      }
+    },
+
+    applyPlan: async () => {
+      const { repoPath, planQueue, simulation } = get();
+      if (!repoPath || !simulation || planQueue.length === 0) return;
+      try {
+        const execution = await api.applyPlan(
+          repoPath,
+          simulation.fingerprint,
+          planQueue
+        );
+        set({ execution, staleWarning: null, errorBanner: null });
+        if (execution.state === "completed") {
+          set({
+            planQueue: [],
+            simulation: null,
+            selectedFile: null,
+            diffTabs: [],
+            toast: {
+              code: "app.toast.planCompleted",
+              params: { count: String(execution.totalSteps) },
+            },
+          });
+        } else if (execution.state === "aborted") {
+          set({ planQueue: [], simulation: null, selectedFile: null, diffTabs: [] });
+        }
+        await get().refreshRepo();
+      } catch (e) {
+        if (isApiError(e, "fingerprint_mismatch")) {
+          set({ staleWarning: errorText(e) });
+          await get().runSimulation();
+        } else {
+          set({ errorBanner: errorText(e) });
+        }
+      }
+    },
+
+    executeNow: async (op: GitOperation) => {
+      const { repoPath } = get();
+      if (!repoPath) return;
+      try {
+        const sim = await api.simulatePlan(repoPath, [op]);
+        if (!sim.canApply) {
+          const reason = sim.steps[0]?.message
+            ? pickMessage(sim.steps[0].message, get().settings.global.locale)
+            : formatApiError(
+                { code: "git_parse_error" },
+                get().settings.global.locale
+              );
+          set({ errorBanner: reason });
+          return;
+        }
+        const execution = await api.applyPlan(repoPath, sim.fingerprint, [op]);
+        set({
+          execution,
+          errorBanner: null,
+          staleWarning: null,
+          toast:
+            execution.state === "completed"
+              ? { code: "app.toast.completed" }
+              : null,
+        });
+        await get().refreshRepo();
+      } catch (e) {
+        set({ errorBanner: errorText(e) });
+      }
+    },
+
+    continueAfterConflict: async () => {
+      const { repoPath } = get();
+      if (!repoPath) return;
+      try {
+        const execution = await api.continuePlan(repoPath);
+        set({ execution, errorBanner: null });
+        if (execution.state === "completed") {
+          set({
+            planQueue: [],
+            simulation: null,
+            selectedFile: null,
+            diffTabs: [],
+            toast: { code: "app.toast.conflictResolved" },
+          });
+        }
+        await get().refreshRepo();
+      } catch (e) {
+        set({ errorBanner: errorText(e) });
+      }
+    },
+
+    abortCurrentStep: async () => {
+      const { repoPath } = get();
+      if (!repoPath) return;
+      try {
+        const execution = await api.abortCurrentStep(repoPath);
+        set({ execution, planQueue: [], simulation: null, errorBanner: null });
+        await get().refreshRepo();
+      } catch (e) {
+        set({ errorBanner: errorText(e) });
+      }
+    },
+
+    rollbackWholePlan: async () => {
+      const { repoPath } = get();
+      if (!repoPath) return;
+      try {
+        const execution = await api.rollbackWholePlan(repoPath);
+        set({
+          execution,
+          planQueue: [],
+          simulation: null,
+          selectedFile: null,
+          diffTabs: [],
+          errorBanner: null,
+          toast: { code: "app.toast.rolledBack" },
+        });
+        await get().refreshRepo();
+      } catch (e) {
+        set({ errorBanner: errorText(e) });
+      }
+    },
+
+    loadCliLogs: async (search) => {
+      const { repoPath } = get();
+      try {
+        const cliLogs = await api.queryCliLogs(repoPath, search ?? null, 100);
+        set({ cliLogs: cliLogs ?? [] });
+      } catch {
+        // ignore initial load error
+      }
+    },
+
+    clearError: () => set({ errorBanner: null, staleWarning: null }),
+    clearToast: () => set({ toast: null }),
+  };
+});

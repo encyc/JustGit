@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Search, Terminal } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
+import { useI18n } from "../i18n/useI18n";
 
 export function CliLogDrawer() {
   const { simulation, cliLogs, loadCliLogs } = useJustGitStore();
+  const { t, pick } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [tab, setTab] = useState<"upcoming" | "history">("upcoming");
   const [search, setSearch] = useState("");
@@ -13,15 +15,25 @@ export function CliLogDrawer() {
 
   const latestLog = cliLogs[0] ?? null;
   const currentUpcoming = upcomingCommands[0] ?? null;
-  const collapsedCommand = currentUpcoming?.display ?? latestLog?.command ?? null;
-  const collapsedSummary = currentUpcoming?.summaryZh ?? latestLog?.summaryZh ?? "";
+  const collapsedCommand =
+    currentUpcoming?.display ?? latestLog?.command ?? null;
+  const collapsedSummary = currentUpcoming
+    ? pick(currentUpcoming.summary)
+    : latestLog
+      ? pick(latestLog.summary)
+      : "";
 
   const filteredLogs = cliLogs.filter((l) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
+    const summary = pick(l.summary).toLowerCase();
     return (
       l.command.toLowerCase().includes(q) ||
-      l.summaryZh.toLowerCase().includes(q)
+      summary.includes(q) ||
+      l.summary.code.toLowerCase().includes(q) ||
+      Object.values(l.summary.params ?? {}).some((v) =>
+        v.toLowerCase().includes(q)
+      )
     );
   });
 
@@ -52,7 +64,7 @@ export function CliLogDrawer() {
             </>
           ) : (
             <span className="text-[11px] text-ink-dim">
-              暂无待执行或最近执行的 Git 命令
+              {t("cli.noCommand")}
             </span>
           )}
         </div>
@@ -60,7 +72,7 @@ export function CliLogDrawer() {
           onClick={() => setExpanded((v) => !v)}
           className="flex items-center gap-1 text-[11px] text-ink-muted hover:text-ink shrink-0 px-1.5 py-0.5 rounded hover:bg-elevated transition cursor-pointer"
         >
-          <span>{expanded ? "收起日志" : "展开日志"}</span>
+          <span>{expanded ? t("cli.collapse") : t("cli.expand")}</span>
           {expanded ? (
             <ChevronDown className="w-3 h-3" />
           ) : (
@@ -77,7 +89,7 @@ export function CliLogDrawer() {
                 onClick={() => setTab("upcoming")}
                 className={tabClass(tab === "upcoming")}
               >
-                即将执行的命令 ({upcomingCommands.length})
+                {t("cli.upcomingTab", { count: upcomingCommands.length })}
               </button>
               <button
                 onClick={() => {
@@ -86,7 +98,7 @@ export function CliLogDrawer() {
                 }}
                 className={tabClass(tab === "history")}
               >
-                命令学习日志 ({cliLogs.length})
+                {t("cli.historyTab", { count: cliLogs.length })}
               </button>
             </div>
 
@@ -96,7 +108,7 @@ export function CliLogDrawer() {
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="搜索历史 Git 命令..."
+                  placeholder={t("cli.searchPlaceholder")}
                   className="bg-transparent text-[11px] text-ink outline-none w-44 placeholder:text-ink-dim"
                 />
               </div>
@@ -107,7 +119,7 @@ export function CliLogDrawer() {
             {tab === "upcoming" ? (
               upcomingCommands.length === 0 ? (
                 <div className="text-xs text-ink-dim">
-                  向计划队列添加操作后，此处会展示对应的真实 git 命令与参数白话解释。
+                  {t("cli.upcomingEmpty")}
                 </div>
               ) : (
                 upcomingCommands.map((cmd, i) => (
@@ -118,7 +130,7 @@ export function CliLogDrawer() {
                     <div className="flex items-center justify-between gap-2">
                       <code className="font-mono text-lane-2">{cmd.display}</code>
                       <span className="text-[11px] text-ink-muted shrink-0">
-                        {cmd.summaryZh}
+                        {pick(cmd.summary)}
                       </span>
                     </div>
                     {cmd.flags.length > 0 && (
@@ -131,7 +143,7 @@ export function CliLogDrawer() {
                             <strong className="font-mono text-lane-0">
                               {f.flag}
                             </strong>
-                            : {f.meaningZh}
+                            : {pick(f.meaning)}
                           </span>
                         ))}
                       </div>
@@ -140,7 +152,9 @@ export function CliLogDrawer() {
                 ))
               )
             ) : filteredLogs.length === 0 ? (
-              <div className="text-xs text-ink-dim">暂无匹配的命令学习记录。</div>
+              <div className="text-xs text-ink-dim">
+                {t("cli.historyEmpty")}
+              </div>
             ) : (
               filteredLogs.map((entry) => (
                 <div
@@ -152,7 +166,7 @@ export function CliLogDrawer() {
                       {entry.command}
                     </code>
                     <span className="text-[11px] text-ink-muted shrink-0">
-                      {entry.summaryZh}
+                      {pick(entry.summary)}
                     </span>
                   </div>
                   <span className="text-[10px] text-ink-dim shrink-0 font-mono">

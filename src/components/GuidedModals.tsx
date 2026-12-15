@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { GitOperation, MergeStrategy } from "../types/git";
-import { useJustGitStore } from "../store/useJustGitStore";
+import { useJustGitStore, projectSettingsFor } from "../store/useJustGitStore";
+import { useI18n } from "../i18n/useI18n";
 
 interface ModalProps {
   isOpen: boolean;
@@ -9,35 +10,35 @@ interface ModalProps {
 
 const MERGE_CARDS: {
   strategy: MergeStrategy;
-  title: string;
+  titleKey: string;
   flag: string;
-  scenario: string;
-  graphImpact: string;
-  reversibility: string;
+  scenarioKey: string;
+  graphKey: string;
+  revKey: string;
 }[] = [
   {
     strategy: "ffOnly",
-    title: "Fast-Forward（快进合并）",
+    titleKey: "modal.merge.card.ff.title",
     flag: "--ff-only",
-    scenario: "目标分支没有新提交，可以直接线性推进；若已分叉会直接阻止。",
-    graphImpact: "不产生合并节点，只前移分支指针，历史保持一条直线。",
-    reversibility: "最干净也最安全，提交仍在原分支上，可用 reflog 找回指针。",
+    scenarioKey: "modal.merge.card.ff.scenario",
+    graphKey: "modal.merge.card.ff.graph",
+    revKey: "modal.merge.card.ff.rev",
   },
   {
     strategy: "noFf",
-    title: "No-FF（保留合并节点）",
+    titleKey: "modal.merge.card.noff.title",
     flag: "--no-ff",
-    scenario: "功能分支合入 main，希望完整保留来源分支的开发轨迹。",
-    graphImpact: "生成双父合并节点，拓扑图出现分叉后再汇合。",
-    reversibility: "安全，合并节点可用 reset 回退到第一父提交。",
+    scenarioKey: "modal.merge.card.noff.scenario",
+    graphKey: "modal.merge.card.noff.graph",
+    revKey: "modal.merge.card.noff.rev",
   },
   {
     strategy: "squash",
-    title: "Squash（压缩为单提交）",
+    titleKey: "modal.merge.card.squash.title",
     flag: "--squash",
-    scenario: "多个零碎提交（例如 AI Agent 多轮试错）想压成 1 个干净提交。",
-    graphImpact: "目标分支只多出 1 个单父提交，来源分支的中间提交不进入历史。",
-    reversibility: "原分支提交不受影响，但合入历史不可单独回退。",
+    scenarioKey: "modal.merge.card.squash.scenario",
+    graphKey: "modal.merge.card.squash.graph",
+    revKey: "modal.merge.card.squash.rev",
   },
 ];
 
@@ -52,6 +53,7 @@ function ModalShell({
   children: ReactNode;
   widthClass?: string;
 }) {
+  const { t } = useI18n();
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div
@@ -63,7 +65,7 @@ function ModalShell({
             onClick={onClose}
             className="text-xs text-ink-muted hover:text-ink cursor-pointer"
           >
-            关闭
+            {t("modal.close")}
           </button>
         </div>
         {children}
@@ -83,33 +85,38 @@ function ModalFooter({
   onApply: () => void;
   disabled: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <div className="flex justify-end gap-2 pt-3 border-t border-subtle">
       <button
         onClick={onCancel}
         className="px-3 py-1.5 rounded-md text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
       >
-        取消
+        {t("common.cancel")}
       </button>
       <button
         onClick={onQueue}
         disabled={disabled}
         className="px-3 py-1.5 rounded-md text-xs bg-elevated hover:bg-subtle disabled:opacity-40 text-ink border border-subtle transition cursor-pointer"
       >
-        加入计划队列
+        {t("common.addToQueue")}
       </button>
       <button
         onClick={onApply}
         disabled={disabled}
         className="px-3 py-1.5 rounded-md text-xs bg-lane-0 hover:bg-sky-300 disabled:opacity-40 text-canvas font-semibold transition cursor-pointer"
       >
-        立即 Apply
+        {t("common.applyNow")}
       </button>
     </div>
   );
 }
 
-export function MergeModal({ isOpen, onClose }: ModalProps) {
+export function MergeModal({
+  isOpen,
+  onClose,
+  initialSourceBranch,
+}: ModalProps & { initialSourceBranch?: string | null }) {
   const {
     snapshot,
     activeWorktreePath,
@@ -117,6 +124,7 @@ export function MergeModal({ isOpen, onClose }: ModalProps) {
     prependOperations,
     executeNow,
   } = useJustGitStore();
+  const { t } = useI18n();
   const branches = snapshot?.branches ?? [];
   const currentBranch = snapshot?.activeStatus.branch ?? null;
   const defaultTarget =
@@ -135,11 +143,18 @@ export function MergeModal({ isOpen, onClose }: ModalProps) {
   useEffect(() => {
     if (isOpen) {
       setTargetBranch(defaultTarget);
-      setSourceBranch(defaultSource);
+      setSourceBranch(
+        initialSourceBranch &&
+          initialSourceBranch !== defaultTarget &&
+          branches.some((b) => b.name === initialSourceBranch)
+          ? initialSourceBranch
+          : defaultSource
+      );
       setStrategy("noFf");
       setSquashMessage("");
     }
-  }, [isOpen, defaultTarget, defaultSource]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, defaultTarget, defaultSource, initialSourceBranch]);
 
   if (!isOpen) return null;
 
@@ -194,13 +209,15 @@ export function MergeModal({ isOpen, onClose }: ModalProps) {
 
   return (
     <ModalShell
-      title="合并分支（Merge 策略对比向导）"
+      title={t("modal.merge.title")}
       onClose={onClose}
       widthClass="max-w-2xl"
     >
       <div className="grid grid-cols-2 gap-3 text-xs">
         <label className="space-y-1">
-          <span className="text-[11px] text-ink-muted">来源分支</span>
+          <span className="text-[11px] text-ink-muted">
+            {t("modal.merge.source")}
+          </span>
           <select
             value={sourceBranch}
             onChange={(e) => setSourceBranch(e.target.value)}
@@ -214,7 +231,9 @@ export function MergeModal({ isOpen, onClose }: ModalProps) {
           </select>
         </label>
         <label className="space-y-1">
-          <span className="text-[11px] text-ink-muted">目标分支</span>
+          <span className="text-[11px] text-ink-muted">
+            {t("modal.merge.target")}
+          </span>
           <select
             value={targetBranch}
             onChange={(e) => setTargetBranch(e.target.value)}
@@ -232,14 +251,13 @@ export function MergeModal({ isOpen, onClose }: ModalProps) {
       {targetNotCheckedOut && (
         <div className="p-2.5 rounded-md bg-wip/10 border border-wip/40 text-xs text-wip flex items-center justify-between gap-2">
           <span className="leading-relaxed">
-            目标分支 <code className="font-mono">{targetBranch}</code>{" "}
-            尚未在任何 Worktree 中检出，真实冲突时将没有工作区可承载解决过程。
+            {t("modal.merge.targetNotCheckedOut", { branch: targetBranch })}
           </span>
           <button
             onClick={handleAutoPrependSwitch}
             className="px-2 py-1 rounded-md bg-wip/20 hover:bg-wip/30 border border-wip/40 text-wip shrink-0 cursor-pointer"
           >
-            前置切分支步骤
+            {t("modal.merge.prependSwitch")}
           </button>
         </div>
       )}
@@ -259,23 +277,31 @@ export function MergeModal({ isOpen, onClose }: ModalProps) {
               }`}
             >
               <div>
-                <div className="text-xs font-semibold text-ink">{card.title}</div>
+                <div className="text-xs font-semibold text-ink">
+                  {t(card.titleKey)}
+                </div>
                 <div className="text-[11px] font-mono text-preview mt-0.5">
                   {card.flag}
                 </div>
               </div>
               <div className="space-y-1.5 text-[11px] leading-relaxed">
                 <div>
-                  <span className="text-ink-dim">适用场景：</span>
-                  <span>{card.scenario}</span>
+                  <span className="text-ink-dim">
+                    {t("modal.merge.label.scenario")}
+                  </span>
+                  <span>{t(card.scenarioKey)}</span>
                 </div>
                 <div>
-                  <span className="text-ink-dim">历史图影响：</span>
-                  <span>{card.graphImpact}</span>
+                  <span className="text-ink-dim">
+                    {t("modal.merge.label.graph")}
+                  </span>
+                  <span>{t(card.graphKey)}</span>
                 </div>
                 <div>
-                  <span className="text-ink-dim">可逆性提示：</span>
-                  <span>{card.reversibility}</span>
+                  <span className="text-ink-dim">
+                    {t("modal.merge.label.rev")}
+                  </span>
+                  <span>{t(card.revKey)}</span>
                 </div>
               </div>
             </button>
@@ -286,12 +312,12 @@ export function MergeModal({ isOpen, onClose }: ModalProps) {
       {strategy === "squash" && (
         <div className="space-y-1">
           <label className="text-xs text-ink-muted">
-            Squash 提交说明（必填）
+            {t("modal.merge.squashLabel")}
           </label>
           <input
             value={squashMessage}
             onChange={(e) => setSquashMessage(e.target.value)}
-            placeholder="填写 Squash 合并后的单一提交说明..."
+            placeholder={t("modal.merge.squashPlaceholder")}
             className="w-full bg-canvas border border-subtle rounded-md px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-dim outline-none focus:border-lane-0"
           />
         </div>
@@ -310,6 +336,7 @@ export function MergeModal({ isOpen, onClose }: ModalProps) {
 export function BranchCreateModal({ isOpen, onClose }: ModalProps) {
   const { snapshot, activeWorktreePath, addOperation, executeNow } =
     useJustGitStore();
+  const { t } = useI18n();
   const defaultStart =
     snapshot?.branches.find((b) => b.isCurrent)?.name ??
     snapshot?.activeStatus.branch ??
@@ -328,7 +355,9 @@ export function BranchCreateModal({ isOpen, onClose }: ModalProps) {
   if (!isOpen) return null;
 
   const valid =
-    !!activeWorktreePath && name.trim().length > 0 && startPoint.trim().length > 0;
+    !!activeWorktreePath &&
+    name.trim().length > 0 &&
+    startPoint.trim().length > 0;
 
   const buildOp = (): GitOperation | null => {
     if (!valid || !activeWorktreePath) return null;
@@ -344,22 +373,22 @@ export function BranchCreateModal({ isOpen, onClose }: ModalProps) {
   };
 
   return (
-    <ModalShell title="新建 Branch" onClose={onClose}>
+    <ModalShell title={t("modal.branch.title")} onClose={onClose}>
       <div className="space-y-2.5">
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="例如: feat/login"
+          placeholder={t("modal.branch.namePlaceholder")}
           className="w-full bg-canvas border border-subtle rounded-md px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-dim outline-none focus:border-lane-0"
         />
         <input
           value={startPoint}
           onChange={(e) => setStartPoint(e.target.value)}
-          placeholder="起点分支，例如: main"
+          placeholder={t("modal.branch.startPlaceholder")}
           className="w-full bg-canvas border border-subtle rounded-md px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-dim outline-none focus:border-lane-0 font-mono"
         />
         <p className="text-[11px] text-ink-muted leading-relaxed">
-          新分支会从起点提交处创建，不会自动切换当前分支。
+          {t("modal.branch.hint")}
         </p>
       </div>
       <ModalFooter
@@ -382,19 +411,42 @@ export function BranchCreateModal({ isOpen, onClose }: ModalProps) {
 }
 
 export function WorktreeAddModal({ isOpen, onClose }: ModalProps) {
-  const { repoPath, activeWorktreePath, addOperation, executeNow } =
-    useJustGitStore();
-  const [path, setPath] = useState(repoPath ? `${repoPath}-wt` : "");
+  const {
+    repoPath,
+    snapshot,
+    settings,
+    activeWorktreePath,
+    addOperation,
+    executeNow,
+  } = useJustGitStore();
+  const { t } = useI18n();
+  const commonDir = snapshot?.commonDir ?? repoPath ?? "";
+  const projectSettings = projectSettingsFor(settings, commonDir);
+  const mainRoot =
+    snapshot?.worktrees.find((w) => w.isMain)?.path ?? repoPath ?? "";
+  const [path, setPath] = useState("");
+  const [pathTouched, setPathTouched] = useState(false);
   const [branch, setBranch] = useState("");
   const [createBranch, setCreateBranch] = useState(true);
 
+  const safeBranch = (branch.trim() || "new-branch").replace(/[\\/]+/g, "-");
+  const derivedPath = mainRoot
+    ? `${mainRoot.replace(/[\\/]+$/, "")}/${projectSettings.worktreeRoot}/${safeBranch}`
+    : "";
+
   useEffect(() => {
     if (isOpen) {
-      setPath(repoPath ? `${repoPath}-wt` : "");
       setBranch("");
       setCreateBranch(true);
+      setPathTouched(false);
     }
   }, [isOpen, repoPath]);
+
+  useEffect(() => {
+    if (isOpen && !pathTouched) {
+      setPath(derivedPath);
+    }
+  }, [isOpen, pathTouched, derivedPath]);
 
   if (!isOpen) return null;
 
@@ -417,21 +469,24 @@ export function WorktreeAddModal({ isOpen, onClose }: ModalProps) {
   };
 
   return (
-    <ModalShell title="新建 Worktree（平行工作区）" onClose={onClose}>
+    <ModalShell title={t("modal.worktree.title")} onClose={onClose}>
       <p className="text-xs text-ink-muted leading-relaxed">
-        为并行开发或 AI Agent 创建独立工作目录，与当前目录互不干扰。
+        {t("modal.worktree.desc")}
       </p>
       <div className="space-y-2.5">
         <input
           value={path}
-          onChange={(e) => setPath(e.target.value)}
-          placeholder="Worktree 目录路径"
+          onChange={(e) => {
+            setPath(e.target.value);
+            setPathTouched(true);
+          }}
+          placeholder={t("modal.worktree.pathPlaceholder")}
           className="w-full bg-canvas border border-subtle rounded-md px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-dim outline-none focus:border-lane-0 font-mono"
         />
         <input
           value={branch}
           onChange={(e) => setBranch(e.target.value)}
-          placeholder="分支名称，例如: feat/agent-1"
+          placeholder={t("modal.worktree.branchPlaceholder")}
           className="w-full bg-canvas border border-subtle rounded-md px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-dim outline-none focus:border-lane-0 font-mono"
         />
         <label className="flex items-center gap-2 text-xs text-ink-muted">
@@ -441,7 +496,7 @@ export function WorktreeAddModal({ isOpen, onClose }: ModalProps) {
             onChange={(e) => setCreateBranch(e.target.checked)}
             className="accent-lane-0"
           />
-          <span>同时新建该分支（git worktree add -b）</span>
+          <span>{t("modal.worktree.createBranch")}</span>
         </label>
       </div>
       <ModalFooter

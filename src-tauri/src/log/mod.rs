@@ -1,3 +1,4 @@
+use crate::i18n::{deserialize_message_required, Message};
 use serde::{Deserialize, Serialize};
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Write};
@@ -11,7 +12,11 @@ pub struct CommandLogEntry {
     pub timestamp: String,
     pub repo_path: String,
     pub op_kind: String,
-    pub summary_zh: String,
+    #[serde(
+        alias = "summaryZh",
+        deserialize_with = "deserialize_message_required"
+    )]
+    pub summary: Message,
     pub command: String,
     pub args: Vec<String>,
     pub exit_code: i32,
@@ -77,7 +82,11 @@ impl CliLogStore {
             .filter(|e| {
                 search_lc.as_ref().is_none_or(|q| {
                     e.command.to_lowercase().contains(q)
-                        || e.summary_zh.to_lowercase().contains(q)
+                        || e.summary.code.to_lowercase().contains(q)
+                        || e.summary
+                            .params
+                            .values()
+                            .any(|v| v.to_lowercase().contains(q))
                         || e.op_kind.to_lowercase().contains(q)
                 })
             })
@@ -102,7 +111,7 @@ mod tests {
                 timestamp: "2026-12-15T10:00:00Z".into(),
                 repo_path: "/repo/a".into(),
                 op_kind: "merge".into(),
-                summary_zh: "合并".into(),
+                summary: Message::new("exec.log.merge"),
                 command: "git merge --ff-only feat/1".into(),
                 args: vec!["merge".into(), "--ff-only".into(), "feat/1".into()],
                 exit_code: 0,
@@ -115,7 +124,7 @@ mod tests {
                 timestamp: "2026-12-15T10:01:00Z".into(),
                 repo_path: "/repo/b".into(),
                 op_kind: "merge".into(),
-                summary_zh: "合并".into(),
+                summary: Message::new("exec.log.merge"),
                 command: "git merge --no-ff feat/2".into(),
                 args: vec!["merge".into(), "--no-ff".into(), "feat/2".into()],
                 exit_code: 0,
@@ -128,7 +137,7 @@ mod tests {
                 timestamp: "2026-12-15T10:02:00Z".into(),
                 repo_path: "/repo/a".into(),
                 op_kind: "merge".into(),
-                summary_zh: "合并".into(),
+                summary: Message::new("exec.log.merge"),
                 command: "git merge --no-ff feat/3".into(),
                 args: vec!["merge".into(), "--no-ff".into(), "feat/3".into()],
                 exit_code: 0,
@@ -144,5 +153,20 @@ mod tests {
         assert_eq!(all_a.len(), 2);
         assert_eq!(all_a[0].id, "3");
         assert_eq!(all_a[1].id, "1");
+    }
+
+    #[test]
+    fn reads_legacy_log_lines_with_summary_zh_string() {
+        let tmp = TempDir::new().unwrap();
+        let file = tmp.path().join("cli_logs.jsonl");
+        std::fs::write(
+            &file,
+            r#"{"id":"old","timestamp":"2026-12-15T09:00:00Z","repoPath":"/repo","opKind":"commit","summaryZh":"提交","command":"git commit -m x","args":["commit"],"exitCode":0,"durationMs":5}"#,
+        )
+        .unwrap();
+        let store = CliLogStore::new(file);
+        let entries = store.query(Some("/repo"), Some("提交"), 10).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].summary.params["text"], "提交");
     }
 }

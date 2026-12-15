@@ -1,6 +1,7 @@
 use crate::conflict::ConflictManager;
 use crate::exec::journal::{ExecutionJournal, ExecutionState, StepUndoRecord};
 use crate::git::{GitAdapter, GitError, OperationInProgress, RepoLockRegistry};
+use crate::i18n::{msg, ApiError, Message};
 use crate::models::{GitOperation, MergeStrategy, OperationKind};
 use crate::sim::{RepoFingerprint, SimulationEngine};
 use serde::{Deserialize, Serialize};
@@ -12,19 +13,21 @@ use uuid::Uuid;
 
 #[derive(Debug, Error)]
 pub enum ExecError {
-    #[error("仓库状态在预览后已发生变化（例如其他工具或 AI Agent 提交了新代码），已拦截执行并刷新预览。")]
+    #[error("fingerprint mismatch")]
     FingerprintMismatch,
-    #[error("存在未完成的执行或异常恢复会话，请先继续、中止或回滚当前现场后再执行新计划。")]
+    #[error("pending recovery session")]
     PendingRecoverySession,
-    #[error("当前没有处于暂停状态的执行计划。")]
+    #[error("no active session")]
     NoActiveSession,
-    #[error("当前会话状态不允许该操作（需处于 ConflictPaused 状态）。")]
+    #[error("invalid session state")]
     InvalidState,
-    #[error("仍有 {0} 个冲突文件未解决，请先解决并标记为 Resolved。")]
+    #[error("{0} unresolved conflict(s)")]
     UnresolvedConflicts(usize),
-    #[error("Git 操作失败: {0}")]
+    #[error("merge target branch `{0}` is not checked out in any worktree")]
+    MergeTargetNotCheckedOut(String),
+    #[error("git operation failed: {0}")]
     Git(#[from] GitError),
-    #[error("持久化日志读写失败: {0}")]
+    #[error("failed to read/write persistent data: {0}")]
     Io(#[from] std::io::Error),
 }
 
@@ -32,7 +35,7 @@ pub enum ExecError {
 pub struct ExecutedCommandEvent {
     pub repo_path: PathBuf,
     pub op_kind: String,
-    pub summary_zh: String,
+    pub summary: Message,
     pub args: Vec<String>,
     pub exit_code: i32,
     pub duration_ms: u64,
@@ -49,8 +52,9 @@ pub struct ExecutionSnapshot {
     pub total_steps: usize,
     pub active_worktree: Option<PathBuf>,
     pub conflicted_files: Vec<String>,
-    pub error_message: Option<String>,
-    pub warnings: Vec<String>,
+    pub error_message: Option<Message>,
+    pub error_detail: Option<String>,
+    pub warnings: Vec<Message>,
 }
 
 pub struct PlanExecutor {
@@ -79,7 +83,7 @@ impl PlanExecutor {
         &self,
         cwd: &Path,
         op_kind: &str,
-        summary_zh: &str,
+        summary: Message,
         args: &[&str],
         envs: &[(&str, &str)],
         allow_fail: bool,
@@ -91,7 +95,7 @@ impl PlanExecutor {
             hook(ExecutedCommandEvent {
                 repo_path: cwd.to_path_buf(),
                 op_kind: op_kind.to_string(),
-                summary_zh: summary_zh.to_string(),
+                summary,
                 args: args.iter().map(|s| s.to_string()).collect(),
                 exit_code: out.code,
                 duration_ms,
@@ -148,6 +152,7 @@ impl PlanExecutor {
             active_merge_strategy: None,
             undo_records: Vec::new(),
             error_message: None,
+            error_detail: None,
             warnings: Vec::new(),
         };
         journal.save(&self.journal_dir)?;
@@ -179,15 +184,15 @@ impl PlanExecutor {
         let in_prog = self.adapter.detect_operation_in_progress(&active_wt)?;
         match in_prog {
             OperationInProgress::SquashMerge => {
-                let msg = journal
+                let commit_msg = journal
                     .active_squash_message
                     .clone()
                     .unwrap_or_else(|| "merge: squash".to_string());
                 self.run_logged(
                     &active_wt,
                     "merge",
-                    "完成 Squash Merge 提交",
-                    &["commit", "-m", &msg],
+                    msg("exec.log.squashCommit"),
+                    &["commit", "-m", commit_msg.as_str()],
                     &[],
                     false,
                 )?;
@@ -196,7 +201,7 @@ impl PlanExecutor {
                 self.run_logged(
                     &active_wt,
                     "merge",
-                    "继续完成 Merge",
+                    msg("exec.log.mergeContinue"),
                     &["merge", "--continue"],
                     &[("GIT_EDITOR", "true")],
                     false,
@@ -205,15 +210,15 @@ impl PlanExecutor {
             _ => {
                 let git_dir = self.adapter.get_git_dir(&active_wt)?;
                 if git_dir.join("SQUASH_MSG").exists() {
-                    let msg = journal
+                    let commit_msg = journal
                         .active_squash_message
                         .clone()
                         .unwrap_or_else(|| "merge: squash".to_string());
                     self.run_logged(
                         &active_wt,
                         "merge",
-                        "完成 Squash Merge 提交",
-                        &["commit", "-m", &msg],
+                        msg("exec.log.squashCommit"),
+                        &["commit", "-m", commit_msg.as_str()],
                         &[],
                         false,
                     )?;
@@ -276,7 +281,9 @@ impl PlanExecutor {
         if let Some(ref wt) = journal.active_worktree {
             if let Err(e) = self.abort_active_git_op(wt) {
                 journal.state = ExecutionState::Recovery;
-                journal.error_message = Some(format!("中止当前冲突失败: {}", e));
+                let api_err = ApiError::from(e);
+                journal.error_detail = api_err.detail.clone().or_else(|| Some(api_err.code.clone()));
+                journal.error_message = Some(msg("exec.error.abortConflict"));
                 journal.save(&self.journal_dir)?;
                 return Ok(self.snapshot(&journal, vec![]));
             }
@@ -290,7 +297,7 @@ impl PlanExecutor {
                         self.run_logged(
                             &rec.worktree_path,
                             "rollback",
-                            "回退 Commit（保留工作区改动）",
+                            msg("exec.log.rollbackCommit"),
                             &["reset", "--mixed", head],
                             &[],
                             false,
@@ -303,7 +310,7 @@ impl PlanExecutor {
                         self.run_logged(
                             &rec.worktree_path,
                             "rollback",
-                            "回退 Merge 提交",
+                            msg("exec.log.rollbackMerge"),
                             &["reset", "--hard", head],
                             &[],
                             false,
@@ -313,13 +320,13 @@ impl PlanExecutor {
                 }
                 "branchCreate" => {
                     if let Some(ref b) = rec.created_branch {
-                        self.run_logged(repo_path, "rollback", "删除本次新建的分支", &["branch", "-D", b], &[], false)?;
+                        self.run_logged(repo_path, "rollback", msg("exec.log.rollbackDeleteBranch"), &["branch", "-D", b], &[], false)?;
                     }
                     Ok(())
                 }
                 "branchSwitch" => {
                     if let Some(ref prev) = rec.previous_branch {
-                        self.run_logged(&rec.worktree_path, "rollback", "切回原分支", &["switch", prev], &[], false)?;
+                        self.run_logged(&rec.worktree_path, "rollback", msg("exec.log.rollbackSwitch"), &["switch", prev], &[], false)?;
                     }
                     Ok(())
                 }
@@ -331,16 +338,16 @@ impl PlanExecutor {
                                 self.run_logged(
                                     repo_path,
                                     "rollback",
-                                    "清理新建的干净 Worktree",
+                                    msg("exec.log.rollbackWorktree"),
                                     &["worktree", "remove", wt_path.to_str().unwrap_or("")],
                                     &[],
                                     false,
                                 )?;
                             } else {
-                                journal.warnings.push(format!(
-                                    "新建的 Worktree `{}` 存在未提交改动，已保留以防数据丢失。",
-                                    wt_path.display()
-                                ));
+                                journal.warnings.push(
+                                    msg("exec.warning.worktreeDirty")
+                                        .param("path", wt_path.display()),
+                                );
                             }
                         }
                     }
@@ -351,7 +358,9 @@ impl PlanExecutor {
 
             if let Err(e) = res {
                 journal.state = ExecutionState::Recovery;
-                journal.error_message = Some(format!("回滚失败，请手动检查仓库状态: {}", e));
+                let api_err = ApiError::from(e);
+                journal.error_detail = api_err.detail.clone().or_else(|| Some(api_err.code.clone()));
+                journal.error_message = Some(msg("exec.error.rollback"));
                 journal.save(&self.journal_dir)?;
                 return Ok(self.snapshot(&journal, vec![]));
             }
@@ -397,10 +406,10 @@ impl PlanExecutor {
         let in_prog = self.adapter.detect_operation_in_progress(worktree_path)?;
         match in_prog {
             OperationInProgress::Merge => {
-                self.run_logged(worktree_path, "abort", "中止 Merge", &["merge", "--abort"], &[], false)?;
+                self.run_logged(worktree_path, "abort", msg("exec.log.abortMerge"), &["merge", "--abort"], &[], false)?;
             }
             OperationInProgress::SquashMerge => {
-                self.run_logged(worktree_path, "abort", "重置 Squash Merge", &["reset", "--merge"], &[], false)?;
+                self.run_logged(worktree_path, "abort", msg("exec.log.resetSquash"), &["reset", "--merge"], &[], false)?;
                 let git_dir = self.adapter.get_git_dir(worktree_path)?;
                 let squash_msg = git_dir.join("SQUASH_MSG");
                 if squash_msg.exists() {
@@ -411,7 +420,7 @@ impl PlanExecutor {
                 self.run_logged(
                     worktree_path,
                     "abort",
-                    "中止 Cherry-pick",
+                    msg("exec.log.abortCherryPick"),
                     &["cherry-pick", "--abort"],
                     &[],
                     false,
@@ -442,7 +451,9 @@ impl PlanExecutor {
                 }
                 Err(e) => {
                     journal.state = ExecutionState::Failed;
-                    journal.error_message = Some(e.to_string());
+                    let (message, detail) = ApiError::from(e).into_message();
+                    journal.error_message = Some(message);
+                    journal.error_detail = detail;
                     journal.save(&self.journal_dir)?;
                     return Ok(self.snapshot(journal, vec![]));
                 }
@@ -467,7 +478,7 @@ impl PlanExecutor {
                 for f in files {
                     add_args.push(f.as_str());
                 }
-                self.run_logged(&op.worktree_path, "commit", "暂存勾选文件", &add_args, &[], false)?;
+                self.run_logged(&op.worktree_path, "commit", msg("exec.log.stageFiles"), &add_args, &[], false)?;
                 let mut commit_args = vec!["commit", "--only", "-m", message, "--"];
                 for f in files {
                     commit_args.push(f.as_str());
@@ -475,7 +486,7 @@ impl PlanExecutor {
                 self.run_logged(
                     &op.worktree_path,
                     "commit",
-                    "创建 Commit 提交（仅提交勾选文件）",
+                    msg("exec.log.commit"),
                     &commit_args,
                     &[],
                     false,
@@ -496,7 +507,7 @@ impl PlanExecutor {
                 self.run_logged(
                     repo_path,
                     "branchCreate",
-                    "创建新分支",
+                    msg("exec.log.createBranch"),
                     &["branch", name, start_point],
                     &[],
                     false,
@@ -515,7 +526,7 @@ impl PlanExecutor {
             }
             OperationKind::BranchSwitch { branch } => {
                 let prev = self.adapter.status(&op.worktree_path)?.branch;
-                self.run_logged(&op.worktree_path, "branchSwitch", "切换分支", &["switch", branch], &[], false)?;
+                self.run_logged(&op.worktree_path, "branchSwitch", msg("exec.log.switchBranch"), &["switch", branch], &[], false)?;
                 journal.undo_records.push(StepUndoRecord {
                     op_id: op.id.clone(),
                     worktree_path: op.worktree_path.clone(),
@@ -530,7 +541,7 @@ impl PlanExecutor {
             }
             OperationKind::BranchDelete { branch, force } => {
                 let flag = if *force { "-D" } else { "-d" };
-                self.run_logged(repo_path, "branchDelete", "删除分支", &["branch", flag, branch], &[], false)?;
+                self.run_logged(repo_path, "branchDelete", msg("exec.log.deleteBranch"), &["branch", flag, branch], &[], false)?;
                 Ok(StepOutcome::Done)
             }
             OperationKind::Merge {
@@ -544,12 +555,7 @@ impl PlanExecutor {
                     .into_iter()
                     .find(|w| w.branch.as_deref() == Some(target_branch.as_str()))
                     .map(|w| w.path)
-                    .ok_or_else(|| {
-                        ExecError::Git(GitError::ParseError(format!(
-                            "目标分支 `{}` 未在任何 Worktree 中检出，无法执行 Merge。",
-                            target_branch
-                        )))
-                    })?;
+                    .ok_or_else(|| ExecError::MergeTargetNotCheckedOut(target_branch.clone()))?;
 
                 let pre_head = self.current_head(&target_wt);
                 journal.active_worktree = Some(target_wt.clone());
@@ -563,7 +569,7 @@ impl PlanExecutor {
                     MergeStrategy::NoFf => vec!["merge", "--no-ff", "--no-edit", source_branch.as_str()],
                     MergeStrategy::Squash => vec!["merge", "--squash", source_branch.as_str()],
                 };
-                let out = self.run_logged(&target_wt, "merge", "执行分支合并", &args, &[], true)?;
+                let out = self.run_logged(&target_wt, "merge", msg("exec.log.merge"), &args, &[], true)?;
                 if out.code != 0 {
                     let cm = ConflictManager::new(self.adapter.clone());
                     let conflicts: Vec<String> = cm
@@ -582,11 +588,11 @@ impl PlanExecutor {
                 }
 
                 if *strategy == MergeStrategy::Squash {
-                    let msg = squash_message
+                    let commit_msg = squash_message
                         .clone()
                         .filter(|m| !m.trim().is_empty())
                         .unwrap_or_else(|| format!("merge: squash {}", source_branch));
-                    self.run_logged(&target_wt, "merge", "提交 Squash Merge 改动", &["commit", "-m", &msg], &[], false)?;
+                    self.run_logged(&target_wt, "merge", msg("exec.log.squashCommitChanges"), &["commit", "-m", commit_msg.as_str()], &[], false)?;
                 }
 
                 journal.undo_records.push(StepUndoRecord {
@@ -620,7 +626,8 @@ impl PlanExecutor {
                     args.push(&path_str);
                     args.push(branch);
                 }
-                self.run_logged(repo_path, "worktreeAdd", "创建 Worktree", &args, &[], false)?;
+                self.ensure_worktree_exclude(repo_path, path)?;
+                self.run_logged(repo_path, "worktreeAdd", msg("exec.log.addWorktree"), &args, &[], false)?;
                 journal.undo_records.push(StepUndoRecord {
                     op_id: op.id.clone(),
                     worktree_path: op.worktree_path.clone(),
@@ -640,10 +647,52 @@ impl PlanExecutor {
                     args.push("--force");
                 }
                 args.push(&path_str);
-                self.run_logged(repo_path, "worktreeRemove", "移除 Worktree", &args, &[], false)?;
+                self.run_logged(repo_path, "worktreeRemove", msg("exec.log.removeWorktree"), &args, &[], false)?;
                 Ok(StepOutcome::Done)
             }
         }
+    }
+
+    fn ensure_worktree_exclude(&self, repo_path: &Path, new_path: &Path) -> Result<(), ExecError> {
+        let worktrees = self.adapter.list_worktrees(repo_path)?;
+        let main_root = worktrees
+            .into_iter()
+            .find(|w| w.is_main)
+            .map(|w| w.path)
+            .unwrap_or_else(|| repo_path.to_path_buf());
+        let main_canon = canonicalize_best(&main_root);
+        let new_abs = if new_path.is_absolute() {
+            new_path.to_path_buf()
+        } else {
+            main_root.join(new_path)
+        };
+        let new_canon = canonicalize_best(&new_abs);
+        let Ok(rel) = new_canon.strip_prefix(&main_canon) else {
+            return Ok(());
+        };
+        let Some(parent) = rel.parent() else {
+            return Ok(());
+        };
+        if parent.as_os_str().is_empty() {
+            return Ok(());
+        }
+        let pattern = format!("/{}/", parent.to_string_lossy().replace('\\', "/"));
+        let exclude_path = self.adapter.get_common_dir(repo_path)?.join("info").join("exclude");
+        if let Some(parent_dir) = exclude_path.parent() {
+            std::fs::create_dir_all(parent_dir)?;
+        }
+        let existing = std::fs::read_to_string(&exclude_path).unwrap_or_default();
+        if existing.lines().any(|line| line.trim() == pattern) {
+            return Ok(());
+        }
+        let mut content = existing;
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        content.push_str(&pattern);
+        content.push('\n');
+        std::fs::write(&exclude_path, content)?;
+        Ok(())
     }
 
     fn current_head(&self, wt: &Path) -> Option<String> {
@@ -663,9 +712,29 @@ impl PlanExecutor {
             active_worktree: j.active_worktree.clone(),
             conflicted_files,
             error_message: j.error_message.clone(),
+            error_detail: j.error_detail.clone(),
             warnings: j.warnings.clone(),
         }
     }
+}
+
+fn canonicalize_best(path: &Path) -> PathBuf {
+    let mut suffix = Vec::new();
+    let mut cur = path.to_path_buf();
+    while !cur.exists() {
+        if let Some(name) = cur.file_name() {
+            suffix.push(name.to_os_string());
+        }
+        match cur.parent() {
+            Some(parent) if parent != cur => cur = parent.to_path_buf(),
+            _ => break,
+        }
+    }
+    let mut base = std::fs::canonicalize(&cur).unwrap_or(cur);
+    for part in suffix.into_iter().rev() {
+        base.push(part);
+    }
+    base
 }
 
 enum StepOutcome {
@@ -1009,5 +1078,41 @@ mod tests {
             .stdout;
         assert!(committed_files.contains("sel.txt"));
         assert!(!committed_files.contains("ext.txt"));
+    }
+
+    #[tokio::test]
+    async fn worktree_add_inside_repo_adds_parent_dir_to_git_exclude() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "1\n").unwrap();
+        adapter.run(&dir, &["add", "a.txt"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let wt_path = dir.join(".worktrees").join("feat-x");
+        let ops = vec![GitOperation {
+            id: "1".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::WorktreeAdd {
+                path: wt_path.clone(),
+                branch: "feat/x".into(),
+                create_branch: true,
+                start_point: Some("HEAD".into()),
+            },
+        }];
+
+        let snap = executor.apply_plan(&dir, &fp, ops).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(wt_path.exists());
+        let exclude = std::fs::read_to_string(dir.join(".git/info/exclude")).unwrap();
+        assert!(exclude.lines().any(|line| line.trim() == "/.worktrees/"));
     }
 }

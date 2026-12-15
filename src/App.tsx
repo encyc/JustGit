@@ -1,41 +1,96 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { AlertOctagon, CheckCircle2 } from "lucide-react";
+import { AlertOctagon, CheckCircle2, GitBranch } from "lucide-react";
 import { useJustGitStore } from "./store/useJustGitStore";
+import { useI18n } from "./i18n/useI18n";
 import { ProjectTabBar } from "./components/ProjectTabBar";
 import { ProjectHub } from "./components/ProjectHub";
-import { TopActionBar } from "./components/TopActionBar";
 import { Sidebar } from "./components/Sidebar";
-import { GitGraph } from "./components/GitGraph";
-import { InspectorPanel } from "./components/InspectorPanel";
+import { EditorTabs } from "./components/EditorTabs";
+import { DiffViewer } from "./components/DiffViewer";
+import { PlanSidebar } from "./components/PlanSidebar";
 import { CliLogDrawer } from "./components/CliLogDrawer";
 import { ConflictResolver } from "./components/ConflictResolver";
+import { ProjectSettingsModal } from "./components/ProjectSettingsModal";
 import {
   BranchCreateModal,
   MergeModal,
   WorktreeAddModal,
 } from "./components/GuidedModals";
 
+function baseName(path: string | null): string {
+  if (!path) return "";
+  const cleaned = path.replace(/[\\/]+$/, "");
+  const parts = cleaned.split(/[\\/]/);
+  return parts[parts.length - 1] || cleaned;
+}
+
+function StatusBar() {
+  const { snapshot, activeWorktreePath, planQueue, settings } =
+    useJustGitStore();
+  const { t } = useI18n();
+  return (
+    <footer
+      data-testid="status-bar"
+      className="h-[22px] px-2 bg-tabbar border-t border-subtle text-[11px] text-ink-muted flex items-center justify-between gap-3 shrink-0 select-none"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <span className="flex items-center gap-1 truncate">
+          <GitBranch className="w-3 h-3 shrink-0" />
+          <span className="truncate">
+            {snapshot?.activeStatus.branch ?? "HEAD"}
+          </span>
+        </span>
+        {activeWorktreePath && (
+          <span className="truncate text-ink-dim" title={activeWorktreePath}>
+            {baseName(activeWorktreePath)}
+          </span>
+        )}
+        {planQueue.length > 0 && (
+          <span className="text-ink-dim">
+            {t("top.planCount", { count: planQueue.length })}
+          </span>
+        )}
+      </div>
+      <div className="flex items-center gap-3 shrink-0 text-ink-dim">
+        <span>{settings.global.locale === "zh-CN" ? "中文" : "English"}</span>
+        <span>{settings.global.theme}</span>
+      </div>
+    </footer>
+  );
+}
+
 export default function App() {
   const {
     activeView,
     gitVersionError,
+    settings,
     execution,
     errorBanner,
-    toastMessage,
+    toast,
+    planSidebarOpen,
     clearError,
     clearToast,
     checkVersion,
+    loadSettings,
     refreshRepo,
     rollbackWholePlan,
+    setPlanSidebarOpen,
   } = useJustGitStore();
+  const { t, pick } = useI18n();
 
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeSource, setMergeSource] = useState<string | null>(null);
   const [branchOpen, setBranchOpen] = useState(false);
   const [worktreeOpen, setWorktreeOpen] = useState(false);
+  const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < 1200
+  );
 
   useEffect(() => {
     void checkVersion();
+    void loadSettings();
     let unlisten: (() => void) | undefined;
     void listen("repo-changed", () => {
       void refreshRepo();
@@ -53,10 +108,40 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!toastMessage) return;
+    if (narrow) setPlanSidebarOpen(false);
+  }, [narrow, setPlanSidebarOpen]);
+
+  useEffect(() => {
+    const handleResize = () => setNarrow(window.innerWidth < 1200);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const theme = settings.global.theme;
+      const resolved =
+        theme === "system" ? (mq.matches ? "dark" : "light") : theme;
+      root.dataset.theme = resolved;
+    };
+    apply();
+    if (settings.global.theme === "system") {
+      mq.addEventListener?.("change", apply);
+      return () => mq.removeEventListener?.("change", apply);
+    }
+  }, [settings.global.theme]);
+
+  useEffect(() => {
+    document.documentElement.lang = settings.global.locale;
+  }, [settings.global.locale]);
+
+  useEffect(() => {
+    if (!toast) return;
     const timer = setTimeout(() => clearToast(), 3000);
     return () => clearTimeout(timer);
-  }, [toastMessage, clearToast]);
+  }, [toast, clearToast]);
 
   const isConflict = execution?.state === "conflictPaused";
   const needsRecovery =
@@ -69,20 +154,20 @@ export default function App() {
       <ProjectTabBar />
 
       {gitVersionError && (
-        <div className="px-3 py-2 bg-danger/10 border-b border-danger/40 text-xs text-red-200 flex items-center gap-2 shrink-0">
-          <AlertOctagon className="w-4 h-4 text-danger shrink-0" />
+        <div className="px-3 py-1.5 bg-danger/10 border-b border-danger/40 text-xs text-danger flex items-center gap-2 shrink-0">
+          <AlertOctagon className="w-4 h-4 shrink-0" />
           <span>{gitVersionError}</span>
         </div>
       )}
 
       {errorBanner && (
-        <div className="px-3 py-2 bg-danger/10 border-b border-danger/40 text-xs text-red-200 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-3 py-1.5 bg-danger/10 border-b border-danger/40 text-xs text-danger flex items-center justify-between gap-3 shrink-0">
           <span className="leading-relaxed">{errorBanner}</span>
           <button
             onClick={clearError}
-            className="underline text-red-300 hover:text-white shrink-0 cursor-pointer"
+            className="underline text-danger hover:opacity-80 shrink-0 cursor-pointer"
           >
-            关闭
+            {t("app.errorClose")}
           </button>
         </div>
       )}
@@ -91,64 +176,97 @@ export default function App() {
         <ProjectHub />
       ) : (
         <>
-          <TopActionBar
-            onOpenBranchCreate={() => setBranchOpen(true)}
-            onOpenMerge={() => setMergeOpen(true)}
-            onOpenWorktreeAdd={() => setWorktreeOpen(true)}
-          />
-
           {needsRecovery && execution && (
-            <div className="px-3 py-2 bg-wip/10 border-b border-wip/40 text-xs text-wip flex items-center justify-between gap-3 shrink-0">
+            <div className="px-3 py-1.5 bg-wip/10 border-b border-wip/40 text-xs text-wip flex items-center justify-between gap-3 shrink-0">
               <span className="leading-relaxed">
-                检测到中断或异常的计划会话（状态: {execution.state}
-                {execution.errorMessage ? ` — ${execution.errorMessage}` : ""}
-                ）。建议先安全回滚后再继续操作。
+                {t("app.recoveryBanner", {
+                  state: t(`app.state.${execution.state}`),
+                  error: execution.errorMessage
+                    ? ` — ${pick(execution.errorMessage)}${
+                        execution.errorDetail
+                          ? ` (${execution.errorDetail})`
+                          : ""
+                      }`
+                    : "",
+                })}
               </span>
               <button
                 onClick={() => void rollbackWholePlan()}
-                className="px-2.5 py-1 rounded-md bg-danger hover:bg-red-400 text-canvas font-medium shrink-0 cursor-pointer"
+                className="px-2.5 h-6 rounded-[2px] bg-danger hover:brightness-110 text-white font-medium shrink-0 cursor-pointer"
               >
-                安全回滚计划
+                {t("app.rollbackSafe")}
               </button>
             </div>
           )}
 
           <div className="flex-1 min-h-0 flex flex-col">
-            <div className="flex-1 min-h-0 flex">
-              <Sidebar />
-              <main className="flex-1 min-w-0 min-h-0 flex flex-col">
+            <div className="flex-1 min-h-0 flex relative">
+              <Sidebar
+                onOpenBranchCreate={() => setBranchOpen(true)}
+                onOpenMerge={(sourceBranch) => {
+                  setMergeSource(sourceBranch ?? null);
+                  setMergeOpen(true);
+                }}
+                onOpenWorktreeAdd={() => setWorktreeOpen(true)}
+                onOpenProjectSettings={() => setProjectSettingsOpen(true)}
+              />
+              <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas">
                 {isConflict ? (
                   <div className="flex-1 min-h-0 min-w-0">
                     <ConflictResolver />
                   </div>
                 ) : (
-                  <div className="flex-1 min-h-0 min-w-0 flex">
-                    <div className="flex-1 min-w-0 min-h-0">
-                      <GitGraph />
+                  <>
+                    <EditorTabs />
+                    <div className="flex-1 min-h-0 min-w-0 flex flex-col">
+                      <DiffViewer />
                     </div>
-                    <InspectorPanel />
-                  </div>
+                  </>
                 )}
               </main>
+
+              {planSidebarOpen && (
+                <div
+                  className={
+                    narrow
+                      ? "absolute right-0 top-0 bottom-0 z-30 shadow-2xl"
+                      : "relative z-10"
+                  }
+                >
+                  <PlanSidebar />
+                </div>
+              )}
             </div>
             <CliLogDrawer />
           </div>
+          <StatusBar />
         </>
       )}
 
-      {toastMessage && (
+      {toast && (
         <div
           data-testid="toast"
-          className="fixed bottom-12 right-4 z-40 px-3 py-2 rounded-md bg-elevated border border-subtle shadow-lg text-xs text-ink flex items-center gap-2"
+          className="fixed bottom-8 right-4 z-40 px-3 py-2 rounded-[2px] bg-elevated border border-subtle shadow-lg text-xs text-ink flex items-center gap-2"
         >
           <CheckCircle2 className="w-3.5 h-3.5 text-lane-2 shrink-0" />
-          <span>{toastMessage}</span>
+          <span>{pick(toast)}</span>
         </div>
       )}
 
-      <MergeModal isOpen={mergeOpen} onClose={() => setMergeOpen(false)} />
+      <MergeModal
+        isOpen={mergeOpen}
+        onClose={() => {
+          setMergeOpen(false);
+          setMergeSource(null);
+        }}
+        initialSourceBranch={mergeSource}
+      />
       <BranchCreateModal isOpen={branchOpen} onClose={() => setBranchOpen(false)} />
       <WorktreeAddModal isOpen={worktreeOpen} onClose={() => setWorktreeOpen(false)} />
+      <ProjectSettingsModal
+        isOpen={projectSettingsOpen}
+        onClose={() => setProjectSettingsOpen(false)}
+      />
     </div>
   );
 }

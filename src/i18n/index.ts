@@ -1,0 +1,904 @@
+import type { Locale, Message } from "../types/git";
+
+type Dict = Record<string, string>;
+
+const zhCN: Dict = {
+  // Shared
+  "common.cancel": "取消",
+  "common.close": "关闭",
+  "common.save": "保存",
+  "common.applyNow": "立即 Apply",
+  "common.addToPlan": "加入计划",
+  "common.addToQueue": "加入计划队列",
+  "common.moveUp": "上移第 {{index}} 步",
+  "common.moveDown": "下移第 {{index}} 步",
+  "common.deleteStep": "删除第 {{index}} 步",
+
+  // Project tab bar & global settings
+  "tabbar.projects": "项目",
+  "tabbar.openNewProject": "打开新本地项目",
+  "tabbar.closeTab": "关闭 {{name}}",
+  "tabbar.checkingGit": "检测 Git…",
+  "tabbar.settings": "外观与语言",
+  "global.theme": "主题",
+  "global.theme.system": "跟随系统",
+  "global.theme.light": "浅色",
+  "global.theme.dark": "深色",
+  "global.language": "语言",
+
+  // Project Hub
+  "hub.title": "选择你的 Git 项目",
+  "hub.subtitle":
+    "不必记忆 Git 命令。打开本地仓库后，所有分支、Worktree 与合并策略都会以彩色拓扑图与白话说明呈现，支持先预览再 Apply。",
+  "hub.openFolder": "打开本地仓库文件夹",
+  "hub.pathPlaceholder": "或者直接粘贴本地路径，如 /Users/mac/JustGit",
+  "hub.enter": "进入",
+  "hub.recentTitle": "最近打开的项目 ({{count}})",
+  "hub.empty": "还没有打开过项目。点击上方「打开本地仓库文件夹」开始。",
+  "hub.removeRecent": "从最近列表移除",
+  "hub.removeAria": "移除 {{name}}",
+  "hub.pickerError":
+    "无法打开系统文件夹选择器（请确认已通过 pnpm tauri dev 启动桌面端）：{{detail}}",
+
+  // Top action bar
+  "top.newBranch": "新建分支",
+  "top.mergeBranch": "合并分支",
+  "top.newWorktree": "新建 Worktree",
+  "top.refresh": "刷新",
+  "top.refreshTitle": "刷新仓库状态",
+  "top.projectSettings": "项目设置",
+  "top.planCount": "计划 ({{count}})",
+  "top.applyCount": "Apply ({{count}})",
+  "top.applyTitleOk": "按顺序执行计划队列中的全部操作",
+  "top.applyTitleEmpty": "计划队列为空",
+  "top.applyTitleSimulating": "正在推演最新计划…",
+  "top.applyTitleBlocked": "预演显示存在不可执行或预计冲突的步骤，请先检查右侧计划面板",
+
+  // Sidebar
+  "sidebar.worktrees": "工作区（Worktrees）",
+  "sidebar.branches": "本地分支",
+  "sidebar.remoteStash": "远端 / Stash",
+  "sidebar.mainTag": "主",
+  "sidebar.dirtyTitle": "{{count}} 个未提交改动",
+  "sidebar.switch": "切换",
+  "sidebar.switchTitle": "切换分支（将改写当前 worktree 工作目录）",
+  "sidebar.deleteBranch": "加入删除分支计划",
+  "sidebar.deleteBranchAria": "删除分支 {{branch}}",
+  "sidebar.removeWorktree": "加入移除 Worktree 计划",
+  "sidebar.removeWorktreeAria": "移除 Worktree {{branch}}",
+  "sidebar.m3Placeholder": "远端分支与 Stash 将在 M3 接入，此处为结构预留。",
+  "sidebar.m3Hint": "remote sync · stash (coming in M3)",
+  "sidebar.detached": "(detached)",
+  "sidebar.focusTitle": "点击聚焦查看此分支提交（只读，不切换分支）",
+  "sidebar.focusActiveTitle": "当前聚焦：{{branch}}（再次点击取消）",
+  "sidebar.switchConfirmTitle": "切换分支？",
+  "sidebar.switchConfirmBody":
+    "即将把当前 Worktree（{{worktree}}）从 {{current}} 切换到 {{branch}}，会改写该目录的工作文件；如果该目录正被 Agent 或编辑器使用，可能影响它们的上下文。",
+  "sidebar.switchConfirmAction": "确认切换",
+  "sidebar.collapseSection": "折叠 {{name}}",
+  "sidebar.expandSection": "展开 {{name}}",
+
+  // Graph
+  "graph.title": "图谱",
+  "graph.previewBadge": "+{{count}} 个预览节点",
+  "graph.before": "仅看当前（对比前）",
+  "graph.after": "叠加预览（对比后）",
+  "graph.empty": "当前仓库还没有提交记录。",
+  "graph.wip": "// WIP",
+  "graph.wipSummary": "{{count}} 个文件有改动",
+  "graph.previewAuthor": "计划预览",
+  "graph.previewDate": "Apply 后生成",
+  "graph.previewRef": "预览 → {{branch}}",
+  "graph.focusChip": "聚焦：{{branch}}",
+  "graph.clearFocus": "清除聚焦",
+
+  // Inline details
+  "inline.externalStaged": "外部已暂存",
+  "inline.wipHint": "虚拟勾选不会提前改写 .git/index，Apply 时才真正提交。",
+  "inline.clean": "当前工作区干净，没有未提交改动。",
+  "inline.commitPlaceholder": "输入 Commit 提交说明...",
+  "inline.selectFileAria": "选择 {{path}}",
+  "inline.noDiff": "暂无可显示的 Diff 内容。",
+  "inline.hash": "Hash",
+  "inline.author": "作者",
+  "inline.time": "时间",
+  "inline.parents": "父节点",
+  "inline.filesHeader": "修改文件（{{count}}）",
+  "inline.noCommitFiles": "该提交没有文件变更。",
+  "inline.unknownCommit": "未知提交",
+  "inline.loadingCommit": "正在加载提交信息…",
+
+  // Diff viewer
+  "diff.title": "Diff 查看器",
+  "diff.selectFile": "点击左侧文件查看 Diff",
+  "diff.inline": "Inline",
+  "diff.sideBySide": "Side by Side",
+  "diff.loading": "正在加载 Diff…",
+  "diff.empty": "此文件没有文本差异。",
+  "diff.binary": "二进制文件无法显示文本 Diff。",
+  "diff.noNewline": "\\ No newline at end of file",
+
+  // Plan sidebar
+  "plan.title": "操作计划队列",
+  "plan.subtitle": "先点选组合并预览，确认符合预期再 Apply",
+  "plan.empty":
+    "计划队列为空。可从 `// WIP` 提交、分支或合并向导中加入操作，先预览再 Apply。",
+  "plan.clear": "清空计划",
+  "plan.applyPlan": "Apply Plan ({{count}})",
+  "plan.badge.ready": "预计成功",
+  "plan.badge.warning": "有风险",
+  "plan.badge.conflictPredicted": "预计冲突",
+  "plan.badge.blockedByPrevious": "等待前置",
+  "plan.badge.invalid": "不可执行",
+  "plan.predictedConflicts": "预测冲突文件: {{files}}",
+  "plan.collapse": "收起计划侧栏",
+  "plan.expand": "展开计划侧栏",
+
+  // CLI log drawer
+  "cli.noCommand": "暂无待执行或最近执行的 Git 命令",
+  "cli.expand": "展开日志",
+  "cli.collapse": "收起日志",
+  "cli.upcomingTab": "即将执行的命令 ({{count}})",
+  "cli.historyTab": "命令学习日志 ({{count}})",
+  "cli.searchPlaceholder": "搜索历史 Git 命令...",
+  "cli.upcomingEmpty":
+    "向计划队列添加操作后，此处会展示对应的真实 git 命令与参数白话解释。",
+  "cli.historyEmpty": "暂无匹配的命令学习记录。",
+
+  // Conflict resolver
+  "conflict.title": "三方冲突解决（Conflict Resolution）",
+  "conflict.progress": "步骤 {{current}} / {{total}} · 剩余 {{count}} 个冲突文件",
+  "conflict.abortStep": "中止当前步骤",
+  "conflict.rollbackPlan": "回滚整个计划",
+  "conflict.continue": "Continue 继续执行",
+  "conflict.fileList": "冲突文件列表",
+  "conflict.allResolved": "所有冲突已解决！点击右上角 Continue 继续执行剩余计划。",
+  "conflict.base": "Base（共同祖先）",
+  "conflict.baseMissing": "(此阶段文件不存在)",
+  "conflict.current": "Current（当前目标分支）",
+  "conflict.currentMissing": "(当前分支已删除或不存在)",
+  "conflict.incoming": "Incoming（待合入变更）",
+  "conflict.incomingMissing": "(来源分支已删除或不存在)",
+  "conflict.acceptCurrent": "Accept Current",
+  "conflict.acceptIncoming": "Accept Incoming",
+  "conflict.result": "Result（最终合并结果 — 可直接手动编辑）",
+  "conflict.acceptBoth": "Accept Both",
+  "conflict.deleteResolved": "删除该文件并标记已解决",
+  "conflict.markResolved": "Mark as Resolved",
+  "conflict.rollbackTitle": "确认回滚整个本次 Apply 计划？",
+  "conflict.rollbackBody":
+    "系统将中止当前冲突，并按逆序安全回退本次计划中已完成的步骤（已 Commit 的本地文件会通过 reset --mixed 保留在工作区，不会丢失代码）。",
+  "conflict.confirmRollback": "确认回滚",
+
+  // Guided modals
+  "modal.close": "关闭",
+  "modal.merge.title": "合并分支（Merge 策略对比向导）",
+  "modal.merge.source": "来源分支",
+  "modal.merge.target": "目标分支",
+  "modal.merge.targetNotCheckedOut":
+    "目标分支 `{{branch}}` 尚未在任何 Worktree 中检出，真实冲突时将没有工作区可承载解决过程。",
+  "modal.merge.prependSwitch": "前置切分支步骤",
+  "modal.merge.card.ff.title": "Fast-Forward（快进合并）",
+  "modal.merge.card.ff.flag": "--ff-only",
+  "modal.merge.card.ff.scenario":
+    "目标分支没有新提交，可以直接线性推进；若已分叉会直接阻止。",
+  "modal.merge.card.ff.graph":
+    "不产生合并节点，只前移分支指针，历史保持一条直线。",
+  "modal.merge.card.ff.rev":
+    "最干净也最安全，提交仍在原分支上，可用 reflog 找回指针。",
+  "modal.merge.card.noff.title": "No-FF（保留合并节点）",
+  "modal.merge.card.noff.flag": "--no-ff",
+  "modal.merge.card.noff.scenario":
+    "功能分支合入 main，希望完整保留来源分支的开发轨迹。",
+  "modal.merge.card.noff.graph": "生成双父合并节点，拓扑图出现分叉后再汇合。",
+  "modal.merge.card.noff.rev": "安全，合并节点可用 reset 回退到第一父提交。",
+  "modal.merge.card.squash.title": "Squash（压缩为单提交）",
+  "modal.merge.card.squash.flag": "--squash",
+  "modal.merge.card.squash.scenario":
+    "多个零碎提交（例如 AI Agent 多轮试错）想压成 1 个干净提交。",
+  "modal.merge.card.squash.graph":
+    "目标分支只多出 1 个单父提交，来源分支的中间提交不进入历史。",
+  "modal.merge.card.squash.rev":
+    "原分支提交不受影响，但合入历史不可单独回退。",
+  "modal.merge.label.scenario": "适用场景：",
+  "modal.merge.label.graph": "历史图影响：",
+  "modal.merge.label.rev": "可逆性提示：",
+  "modal.merge.squashLabel": "Squash 提交说明（必填）",
+  "modal.merge.squashPlaceholder":
+    "填写 Squash 合并后的单一提交说明...",
+  "modal.branch.title": "新建 Branch",
+  "modal.branch.namePlaceholder": "例如: feat/login",
+  "modal.branch.startPlaceholder": "起点分支，例如: main",
+  "modal.branch.hint":
+    "新分支会从起点提交处创建，不会自动切换当前分支。",
+  "modal.worktree.title": "新建 Worktree（平行工作区）",
+  "modal.worktree.desc":
+    "为并行开发或 AI Agent 创建独立工作目录，与当前目录互不干扰。",
+  "modal.worktree.pathPlaceholder": "Worktree 目录路径",
+  "modal.worktree.branchPlaceholder": "分支名称，例如: feat/agent-1",
+  "modal.worktree.createBranch": "同时新建该分支（git worktree add -b）",
+  // VSCode-style workbench additions
+  "sidebar.sourceControl": "源代码管理",
+  "changes.title": "更改 ({{count}})",
+  "changes.messagePlaceholder": "消息（⌘Enter 提交到 \"{{branch}}\"）",
+  "changes.commit": "提交到 {{branch}}",
+  "changes.clean": "工作区干净，没有未提交改动。",
+  "changes.selected": "已选 {{selected}} / {{total}}",
+  "editor.tabsAria": "打开的文件",
+  "editor.closeTab": "关闭 {{name}}",
+  "editor.welcome": "从左侧选择文件以查看更改",
+  "status.branch": "分支",
+  "status.worktree": "工作区",
+
+  // Project settings modal
+  "projectSettings.title": "项目设置",
+  "projectSettings.worktreeRoot": "Worktree 默认目录",
+  "projectSettings.worktreeRootHint":
+    "相对仓库根目录的路径；分支名中的 / 会替换为 -。实际路径示例：{{example}}",
+  "projectSettings.excludeHint":
+    "位于仓库内的 Worktree 父目录会自动写入 .git/info/exclude，避免污染 git status。",
+  "projectSettings.invalidRoot":
+    "请输入仓库内的相对路径（不能是绝对路径或包含 ..）。",
+
+  // App shell
+  "app.errorClose": "关闭",
+  "app.recoveryBanner":
+    "检测到中断或异常的计划会话（状态: {{state}}{{error}}）。建议先安全回滚后再继续操作。",
+  "app.rollbackSafe": "安全回滚计划",
+  "app.toast.planCompleted": "已成功执行 {{count}} 个操作",
+  "app.toast.completed": "操作已成功执行",
+  "app.toast.conflictResolved": "冲突已解决，计划全部执行完成",
+  "app.toast.rolledBack": "已安全回滚本次计划",
+  "app.state.executing": "执行中",
+  "app.state.conflictPaused": "冲突暂停",
+  "app.state.failed": "失败",
+  "app.state.recovery": "待恢复",
+
+  // Backend errors
+  "errors.git_spawn_failed": "无法执行 git 命令",
+  "errors.git_command_failed": "Git 命令执行失败 ({{code}})",
+  "errors.git_version_too_low":
+    "当前 Git 版本 {{found}} 过低，JustGit 需要 Git >= 2.38.0 以支持无工作区合并预检，请先升级 Git。",
+  "errors.git_version_parse_failed": "无法解析 Git 版本输出",
+  "errors.git_parse_error": "无效的仓库路径或状态",
+  "errors.fingerprint_mismatch":
+    "仓库状态在预览后已发生变化（例如其他工具或 AI Agent 提交了新代码），已拦截执行并刷新预览。",
+  "errors.pending_recovery_session":
+    "存在未完成的执行或异常恢复会话，请先继续、中止或回滚当前现场后再执行新计划。",
+  "errors.no_active_session": "当前没有处于暂停状态的执行计划。",
+  "errors.invalid_session_state":
+    "当前会话状态不允许该操作（需处于 ConflictPaused 状态）。",
+  "errors.unresolved_conflicts":
+    "仍有 {{count}} 个冲突文件未解决，请先解决并标记为 Resolved。",
+  "errors.merge_target_not_checked_out":
+    "目标分支 `{{branch}}` 未在任何 Worktree 中检出，无法执行 Merge。",
+  "errors.io_error": "文件读写失败",
+  "errors.folder_picker_failed": "无法打开文件夹选择器",
+  "errors.settings_root_empty": "Worktree 根目录不能为空。",
+  "errors.settings_root_absolute": "Worktree 根目录必须是仓库内的相对路径。",
+  "errors.settings_root_parent":
+    "Worktree 根目录不能包含 `..` 或绝对路径。",
+  "errors.settings_root_invalid": "Worktree 根目录无效。",
+  "errors.settings_theme_invalid":
+    "主题设置无效（仅支持 system / light / dark）。",
+  "errors.settings_locale_invalid":
+    "语言设置无效（仅支持 zh-CN / en-US）。",
+  "errors.settings_serialize_failed": "无法序列化设置",
+
+  // Backend CLI explanations
+  "cli.commit.title": "Commit 提交 {{count}} 个文件",
+  "cli.commit.consequence":
+    "将勾选的文件改动打包为一个新的 Commit 记录到当前分支，不会影响其他分支或远程仓库。",
+  "cli.commit.addSummary": "将选中的文件加入暂存区（Index）",
+  "cli.commit.addFlagSep": "分隔参数与文件路径，防止文件名被误认为选项",
+  "cli.commit.commitSummary": "生成新的 Commit 提交记录",
+  "cli.commit.flagM": "直接指定本次提交的说明文字",
+  "cli.branchCreate.title": "创建 Branch `{{name}}`",
+  "cli.branchCreate.consequence":
+    "从 `{{startPoint}}` 所在位置创建新分支 `{{name}}`，不会切换当前工作区。",
+  "cli.branchCreate.summary": "创建新分支指针",
+  "cli.branchSwitch.title": "切换到 Branch `{{branch}}`",
+  "cli.branchSwitch.consequence":
+    "将当前工作区切换到分支 `{{branch}}`（要求工作区先保持干净）。",
+  "cli.branchSwitch.summary": "安全切换当前工作区所在分支",
+  "cli.branchDelete.title": "删除 Branch `{{branch}}`",
+  "cli.branchDelete.consequenceForce":
+    "强制删除分支 `{{branch}}`（即使它还有未合并的提交；后续可通过 reflog 找回）。",
+  "cli.branchDelete.consequenceSafe":
+    "安全删除已合并的分支 `{{branch}}`（如果还有未合并提交，Git 会阻止删除）。",
+  "cli.branchDelete.summary": "删除本地分支引用",
+  "cli.branchDelete.flagForce": "强制删除分支，忽略是否已经合并",
+  "cli.branchDelete.flagSafe": "仅在分支已完全合并时才允许删除",
+  "cli.merge.ff.title": "Merge（Fast-Forward）：`{{source}}` → `{{target}}`",
+  "cli.merge.ff.consequence":
+    "直接把 `{{target}}` 的指针快进移动到 `{{source}}`，不产生额外的合并提交；如果两条分支已经分叉，会拒绝执行。",
+  "cli.merge.ff.summary": "仅允许 Fast-Forward 快进合并，保持线性历史",
+  "cli.merge.ff.flag": "若无法直接快进则中止合并，绝不产生分叉合并节点",
+  "cli.merge.noff.title": "Merge（No-FF）：`{{source}}` → `{{target}}`",
+  "cli.merge.noff.consequence":
+    "无论是否能快进，都在 `{{target}}` 上创建一个双父合并提交，完整保留 `{{source}}` 的分支开发轨迹。",
+  "cli.merge.noff.summary": "强制生成合并提交（保留分支历史）",
+  "cli.merge.noff.flag": "禁止快进，强制创建一个双父 Merge Commit",
+  "cli.merge.squash.title": "Merge（Squash）：`{{source}}` → `{{target}}`",
+  "cli.merge.squash.consequence":
+    "把 `{{source}}` 上的多个零碎提交压缩成 1 个干净的新提交合入 `{{target}}`。",
+  "cli.merge.squash.mergeSummary": "将来源分支的所有改动压缩到暂存区",
+  "cli.merge.squash.flag": "压缩所有来源提交的改动，不保留合并父节点",
+  "cli.merge.squash.commitSummary": "将压缩后的改动生成 1 个新 Commit",
+  "cli.worktreeAdd.title": "新建 Worktree（分支 `{{branch}}`）",
+  "cli.worktreeAdd.consequence":
+    "在独立目录 `{{path}}` 检出分支 `{{branch}}`，可同时开另一个编辑器或 AI Agent 并行开发而互不干扰。",
+  "cli.worktreeAdd.summary": "创建独立的关联工作区目录",
+  "cli.worktreeAdd.flagNewBranch": "在创建 Worktree 的同时新建一个本地分支",
+  "cli.worktreeRemove.title": "移除 Worktree `{{path}}`",
+  "cli.worktreeRemove.consequence":
+    "从磁盘删除工作区目录 `{{path}}`（对应的分支本身不会被删除，但未提交文件将永久丢失）。",
+  "cli.worktreeRemove.summary": "移除不再需要的 Worktree 目录",
+  "cli.worktreeRemove.flagForce":
+    "强制删除即使存在未提交改动的工作区目录（不可逆！）",
+
+  // Backend simulation messages
+  "sim.blockedPrevious":
+    "前置步骤预计发生冲突或无法执行，需在 Apply 解决前置步骤后继续。",
+  "sim.commit.noFiles": "未勾选任何要提交的文件。",
+  "sim.commit.noMessage": "请填写 Commit 提交说明。",
+  "sim.worktree.missing": "目标 Worktree 不存在。",
+  "sim.commit.detached": "当前处于游离 HEAD，暂不支持直接 Commit。",
+  "sim.commit.created": "预计创建新提交（{{count}} 个文件）",
+  "sim.branch.nameEmpty": "分支名称不能为空。",
+  "sim.branch.exists": "分支 `{{name}}` 已存在。",
+  "sim.branch.startInvalid": "起点引用 `{{startPoint}}` 不存在或无效。",
+  "sim.branch.created": "将从 `{{startPoint}}` 创建分支 `{{name}}`",
+  "sim.branch.missing": "分支 `{{branch}}` 不存在。",
+  "sim.branch.checkedOutElsewhere":
+    "分支 `{{branch}}` 已在另一个 Worktree（{{path}}）中检出。",
+  "sim.branchSwitch.dirty":
+    "当前工作区还有 {{count}} 个未提交改动，切换分支前请先在队列前排入 Commit。",
+  "sim.branchSwitch.ready": "将切换工作区到分支 `{{branch}}`",
+  "sim.branchDelete.checkedOut":
+    "分支 `{{branch}}` 当前正被某个 Worktree 检出，无法删除。",
+  "sim.branchDelete.unmerged":
+    "分支 `{{branch}}` 尚有未合并提交，安全删除会被 Git 阻止（可改选强制删除）。",
+  "sim.branchDelete.warning":
+    "警告：分支 `{{branch}}` 存在未合并提交，将强制删除（可通过 reflog 恢复）。",
+  "sim.branchDelete.ready": "将安全删除已合并分支 `{{branch}}`",
+  "sim.merge.sourceMissing": "来源分支 `{{sourceBranch}}` 不存在。",
+  "sim.merge.targetMissing": "目标分支 `{{targetBranch}}` 不存在。",
+  "sim.merge.targetNotCheckedOut":
+    "目标分支 `{{targetBranch}}` 尚未在任何 Worktree 中检出。请先在队列前排入 Branch Switch 或 Worktree Add。",
+  "sim.merge.targetDirty":
+    "目标分支 `{{targetBranch}}` 所在工作区有 {{count}} 个未提交改动，合并前请先 Commit。",
+  "sim.merge.ffDiverged":
+    "`{{targetBranch}}` 与 `{{sourceBranch}}` 已经分叉，无法使用 Fast-Forward（--ff-only）合并。建议改用 No-FF 或 Squash。",
+  "sim.merge.ffReady":
+    "Fast-Forward 快进合并：`{{targetBranch}}` 指针将直接前移至 `{{sourceBranch}}`",
+  "sim.merge.conflicts":
+    "预检发现 {{count}} 个文件存在合并冲突，Apply 时将暂停并进入三方冲突解决器。",
+  "sim.merge.clean": "预计无冲突合入 `{{targetBranch}}`（{{count}} 个文件变更）",
+  "sim.worktreeAdd.dirExists": "目录 `{{path}}` 已存在。",
+  "sim.worktreeAdd.branchExists": "分支 `{{branch}}` 已存在。",
+  "sim.worktreeAdd.branchCheckedOut":
+    "分支 `{{branch}}` 已被其他 Worktree 检出。",
+  "sim.worktreeAdd.ready": "将新建 Worktree 目录 `{{path}}` 并检出 `{{branch}}`",
+  "sim.worktreeRemove.missing": "要移除的 Worktree 不存在。",
+  "sim.worktreeRemove.dirty":
+    "该 Worktree 存在未提交改动，安全移除会被阻止（需先 Commit 或勾选强制移除）。",
+  "sim.worktreeRemove.ready":
+    "注意：将从磁盘永久移除 Worktree `{{path}}`（不可逆操作）。",
+
+  // Backend execution log summaries & warnings
+  "exec.log.squashCommit": "完成 Squash Merge 提交",
+  "exec.log.mergeContinue": "继续完成 Merge",
+  "exec.log.rollbackCommit": "回退 Commit（保留工作区改动）",
+  "exec.log.rollbackMerge": "回退 Merge 提交",
+  "exec.log.rollbackDeleteBranch": "删除本次新建的分支",
+  "exec.log.rollbackSwitch": "切回原分支",
+  "exec.log.rollbackWorktree": "清理新建的干净 Worktree",
+  "exec.log.abortMerge": "中止 Merge",
+  "exec.log.resetSquash": "重置 Squash Merge",
+  "exec.log.abortCherryPick": "中止 Cherry-pick",
+  "exec.log.stageFiles": "暂存勾选文件",
+  "exec.log.commit": "创建 Commit 提交（仅提交勾选文件）",
+  "exec.log.createBranch": "创建新分支",
+  "exec.log.switchBranch": "切换分支",
+  "exec.log.deleteBranch": "删除分支",
+  "exec.log.merge": "执行分支合并",
+  "exec.log.squashCommitChanges": "提交 Squash Merge 改动",
+  "exec.log.addWorktree": "创建 Worktree",
+  "exec.log.removeWorktree": "移除 Worktree",
+  "exec.warning.worktreeDirty":
+    "新建的 Worktree `{{path}}` 存在未提交改动，已保留以防数据丢失。",
+  "exec.error.abortConflict": "中止当前冲突失败，请手动检查仓库状态。",
+  "exec.error.rollback": "回滚失败，请手动检查仓库状态。",
+  legacy: "{{text}}",
+};
+
+const enUS: Dict = {
+  // Shared
+  "common.cancel": "Cancel",
+  "common.close": "Close",
+  "common.save": "Save",
+  "common.applyNow": "Apply now",
+  "common.addToPlan": "Add to plan",
+  "common.addToQueue": "Add to plan queue",
+  "common.moveUp": "Move step {{index}} up",
+  "common.moveDown": "Move step {{index}} down",
+  "common.deleteStep": "Delete step {{index}}",
+
+  // Project tab bar & global settings
+  "tabbar.projects": "Projects",
+  "tabbar.openNewProject": "Open a new local project",
+  "tabbar.closeTab": "Close {{name}}",
+  "tabbar.checkingGit": "Checking Git…",
+  "tabbar.settings": "Appearance & Language",
+  "global.theme": "Theme",
+  "global.theme.system": "System",
+  "global.theme.light": "Light",
+  "global.theme.dark": "Dark",
+  "global.language": "Language",
+
+  // Project Hub
+  "hub.title": "Choose your Git project",
+  "hub.subtitle":
+    "No need to memorize Git commands. Open a local repository to explore branches, worktrees, and merge strategies through a colored topology graph with plain-language guidance—preview first, then Apply.",
+  "hub.openFolder": "Open local repository folder",
+  "hub.pathPlaceholder": "Or paste a local path, e.g. /Users/mac/JustGit",
+  "hub.enter": "Open",
+  "hub.recentTitle": "Recent projects ({{count}})",
+  "hub.empty":
+    'No projects opened yet. Click "Open local repository folder" above to get started.',
+  "hub.removeRecent": "Remove from recent list",
+  "hub.removeAria": "Remove {{name}}",
+  "hub.pickerError":
+    "Unable to open the system folder picker (make sure the desktop app is running via pnpm tauri dev): {{detail}}",
+
+  // Top action bar
+  "top.newBranch": "New branch",
+  "top.mergeBranch": "Merge branch",
+  "top.newWorktree": "New Worktree",
+  "top.refresh": "Refresh",
+  "top.refreshTitle": "Refresh repository status",
+  "top.projectSettings": "Project settings",
+  "top.planCount": "Plan ({{count}})",
+  "top.applyCount": "Apply ({{count}})",
+  "top.applyTitleOk": "Run every operation in the plan queue in order",
+  "top.applyTitleEmpty": "Plan queue is empty",
+  "top.applyTitleSimulating": "Simulating the latest plan…",
+  "top.applyTitleBlocked":
+    "Preview shows invalid or conflicting steps; check the plan sidebar first",
+
+  // Sidebar
+  "sidebar.worktrees": "Worktrees",
+  "sidebar.branches": "Local branches",
+  "sidebar.remoteStash": "Remotes / Stash",
+  "sidebar.mainTag": "main",
+  "sidebar.dirtyTitle": "{{count}} uncommitted change(s)",
+  "sidebar.switch": "Switch",
+  "sidebar.switchTitle":
+    "Switch branch (rewrites files in the current worktree directory)",
+  "sidebar.deleteBranch": "Add branch deletion to plan",
+  "sidebar.deleteBranchAria": "Delete branch {{branch}}",
+  "sidebar.removeWorktree": "Add worktree removal to plan",
+  "sidebar.removeWorktreeAria": "Remove worktree {{branch}}",
+  "sidebar.m3Placeholder":
+    "Remote branches and Stash will arrive in M3; reserved structure for now.",
+  "sidebar.m3Hint": "remote sync · stash (coming in M3)",
+  "sidebar.detached": "(detached)",
+  "sidebar.focusTitle":
+    "Click to focus commits on this branch (read-only, does not switch branches)",
+  "sidebar.focusActiveTitle":
+    "Focused: {{branch}} (click again to clear)",
+  "sidebar.switchConfirmTitle": "Switch branch?",
+  "sidebar.switchConfirmBody":
+    "This will switch the current worktree ({{worktree}}) from {{current}} to {{branch}} and rewrite files in that directory. If an agent or editor is using this directory, its context may be affected.",
+  "sidebar.switchConfirmAction": "Switch now",
+  "sidebar.collapseSection": "Collapse {{name}}",
+  "sidebar.expandSection": "Expand {{name}}",
+
+  // Graph
+  "graph.title": "Graph",
+  "graph.previewBadge": "+{{count}} preview node(s)",
+  "graph.before": "Current only (before)",
+  "graph.after": "Overlay preview (after)",
+  "graph.empty": "No commits in this repository yet.",
+  "graph.wip": "// WIP",
+  "graph.wipSummary": "{{count}} file(s) modified",
+  "graph.previewAuthor": "Plan preview",
+  "graph.previewDate": "Created after Apply",
+  "graph.previewRef": "Preview → {{branch}}",
+  "graph.focusChip": "Focus: {{branch}}",
+  "graph.clearFocus": "Clear focus",
+
+  // Inline details
+  "inline.externalStaged": "Externally staged",
+  "inline.wipHint":
+    "Virtual selection never touches .git/index until Apply commits it.",
+  "inline.clean": "Working tree is clean; no uncommitted changes.",
+  "inline.commitPlaceholder": "Enter commit message...",
+  "inline.selectFileAria": "Select {{path}}",
+  "inline.noDiff": "No diff content to display.",
+  "inline.hash": "Hash",
+  "inline.author": "Author",
+  "inline.time": "Time",
+  "inline.parents": "Parents",
+  "inline.filesHeader": "Changed files ({{count}})",
+  "inline.noCommitFiles": "This commit has no file changes.",
+  "inline.unknownCommit": "Unknown commit",
+  "inline.loadingCommit": "Loading commit details…",
+
+  // Diff viewer
+  "diff.title": "Diff viewer",
+  "diff.selectFile": "Select a file on the left to view its diff",
+  "diff.inline": "Inline",
+  "diff.sideBySide": "Side by Side",
+  "diff.loading": "Loading diff…",
+  "diff.empty": "No textual diff for this file.",
+  "diff.binary": "Binary files cannot be shown as text diff.",
+  "diff.noNewline": "\\ No newline at end of file",
+
+  // Plan sidebar
+  "plan.title": "Plan queue",
+  "plan.subtitle": "Combine operations, preview, then Apply",
+  "plan.empty":
+    "Plan queue is empty. Add commits, branches, or merges from WIP, the sidebar, or the merge wizard—preview first, then Apply.",
+  "plan.clear": "Clear plan",
+  "plan.applyPlan": "Apply Plan ({{count}})",
+  "plan.badge.ready": "Expected OK",
+  "plan.badge.warning": "Risky",
+  "plan.badge.conflictPredicted": "Conflict expected",
+  "plan.badge.blockedByPrevious": "Waiting on previous",
+  "plan.badge.invalid": "Not executable",
+  "plan.predictedConflicts": "Predicted conflict files: {{files}}",
+  "plan.collapse": "Collapse plan sidebar",
+  "plan.expand": "Expand plan sidebar",
+
+  // CLI log drawer
+  "cli.noCommand": "No pending or recent Git commands",
+  "cli.expand": "Expand log",
+  "cli.collapse": "Collapse log",
+  "cli.upcomingTab": "Upcoming commands ({{count}})",
+  "cli.historyTab": "Command learning log ({{count}})",
+  "cli.searchPlaceholder": "Search command history...",
+  "cli.upcomingEmpty":
+    "Add operations to the plan queue to see the real git commands and flag explanations here.",
+  "cli.historyEmpty": "No matching command history.",
+
+  // Conflict resolver
+  "conflict.title": "3-way Conflict Resolution",
+  "conflict.progress":
+    "Step {{current}} / {{total}} · {{count}} conflicted file(s) remaining",
+  "conflict.abortStep": "Abort current step",
+  "conflict.rollbackPlan": "Roll back whole plan",
+  "conflict.continue": "Continue execution",
+  "conflict.fileList": "Conflicted files",
+  "conflict.allResolved":
+    "All conflicts resolved! Click Continue at the top right to finish the remaining plan.",
+  "conflict.base": "Base (common ancestor)",
+  "conflict.baseMissing": "(file does not exist at this stage)",
+  "conflict.current": "Current (target branch)",
+  "conflict.currentMissing": "(deleted or missing in the current branch)",
+  "conflict.incoming": "Incoming (changes to merge)",
+  "conflict.incomingMissing": "(deleted or missing in the source branch)",
+  "conflict.acceptCurrent": "Accept Current",
+  "conflict.acceptIncoming": "Accept Incoming",
+  "conflict.result": "Result (final merged content — editable)",
+  "conflict.acceptBoth": "Accept Both",
+  "conflict.deleteResolved": "Delete file and mark resolved",
+  "conflict.markResolved": "Mark as Resolved",
+  "conflict.rollbackTitle": "Roll back the entire Apply plan?",
+  "conflict.rollbackBody":
+    "This aborts the current conflict and safely undoes completed steps in reverse order (committed local files are kept in the working tree via reset --mixed so no code is lost).",
+  "conflict.confirmRollback": "Confirm rollback",
+
+  // Guided modals
+  "modal.close": "Close",
+  "modal.merge.title": "Merge branch (strategy comparison)",
+  "modal.merge.source": "Source branch",
+  "modal.merge.target": "Target branch",
+  "modal.merge.targetNotCheckedOut":
+    "Target branch `{{branch}}` is not checked out in any worktree; a real conflict would have no worktree to resolve in.",
+  "modal.merge.prependSwitch": "Prepend branch switch step",
+  "modal.merge.card.ff.title": "Fast-Forward",
+  "modal.merge.card.ff.flag": "--ff-only",
+  "modal.merge.card.ff.scenario":
+    "The target has no new commits and can move forward linearly; blocked if diverged.",
+  "modal.merge.card.ff.graph":
+    "No merge node; only moves the branch pointer and keeps history linear.",
+  "modal.merge.card.ff.rev":
+    "Cleanest and safest; commits stay on the source branch and reflog can restore the pointer.",
+  "modal.merge.card.noff.title": "No-FF (preserve merge commit)",
+  "modal.merge.card.noff.flag": "--no-ff",
+  "modal.merge.card.noff.scenario":
+    "Merge a feature branch into main while preserving its development history.",
+  "modal.merge.card.noff.graph":
+    "Creates a two-parent merge commit; the graph forks then joins.",
+  "modal.merge.card.noff.rev":
+    "Safe; the merge commit can be reset back to its first parent.",
+  "modal.merge.card.squash.title": "Squash (single commit)",
+  "modal.merge.card.squash.flag": "--squash",
+  "modal.merge.card.squash.scenario":
+    "Squash many small commits (e.g. AI agent iterations) into one clean commit.",
+  "modal.merge.card.squash.graph":
+    "Adds one single-parent commit; intermediate source commits stay out of history.",
+  "modal.merge.card.squash.rev":
+    "Source commits are untouched, but the squashed history cannot be reverted individually.",
+  "modal.merge.label.scenario": "Scenario: ",
+  "modal.merge.label.graph": "Graph impact: ",
+  "modal.merge.label.rev": "Reversibility: ",
+  "modal.merge.squashLabel": "Squash commit message (required)",
+  "modal.merge.squashPlaceholder":
+    "Enter the single commit message for the squash merge...",
+  "modal.branch.title": "Create branch",
+  "modal.branch.namePlaceholder": "e.g. feat/login",
+  "modal.branch.startPlaceholder": "Start point, e.g. main",
+  "modal.branch.hint":
+    "Creates a new branch at the start point without switching the current branch.",
+  "modal.worktree.title": "Add worktree (parallel workspace)",
+  "modal.worktree.desc":
+    "Create an isolated working directory for parallel development or AI agents without interfering with the current one.",
+  "modal.worktree.pathPlaceholder": "Worktree directory path",
+  "modal.worktree.branchPlaceholder": "Branch name, e.g. feat/agent-1",
+  "modal.worktree.createBranch": "Create this branch as well (git worktree add -b)",
+
+  // VSCode-style workbench additions
+  "sidebar.sourceControl": "Source Control",
+  "changes.title": "Changes ({{count}})",
+  "changes.messagePlaceholder": "Message (⌘Enter to commit on \"{{branch}}\")",
+  "changes.commit": "Commit to {{branch}}",
+  "changes.clean": "Working tree clean.",
+  "changes.selected": "{{selected}} of {{total}} selected",
+  "editor.tabsAria": "Open files",
+  "editor.closeTab": "Close {{name}}",
+  "editor.welcome": "Select a file on the left to view changes",
+  "status.branch": "branch",
+  "status.worktree": "worktree",
+
+  // Project settings modal
+  "projectSettings.title": "Project settings",
+  "projectSettings.worktreeRoot": "Default worktree directory",
+  "projectSettings.worktreeRootHint":
+    'Relative to the repo root; "/" in branch names becomes "-". Example path: {{example}}',
+  "projectSettings.excludeHint":
+    "In-repo worktree parent directories are automatically added to .git/info/exclude so git status stays clean.",
+  "projectSettings.invalidRoot":
+    "Enter a relative path inside the repository (no absolute paths or ..).",
+
+  // App shell
+  "app.errorClose": "Close",
+  "app.recoveryBanner":
+    "Detected an interrupted or failed plan session (state: {{state}}{{error}}). Roll it back safely before continuing.",
+  "app.rollbackSafe": "Roll back plan safely",
+  "app.toast.planCompleted": "Completed {{count}} operation(s)",
+  "app.toast.completed": "Operation completed",
+  "app.toast.conflictResolved": "Conflicts resolved; plan completed",
+  "app.toast.rolledBack": "Plan rolled back safely",
+  "app.state.executing": "Executing",
+  "app.state.conflictPaused": "Conflict paused",
+  "app.state.failed": "Failed",
+  "app.state.recovery": "Recovery needed",
+
+  // Backend errors
+  "errors.git_spawn_failed": "Failed to run the git command",
+  "errors.git_command_failed": "Git command failed ({{code}})",
+  "errors.git_version_too_low":
+    "Git version {{found}} is too old. JustGit requires Git >= 2.38.0 for workspace-free merge preflight. Please upgrade Git.",
+  "errors.git_version_parse_failed": "Could not parse the git version output",
+  "errors.git_parse_error": "Invalid repository path or state",
+  "errors.fingerprint_mismatch":
+    "The repository changed after the preview (for example, another tool or AI agent committed new code). Execution was blocked and the preview was refreshed.",
+  "errors.pending_recovery_session":
+    "There is an unfinished execution or recovery session. Continue, abort, or roll it back before starting a new plan.",
+  "errors.no_active_session": "There is no paused execution plan.",
+  "errors.invalid_session_state":
+    "The current session state does not allow this action (it must be ConflictPaused).",
+  "errors.unresolved_conflicts":
+    "{{count}} conflicted file(s) are still unresolved. Resolve them and mark them as Resolved first.",
+  "errors.merge_target_not_checked_out":
+    "The target branch `{{branch}}` is not checked out in any worktree, so Merge cannot run.",
+  "errors.io_error": "File I/O failed",
+  "errors.folder_picker_failed": "Failed to open the folder picker",
+  "errors.settings_root_empty": "The worktree root directory cannot be empty.",
+  "errors.settings_root_absolute":
+    "The worktree root must be a relative path inside the repository.",
+  "errors.settings_root_parent":
+    "The worktree root cannot contain `..` or be an absolute path.",
+  "errors.settings_root_invalid": "The worktree root directory is invalid.",
+  "errors.settings_theme_invalid":
+    "Invalid theme setting (expected system, light, or dark).",
+  "errors.settings_locale_invalid":
+    "Invalid locale setting (expected zh-CN or en-US).",
+  "errors.settings_serialize_failed": "Failed to serialize settings",
+
+  // Backend CLI explanations
+  "cli.commit.title": "Commit {{count}} file(s)",
+  "cli.commit.consequence":
+    "Package the selected file changes into a new commit on the current branch without affecting other branches or remotes.",
+  "cli.commit.addSummary": "Stage the selected files into the index",
+  "cli.commit.addFlagSep":
+    "Separate options from file paths so filenames are never treated as flags",
+  "cli.commit.commitSummary": "Create a new commit record",
+  "cli.commit.flagM": "Specify the commit message directly",
+  "cli.branchCreate.title": "Create branch `{{name}}`",
+  "cli.branchCreate.consequence":
+    "Create a new branch `{{name}}` at `{{startPoint}}` without switching the current worktree.",
+  "cli.branchCreate.summary": "Create a new branch pointer",
+  "cli.branchSwitch.title": "Switch to branch `{{branch}}`",
+  "cli.branchSwitch.consequence":
+    "Switch the current worktree to branch `{{branch}}` (requires a clean working tree).",
+  "cli.branchSwitch.summary":
+    "Safely switch the branch checked out in the current worktree",
+  "cli.branchDelete.title": "Delete branch `{{branch}}`",
+  "cli.branchDelete.consequenceForce":
+    "Force-delete branch `{{branch}}` even if it has unmerged commits (recoverable via reflog).",
+  "cli.branchDelete.consequenceSafe":
+    "Safely delete the merged branch `{{branch}}` (Git refuses if it still has unmerged commits).",
+  "cli.branchDelete.summary": "Delete the local branch reference",
+  "cli.branchDelete.flagForce":
+    "Force deletion regardless of merge status",
+  "cli.branchDelete.flagSafe": "Only allow deletion when fully merged",
+  "cli.merge.ff.title": "Merge (Fast-Forward): `{{source}}` → `{{target}}`",
+  "cli.merge.ff.consequence":
+    "Fast-forward `{{target}}` directly to `{{source}}` without a merge commit; refuses if the branches have diverged.",
+  "cli.merge.ff.summary":
+    "Allow fast-forward merges only, keeping history linear",
+  "cli.merge.ff.flag":
+    "Abort the merge if fast-forward is not possible; never creates a merge commit",
+  "cli.merge.noff.title": "Merge (No-FF): `{{source}}` → `{{target}}`",
+  "cli.merge.noff.consequence":
+    "Always create a two-parent merge commit on `{{target}}`, preserving the development history of `{{source}}`.",
+  "cli.merge.noff.summary":
+    "Force a merge commit to preserve branch history",
+  "cli.merge.noff.flag":
+    "Disable fast-forward and always create a two-parent merge commit",
+  "cli.merge.squash.title": "Merge (Squash): `{{source}}` → `{{target}}`",
+  "cli.merge.squash.consequence":
+    "Squash the commits on `{{source}}` into one clean commit on `{{target}}`.",
+  "cli.merge.squash.mergeSummary":
+    "Squash all source branch changes into the index",
+  "cli.merge.squash.flag":
+    "Squash all source commits without keeping a merge parent",
+  "cli.merge.squash.commitSummary":
+    "Create one new commit from the squashed changes",
+  "cli.worktreeAdd.title": "Add worktree (branch `{{branch}}`)",
+  "cli.worktreeAdd.consequence":
+    "Check out branch `{{branch}}` in the separate directory `{{path}}` so another editor or AI agent can work in parallel without interference.",
+  "cli.worktreeAdd.summary": "Create a separate linked worktree directory",
+  "cli.worktreeAdd.flagNewBranch":
+    "Create a new local branch while adding the worktree",
+  "cli.worktreeRemove.title": "Remove worktree `{{path}}`",
+  "cli.worktreeRemove.consequence":
+    "Delete the worktree directory `{{path}}` from disk (the branch itself is kept, but uncommitted files will be lost permanently).",
+  "cli.worktreeRemove.summary":
+    "Remove the no-longer-needed worktree directory",
+  "cli.worktreeRemove.flagForce":
+    "Force-remove the worktree directory even with uncommitted changes (irreversible!)",
+
+  // Backend simulation messages
+  "sim.blockedPrevious":
+    "A previous step is predicted to conflict or fail; resolve it during Apply before continuing.",
+  "sim.commit.noFiles": "No files selected to commit.",
+  "sim.commit.noMessage": "Enter a commit message.",
+  "sim.worktree.missing": "The target worktree does not exist.",
+  "sim.commit.detached":
+    "Detached HEAD is not supported for direct commits yet.",
+  "sim.commit.created": "Expected to create a new commit ({{count}} file(s))",
+  "sim.branch.nameEmpty": "Branch name cannot be empty.",
+  "sim.branch.exists": "Branch `{{name}}` already exists.",
+  "sim.branch.startInvalid":
+    "Start point `{{startPoint}}` does not exist or is invalid.",
+  "sim.branch.created": "Will create branch `{{name}}` from `{{startPoint}}`",
+  "sim.branch.missing": "Branch `{{branch}}` does not exist.",
+  "sim.branch.checkedOutElsewhere":
+    "Branch `{{branch}}` is already checked out in another worktree ({{path}}).",
+  "sim.branchSwitch.dirty":
+    "The current worktree has {{count}} uncommitted change(s); queue a Commit before switching branches.",
+  "sim.branchSwitch.ready": "Will switch the worktree to branch `{{branch}}`",
+  "sim.branchDelete.checkedOut":
+    "Branch `{{branch}}` is currently checked out in a worktree and cannot be deleted.",
+  "sim.branchDelete.unmerged":
+    "Branch `{{branch}}` has unmerged commits; safe delete would be blocked by Git (choose force delete instead).",
+  "sim.branchDelete.warning":
+    "Warning: branch `{{branch}}` has unmerged commits and will be force-deleted (recoverable via reflog).",
+  "sim.branchDelete.ready": "Will safely delete merged branch `{{branch}}`",
+  "sim.merge.sourceMissing": "Source branch `{{sourceBranch}}` does not exist.",
+  "sim.merge.targetMissing": "Target branch `{{targetBranch}}` does not exist.",
+  "sim.merge.targetNotCheckedOut":
+    "Target branch `{{targetBranch}}` is not checked out in any worktree. Queue a Branch Switch or Worktree Add first.",
+  "sim.merge.targetDirty":
+    "The worktree for target branch `{{targetBranch}}` has {{count}} uncommitted change(s); commit them before merging.",
+  "sim.merge.ffDiverged":
+    "`{{targetBranch}}` and `{{sourceBranch}}` have diverged; Fast-Forward (--ff-only) is not possible. Use No-FF or Squash instead.",
+  "sim.merge.ffReady":
+    "Fast-Forward merge: `{{targetBranch}}` will move directly to `{{sourceBranch}}`",
+  "sim.merge.conflicts":
+    "Preflight found merge conflicts in {{count}} file(s); Apply will pause and open the 3-way conflict resolver.",
+  "sim.merge.clean":
+    "Expected clean merge into `{{targetBranch}}` ({{count}} file change(s))",
+  "sim.worktreeAdd.dirExists": "Directory `{{path}}` already exists.",
+  "sim.worktreeAdd.branchExists": "Branch `{{branch}}` already exists.",
+  "sim.worktreeAdd.branchCheckedOut":
+    "Branch `{{branch}}` is already checked out by another worktree.",
+  "sim.worktreeAdd.ready":
+    "Will add worktree directory `{{path}}` and check out `{{branch}}`",
+  "sim.worktreeRemove.missing": "The worktree to remove does not exist.",
+  "sim.worktreeRemove.dirty":
+    "This worktree has uncommitted changes; safe removal would be blocked (commit first or choose force removal).",
+  "sim.worktreeRemove.ready":
+    "Warning: worktree `{{path}}` will be permanently removed from disk (irreversible).",
+
+  // Backend execution log summaries & warnings
+  "exec.log.squashCommit": "Complete Squash Merge commit",
+  "exec.log.mergeContinue": "Continue Merge",
+  "exec.log.rollbackCommit": "Roll back commit (keep working tree changes)",
+  "exec.log.rollbackMerge": "Roll back merge commit",
+  "exec.log.rollbackDeleteBranch": "Delete branch created by this plan",
+  "exec.log.rollbackSwitch": "Switch back to the previous branch",
+  "exec.log.rollbackWorktree": "Clean up the newly created clean worktree",
+  "exec.log.abortMerge": "Abort Merge",
+  "exec.log.resetSquash": "Reset Squash Merge",
+  "exec.log.abortCherryPick": "Abort Cherry-pick",
+  "exec.log.stageFiles": "Stage selected files",
+  "exec.log.commit": "Create commit (selected files only)",
+  "exec.log.createBranch": "Create branch",
+  "exec.log.switchBranch": "Switch branch",
+  "exec.log.deleteBranch": "Delete branch",
+  "exec.log.merge": "Merge branches",
+  "exec.log.squashCommitChanges": "Commit Squash Merge changes",
+  "exec.log.addWorktree": "Add worktree",
+  "exec.log.removeWorktree": "Remove worktree",
+  "exec.warning.worktreeDirty":
+    "The newly created worktree `{{path}}` has uncommitted changes and was kept to avoid data loss.",
+  "exec.error.abortConflict":
+    "Failed to abort the active conflict; inspect the repository state manually.",
+  "exec.error.rollback":
+    "Rollback failed; inspect the repository state manually.",
+  legacy: "{{text}}",
+};
+
+const DICTIONARIES: Record<Locale, Dict> = {
+  "zh-CN": zhCN,
+  "en-US": enUS,
+};
+
+export function translate(
+  locale: Locale,
+  key: string,
+  params?: Record<string, string | number>
+): string {
+  const dict = DICTIONARIES[locale] ?? zhCN;
+  const template = dict[key] ?? zhCN[key] ?? key;
+  return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) => {
+    const value = params?.[name];
+    return value === undefined ? `{{${name}}}` : String(value);
+  });
+}
+
+export function pickMessage(
+  message: Message | null | undefined,
+  locale: Locale
+): string {
+  if (!message) return "";
+  return translate(locale, message.code, message.params);
+}
+
+function isApiError(value: unknown): value is {
+  code: string;
+  params?: Record<string, string>;
+  detail?: string;
+} {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { code?: unknown }).code === "string"
+  );
+}
+
+export function formatApiError(error: unknown, locale: Locale): string {
+  if (isApiError(error)) {
+    const base = translate(locale, `errors.${error.code}`, error.params);
+    return error.detail ? `${base}: ${error.detail}` : base;
+  }
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  return String(error);
+}

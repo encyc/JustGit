@@ -1,3 +1,4 @@
+use crate::i18n::{deserialize_message_option, deserialize_message_vec, Message};
 use crate::models::{GitOperation, MergeStrategy};
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::DefaultHasher;
@@ -43,8 +44,12 @@ pub struct ExecutionJournal {
     pub active_squash_message: Option<String>,
     pub active_merge_strategy: Option<MergeStrategy>,
     pub undo_records: Vec<StepUndoRecord>,
-    pub error_message: Option<String>,
-    pub warnings: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_message_option")]
+    pub error_message: Option<Message>,
+    #[serde(default)]
+    pub error_detail: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_message_vec")]
+    pub warnings: Vec<Message>,
 }
 
 impl ExecutionJournal {

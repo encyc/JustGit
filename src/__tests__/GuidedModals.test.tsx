@@ -28,6 +28,8 @@ vi.mock("../api/tauri", () => ({
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
+  getSettings: vi.fn(),
+  saveSettings: vi.fn(),
 }));
 
 function makeSnapshot(overrides?: {
@@ -72,12 +74,12 @@ const readySimulation = {
     {
       opId: "any",
       status: "ready" as const,
-      messageZh: "预计执行成功",
+      message: { code: "sim.merge.clean", params: { targetBranch: "master", count: "1" } },
       predictedConflicts: [],
       diffSummary: [],
       explanation: {
-        titleZh: "合并分支",
-        consequenceZh: "生成合并提交",
+        title: { code: "cli.merge.noff.title", params: { source: "feat/x", target: "master" } },
+        consequence: { code: "cli.merge.noff.consequence", params: { source: "feat/x", target: "master" } },
         reversibility: "safe" as const,
         commands: [],
       },
@@ -110,8 +112,12 @@ beforeEach(() => {
     execution: null,
     errorBanner: null,
     staleWarning: null,
-    toastMessage: null,
-    inspectorTab: "details",
+    toast: null,
+    settings: {
+      version: 1,
+      global: { theme: "system", locale: "zh-CN" },
+      projects: {},
+    },
   });
 });
 
@@ -238,7 +244,7 @@ describe("BranchCreateModal", () => {
     await new Promise((r) => setTimeout(r, 180));
 
     vi.clearAllMocks();
-    useJustGitStore.setState({ planQueue: [], inspectorTab: "details" });
+    useJustGitStore.setState({ planQueue: [] });
     const { rerender } = render(
       <BranchCreateModal isOpen={true} onClose={onClose} />
     );
@@ -270,15 +276,18 @@ describe("WorktreeAddModal", () => {
     render(<WorktreeAddModal isOpen={true} onClose={onClose} />);
 
     const pathInput = screen.getByPlaceholderText("Worktree 目录路径");
-    expect(pathInput).toHaveValue("/repo-wt");
+    await waitFor(() =>
+      expect(pathInput).toHaveValue("/repo/.worktrees/new-branch")
+    );
     fireEvent.change(screen.getByPlaceholderText("分支名称，例如: feat/agent-1"), {
       target: { value: "feat/agent-1" },
     });
+    expect(pathInput).toHaveValue("/repo/.worktrees/feat-agent-1");
     fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
 
     expect(useJustGitStore.getState().planQueue[0].kind).toEqual({
       type: "worktreeAdd",
-      path: "/repo-wt",
+      path: "/repo/.worktrees/feat-agent-1",
       branch: "feat/agent-1",
       createBranch: true,
       startPoint: "HEAD",
@@ -287,7 +296,7 @@ describe("WorktreeAddModal", () => {
     await new Promise((r) => setTimeout(r, 180));
 
     vi.clearAllMocks();
-    useJustGitStore.setState({ planQueue: [], inspectorTab: "details" });
+    useJustGitStore.setState({ planQueue: [] });
     render(<WorktreeAddModal isOpen={true} onClose={vi.fn()} />);
     fireEvent.change(
       screen.getAllByPlaceholderText("分支名称，例如: feat/agent-1")[1],
@@ -307,5 +316,27 @@ describe("WorktreeAddModal", () => {
         ])
       )
     );
+  });
+
+  it("uses the project worktreeRoot setting for the default path", async () => {
+    useJustGitStore.setState({
+      settings: {
+        version: 1,
+        global: { theme: "system", locale: "zh-CN" },
+        projects: { "/repo/.git": { worktreeRoot: ".agents/worktree" } },
+      },
+    });
+    render(<WorktreeAddModal isOpen={true} onClose={vi.fn()} />);
+    const pathInput = screen.getByPlaceholderText("Worktree 目录路径");
+    fireEvent.change(screen.getByPlaceholderText("分支名称，例如: feat/agent-1"), {
+      target: { value: "feat/agent-9" },
+    });
+    expect(pathInput).toHaveValue("/repo/.agents/worktree/feat-agent-9");
+
+    fireEvent.change(pathInput, { target: { value: "/custom/wt" } });
+    fireEvent.change(screen.getByPlaceholderText("分支名称，例如: feat/agent-1"), {
+      target: { value: "feat/agent-10" },
+    });
+    expect(pathInput).toHaveValue("/custom/wt");
   });
 });

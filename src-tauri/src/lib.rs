@@ -3,8 +3,10 @@ pub mod commands;
 pub mod conflict;
 pub mod exec;
 pub mod git;
+pub mod i18n;
 pub mod log;
 pub mod models;
+pub mod settings;
 pub mod sim;
 pub mod watcher;
 
@@ -23,6 +25,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::pick_repository_folder,
+            commands::get_settings,
+            commands::save_settings,
             commands::check_git_version,
             commands::open_repository,
             commands::get_repo_snapshot,

@@ -1,5 +1,6 @@
 use crate::cli_explain::explain_operation;
 use crate::git::{GitAdapter, GitError};
+use crate::i18n::{msg, Message};
 use crate::models::{GitOperation, MergeStrategy, OperationExplanation, OperationKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -46,7 +47,7 @@ pub struct VirtualCommitNode {
 pub struct StepSimulation {
     pub op_id: String,
     pub status: StepStatus,
-    pub message_zh: String,
+    pub message: Message,
     pub predicted_conflicts: Vec<String>,
     pub diff_summary: Vec<FileDiffStat>,
     pub created_commit_hash: Option<String>,
@@ -197,7 +198,7 @@ impl SimulationEngine {
                 steps.push(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::BlockedByPrevious,
-                    message_zh: "前置步骤预计发生冲突或无法执行，需在 Apply 解决前置步骤后继续。".to_string(),
+                    message: msg("sim.blockedPrevious"),
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -243,16 +244,16 @@ impl SimulationEngine {
         match &op.kind {
             OperationKind::Commit { files, message } => {
                 if files.is_empty() {
-                    return Ok(invalid_step(op, explanation, "未勾选任何要提交的文件。"));
+                    return Ok(invalid_step(op, explanation, msg("sim.commit.noFiles")));
                 }
                 if message.trim().is_empty() {
-                    return Ok(invalid_step(op, explanation, "请填写 Commit 提交说明。"));
+                    return Ok(invalid_step(op, explanation, msg("sim.commit.noMessage")));
                 }
                 let Some(wt) = state.worktrees.get(&wt_key).cloned() else {
-                    return Ok(invalid_step(op, explanation, "目标 Worktree 不存在。"));
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 };
                 let Some(branch) = wt.branch.clone() else {
-                    return Ok(invalid_step(op, explanation, "当前处于游离 HEAD，暂不支持直接 Commit。"));
+                    return Ok(invalid_step(op, explanation, msg("sim.commit.detached")));
                 };
                 let parent_oid = state.refs.get(&branch).cloned();
 
@@ -319,7 +320,7 @@ impl SimulationEngine {
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
-                    message_zh: format!("预计创建新提交（{} 个文件）", files.len()),
+                    message: msg("sim.commit.created").param("count", files.len()),
                     predicted_conflicts: vec![],
                     diff_summary,
                     created_commit_hash: Some(new_oid),
@@ -329,10 +330,10 @@ impl SimulationEngine {
 
             OperationKind::BranchCreate { name, start_point } => {
                 if name.trim().is_empty() {
-                    return Ok(invalid_step(op, explanation, "分支名称不能为空。"));
+                    return Ok(invalid_step(op, explanation, msg("sim.branch.nameEmpty")));
                 }
                 if state.refs.contains_key(name) {
-                    return Ok(invalid_step(op, explanation, &format!("分支 `{}` 已存在。", name)));
+                    return Ok(invalid_step(op, explanation, msg("sim.branch.exists").param("name", name)));
                 }
                 let oid = if let Some(v) = state.refs.get(start_point) {
                     v.clone()
@@ -346,7 +347,7 @@ impl SimulationEngine {
                         return Ok(invalid_step(
                             op,
                             explanation,
-                            &format!("起点引用 `{}` 不存在或无效。", start_point),
+                            msg("sim.branch.startInvalid").param("startPoint", start_point),
                         ));
                     }
                     rev.stdout.trim().to_string()
@@ -355,7 +356,7 @@ impl SimulationEngine {
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
-                    message_zh: format!("将从 `{}` 创建分支 `{}`", start_point, name),
+                    message: msg("sim.branch.created").param("startPoint", start_point).param("name", name),
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -365,7 +366,7 @@ impl SimulationEngine {
 
             OperationKind::BranchSwitch { branch } => {
                 if !state.refs.contains_key(branch) {
-                    return Ok(invalid_step(op, explanation, &format!("分支 `{}` 不存在。", branch)));
+                    return Ok(invalid_step(op, explanation, msg("sim.branch.missing").param("branch", branch)));
                 }
                 if let Some(other) = state
                     .worktrees
@@ -375,20 +376,17 @@ impl SimulationEngine {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        &format!("分支 `{}` 已在另一个 Worktree（{}）中检出。", branch, other.path.display()),
+                        msg("sim.branch.checkedOutElsewhere").param("branch", branch).param("path", other.path.display()),
                     ));
                 }
                 let Some(wt) = state.worktrees.get(&wt_key) else {
-                    return Ok(invalid_step(op, explanation, "目标 Worktree 不存在。"));
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 };
                 if !wt.dirty_files.is_empty() {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        &format!(
-                            "当前工作区还有 {} 个未提交改动，切换分支前请先在队列前排入 Commit。",
-                            wt.dirty_files.len()
-                        ),
+                        msg("sim.branchSwitch.dirty").param("count", wt.dirty_files.len()),
                     ));
                 }
                 if let Some(w) = state.worktrees.get_mut(&wt_key) {
@@ -397,7 +395,7 @@ impl SimulationEngine {
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
-                    message_zh: format!("将切换工作区到分支 `{}`", branch),
+                    message: msg("sim.branchSwitch.ready").param("branch", branch),
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -407,7 +405,7 @@ impl SimulationEngine {
 
             OperationKind::BranchDelete { branch, force } => {
                 if !state.refs.contains_key(branch) {
-                    return Ok(invalid_step(op, explanation, &format!("分支 `{}` 不存在。", branch)));
+                    return Ok(invalid_step(op, explanation, msg("sim.branch.missing").param("branch", branch)));
                 }
                 if state
                     .worktrees
@@ -417,7 +415,7 @@ impl SimulationEngine {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        &format!("分支 `{}` 当前正被某个 Worktree 检出，无法删除。", branch),
+                        msg("sim.branchDelete.checkedOut").param("branch", branch),
                     ));
                 }
                 let target_oid = state.refs.get(branch).cloned().unwrap_or_default();
@@ -443,7 +441,7 @@ impl SimulationEngine {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        &format!("分支 `{}` 尚有未合并提交，安全删除会被 Git 阻止（可改选强制删除）。", branch),
+                        msg("sim.branchDelete.unmerged").param("branch", branch),
                     ));
                 }
                 state.refs.remove(branch);
@@ -452,15 +450,15 @@ impl SimulationEngine {
                 } else {
                     StepStatus::Ready
                 };
-                let msg = if !is_merged {
-                    format!("警告：分支 `{}` 存在未合并提交，将强制删除（可通过 reflog 恢复）。", branch)
+                let step_message = if !is_merged {
+                    msg("sim.branchDelete.warning").param("branch", branch)
                 } else {
-                    format!("将安全删除已合并分支 `{}`", branch)
+                    msg("sim.branchDelete.ready").param("branch", branch)
                 };
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status,
-                    message_zh: msg,
+                    message: step_message,
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -475,10 +473,10 @@ impl SimulationEngine {
                 squash_message,
             } => {
                 let Some(source_oid) = state.refs.get(source_branch).cloned() else {
-                    return Ok(invalid_step(op, explanation, &format!("来源分支 `{}` 不存在。", source_branch)));
+                    return Ok(invalid_step(op, explanation, msg("sim.merge.sourceMissing").param("sourceBranch", source_branch)));
                 };
                 let Some(target_oid) = state.refs.get(target_branch).cloned() else {
-                    return Ok(invalid_step(op, explanation, &format!("目标分支 `{}` 不存在。", target_branch)));
+                    return Ok(invalid_step(op, explanation, msg("sim.merge.targetMissing").param("targetBranch", target_branch)));
                 };
                 let Some(target_wt) = state
                     .worktrees
@@ -489,21 +487,14 @@ impl SimulationEngine {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        &format!(
-                            "目标分支 `{}` 尚未在任何 Worktree 中检出。请先在队列前排入 Branch Switch 或 Worktree Add。",
-                            target_branch
-                        ),
+                        msg("sim.merge.targetNotCheckedOut").param("targetBranch", target_branch),
                     ));
                 };
                 if !target_wt.dirty_files.is_empty() {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        &format!(
-                            "目标分支 `{}` 所在工作区有 {} 个未提交改动，合并前请先 Commit。",
-                            target_branch,
-                            target_wt.dirty_files.len()
-                        ),
+                        msg("sim.merge.targetDirty").param("targetBranch", target_branch).param("count", target_wt.dirty_files.len()),
                     ));
                 }
 
@@ -518,10 +509,7 @@ impl SimulationEngine {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        &format!(
-                            "`{}` 与 `{}` 已经分叉，无法使用 Fast-Forward（--ff-only）合并。建议改用 No-FF 或 Squash。",
-                            target_branch, source_branch
-                        ),
+                        msg("sim.merge.ffDiverged").param("targetBranch", target_branch).param("sourceBranch", source_branch),
                     ));
                 }
 
@@ -531,7 +519,7 @@ impl SimulationEngine {
                     return Ok(StepSimulation {
                         op_id: op.id.clone(),
                         status: StepStatus::Ready,
-                        message_zh: format!("Fast-Forward 快进合并：`{}` 指针将直接前移至 `{}`", target_branch, source_branch),
+                        message: msg("sim.merge.ffReady").param("targetBranch", target_branch).param("sourceBranch", source_branch),
                         predicted_conflicts: vec![],
                         diff_summary,
                         created_commit_hash: Some(source_oid),
@@ -552,10 +540,7 @@ impl SimulationEngine {
                         return Ok(StepSimulation {
                             op_id: op.id.clone(),
                             status: StepStatus::ConflictPredicted,
-                            message_zh: format!(
-                                "预检发现 {} 个文件存在合并冲突，Apply 时将暂停并进入三方冲突解决器。",
-                                conflicts.len()
-                            ),
+                            message: msg("sim.merge.conflicts").param("count", conflicts.len()),
                             predicted_conflicts: conflicts,
                             diff_summary: vec![],
                             created_commit_hash: None,
@@ -574,7 +559,7 @@ impl SimulationEngine {
                 let merged_tree = mt.stdout.lines().next().unwrap_or("").trim().to_string();
                 let diff_summary = self.diff_trees(repo_path, &target_oid, &merged_tree, &odb_envs)?;
 
-                let msg = match strategy {
+                let commit_message = match strategy {
                     MergeStrategy::Squash => squash_message
                         .clone()
                         .filter(|m| !m.trim().is_empty())
@@ -582,7 +567,7 @@ impl SimulationEngine {
                     _ => format!("Merge branch '{}' into {}", source_branch, target_branch),
                 };
 
-                let mut commit_args = vec!["commit-tree", &merged_tree, "-m", &msg, "-p", &target_oid];
+                let mut commit_args = vec!["commit-tree", &merged_tree, "-m", &commit_message, "-p", &target_oid];
                 if *strategy == MergeStrategy::NoFf {
                     commit_args.push("-p");
                     commit_args.push(&source_oid);
@@ -599,7 +584,7 @@ impl SimulationEngine {
                     } else {
                         vec![target_oid]
                     },
-                    message: msg,
+                    message: commit_message,
                     branch: target_branch.clone(),
                     step_id: op.id.clone(),
                 });
@@ -607,7 +592,7 @@ impl SimulationEngine {
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
-                    message_zh: format!("预计无冲突合入 `{}`（{} 个文件变更）", target_branch, diff_summary.len()),
+                    message: msg("sim.merge.clean").param("targetBranch", target_branch).param("count", diff_summary.len()),
                     predicted_conflicts: vec![],
                     diff_summary,
                     created_commit_hash: Some(new_oid),
@@ -622,20 +607,20 @@ impl SimulationEngine {
                 start_point,
             } => {
                 if path.exists() {
-                    return Ok(invalid_step(op, explanation, &format!("目录 `{}` 已存在。", path.display())));
+                    return Ok(invalid_step(op, explanation, msg("sim.worktreeAdd.dirExists").param("path", path.display())));
                 }
                 if *create_branch && state.refs.contains_key(branch) {
-                    return Ok(invalid_step(op, explanation, &format!("分支 `{}` 已存在。", branch)));
+                    return Ok(invalid_step(op, explanation, msg("sim.worktreeAdd.branchExists").param("branch", branch)));
                 }
                 if !*create_branch && !state.refs.contains_key(branch) {
-                    return Ok(invalid_step(op, explanation, &format!("分支 `{}` 不存在。", branch)));
+                    return Ok(invalid_step(op, explanation, msg("sim.branch.missing").param("branch", branch)));
                 }
                 if state
                     .worktrees
                     .values()
                     .any(|w| w.branch.as_deref() == Some(branch.as_str()))
                 {
-                    return Ok(invalid_step(op, explanation, &format!("分支 `{}` 已被其他 Worktree 检出。", branch)));
+                    return Ok(invalid_step(op, explanation, msg("sim.worktreeAdd.branchCheckedOut").param("branch", branch)));
                 }
                 if *create_branch {
                     let sp = start_point.as_deref().unwrap_or("HEAD");
@@ -651,7 +636,7 @@ impl SimulationEngine {
                             return Ok(invalid_step(
                                 op,
                                 explanation,
-                                &format!("起点引用 `{}` 不存在或无效。", sp),
+                                msg("sim.branch.startInvalid").param("startPoint", sp),
                             ));
                         }
                         rev.stdout.trim().to_string()
@@ -669,7 +654,7 @@ impl SimulationEngine {
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
-                    message_zh: format!("将新建 Worktree 目录 `{}` 并检出 `{}`", path.display(), branch),
+                    message: msg("sim.worktreeAdd.ready").param("path", path.display()).param("branch", branch),
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -680,20 +665,20 @@ impl SimulationEngine {
             OperationKind::WorktreeRemove { path, force } => {
                 let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
                 let Some(wt) = state.worktrees.get(&key).cloned() else {
-                    return Ok(invalid_step(op, explanation, "要移除的 Worktree 不存在。"));
+                    return Ok(invalid_step(op, explanation, msg("sim.worktreeRemove.missing")));
                 };
                 if !wt.dirty_files.is_empty() && !*force {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        "该 Worktree 存在未提交改动，安全移除会被阻止（需先 Commit 或勾选强制移除）。",
+                        msg("sim.worktreeRemove.dirty"),
                     ));
                 }
                 state.worktrees.remove(&key);
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Warning,
-                    message_zh: format!("注意：将从磁盘永久移除 Worktree `{}`（不可逆操作）。", path.display()),
+                    message: msg("sim.worktreeRemove.ready").param("path", path.display()),
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -725,11 +710,15 @@ impl SimulationEngine {
     }
 }
 
-fn invalid_step(op: &GitOperation, explanation: OperationExplanation, msg: &str) -> StepSimulation {
+fn invalid_step(
+    op: &GitOperation,
+    explanation: OperationExplanation,
+    msg: Message,
+) -> StepSimulation {
     StepSimulation {
         op_id: op.id.clone(),
         status: StepStatus::Invalid,
-        message_zh: msg.to_string(),
+        message: msg,
         predicted_conflicts: vec![],
         diff_summary: vec![],
         created_commit_hash: None,
