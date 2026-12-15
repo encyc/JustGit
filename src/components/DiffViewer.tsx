@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FileDiff } from "lucide-react";
+import { ChevronRight, FileDiff } from "lucide-react";
 import { getCommitDiff, getFileDiff } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
@@ -13,7 +13,7 @@ function lineClass(type: DiffLine["type"]): string {
   if (type === "add") return "diff-line-add";
   if (type === "del") return "diff-line-del";
   if (type === "meta") return "diff-line-meta";
-  return "text-ink-muted";
+  return "text-ink";
 }
 
 function marker(type: DiffLine["type"]): string {
@@ -21,6 +21,13 @@ function marker(type: DiffLine["type"]): string {
   if (type === "del") return "-";
   if (type === "meta") return "\\";
   return " ";
+}
+
+function baseName(path: string | null): string {
+  if (!path) return "";
+  const cleaned = path.replace(/[\\/]+$/, "");
+  const parts = cleaned.split(/[\\/]/);
+  return parts[parts.length - 1] || cleaned;
 }
 
 export function DiffViewer() {
@@ -101,58 +108,81 @@ export function DiffViewer() {
   ]);
 
   const parsed = useMemo(() => parseUnifiedDiff(rawDiff), [rawDiff]);
+  const pathSegments = selectedPath
+    ? selectedPath.replace(/\\/g, "/").split("/").filter(Boolean)
+    : [];
 
   return (
     <section
       data-testid="diff-viewer"
       className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas"
     >
-      <div className="h-9 px-3 border-b border-subtle bg-surface flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <FileDiff className="w-3.5 h-3.5 text-lane-0 shrink-0" />
-          <span className="text-xs font-medium text-ink shrink-0">
-            {t("diff.title")}
-          </span>
-          {selectedPath && (
-            <span
-              className="font-mono text-[11px] text-ink-muted truncate"
-              title={selectedPath}
-            >
-              {selectedFile?.source === "wip"
-                ? selectedPath
-                : `${selectedFile?.hash.slice(0, 7)} · ${selectedPath}`}
-            </span>
+      <div className="h-[24px] px-3 border-b border-subtle/60 bg-canvas flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-0.5 text-[11px] text-ink-muted min-w-0">
+          {selectedFile ? (
+            <>
+              <span className="truncate max-w-[180px]">
+                {baseName(repoPath)}
+              </span>
+              {selectedFile.source === "commit" && (
+                <>
+                  <ChevronRight className="w-3 h-3 shrink-0 text-ink-dim" />
+                  <span className="font-mono text-ink-dim shrink-0">
+                    {selectedFile.hash.slice(0, 7)}
+                  </span>
+                </>
+              )}
+              {pathSegments.map((segment, i) => (
+                <span key={i} className="flex items-center min-w-0">
+                  <ChevronRight className="w-3 h-3 shrink-0 text-ink-dim" />
+                  <span
+                    className={`truncate ${
+                      i === pathSegments.length - 1
+                        ? "text-ink"
+                        : "text-ink-muted"
+                    }`}
+                  >
+                    {segment}
+                  </span>
+                </span>
+              ))}
+            </>
+          ) : (
+            <span className="text-ink-dim">{t("diff.title")}</span>
           )}
         </div>
-        <div className="flex items-center gap-0.5 bg-canvas p-0.5 rounded-md border border-subtle text-[11px] shrink-0">
-          <button
-            onClick={() => setViewMode("inline")}
-            className={`px-2 py-0.5 rounded transition cursor-pointer ${
-              viewMode === "inline"
-                ? "bg-elevated text-ink"
-                : "text-ink-muted hover:text-ink"
-            }`}
-          >
-            {t("diff.inline")}
-          </button>
-          <button
-            onClick={() => setViewMode("split")}
-            className={`px-2 py-0.5 rounded transition cursor-pointer ${
-              viewMode === "split"
-                ? "bg-elevated text-ink"
-                : "text-ink-muted hover:text-ink"
-            }`}
-          >
-            {t("diff.sideBySide")}
-          </button>
-        </div>
+        {selectedFile && (
+          <div className="flex items-center gap-0.5 shrink-0 text-[11px]">
+            <button
+              onClick={() => setViewMode("inline")}
+              className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
+                viewMode === "inline"
+                  ? "bg-accent text-white"
+                  : "text-ink-muted hover:text-ink hover:bg-elevated"
+              }`}
+            >
+              {t("diff.inline")}
+            </button>
+            <button
+              onClick={() => setViewMode("split")}
+              className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
+                viewMode === "split"
+                  ? "bg-accent text-white"
+                  : "text-ink-muted hover:text-ink hover:bg-elevated"
+              }`}
+            >
+              {t("diff.sideBySide")}
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-auto">
+      <div className="flex-1 min-h-0 overflow-auto bg-canvas">
         {!selectedFile ? (
           <div className="h-full flex flex-col items-center justify-center gap-2 text-ink-dim">
-            <FileDiff className="w-7 h-7" />
-            <span className="text-xs">{t("diff.selectFile")}</span>
+            <FileDiff className="w-9 h-9 opacity-50" />
+            <span className="text-[13px]">{t("diff.selectFile")}</span>
+            <span className="text-[11px]">{t("editor.welcome")}</span>
           </div>
         ) : loading ? (
           <div className="p-4 text-xs text-ink-dim">{t("diff.loading")}</div>
@@ -163,10 +193,10 @@ export function DiffViewer() {
         ) : parsed.hunks.length === 0 ? (
           <div className="p-4 text-xs text-ink-dim">{t("diff.empty")}</div>
         ) : viewMode === "inline" ? (
-          <div className="font-mono text-[11px] leading-[1.6]">
+          <div className="font-mono text-[12px] leading-[19px]">
             {parsed.hunks.map((hunk, hi) => (
               <div key={hi}>
-                <div className="diff-line-hunk px-3 py-0.5 border-y border-subtle/50 bg-surface/40 whitespace-pre">
+                <div className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]">
                   {hunk.header}
                 </div>
                 {hunk.lines.map((line, li) => (
@@ -175,16 +205,16 @@ export function DiffViewer() {
                     data-testid="diff-line"
                     className={`flex items-start ${lineClass(line.type)}`}
                   >
-                    <span className="w-10 shrink-0 pr-2 text-right text-ink-dim select-none">
+                    <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
                       {line.oldLine ?? ""}
                     </span>
-                    <span className="w-10 shrink-0 pr-2 text-right text-ink-dim select-none">
+                    <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
                       {line.newLine ?? ""}
                     </span>
-                    <span className="w-4 shrink-0 text-center select-none">
+                    <span className="w-[18px] shrink-0 text-center select-none text-ink-dim">
                       {marker(line.type)}
                     </span>
-                    <span className="flex-1 whitespace-pre-wrap break-all pr-3">
+                    <span className="flex-1 whitespace-pre-wrap break-all pr-4">
                       {line.type === "meta"
                         ? line.content.includes("No newline")
                           ? t("diff.noNewline")
@@ -197,10 +227,10 @@ export function DiffViewer() {
             ))}
           </div>
         ) : (
-          <div className="font-mono text-[11px] leading-[1.6]">
+          <div className="font-mono text-[12px] leading-[19px]">
             {parsed.hunks.map((hunk, hi) => (
               <div key={hi}>
-                <div className="diff-line-hunk px-3 py-0.5 border-y border-subtle/50 bg-surface/40 whitespace-pre">
+                <div className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]">
                   {hunk.header}
                 </div>
                 {sideBySideRows(hunk).map((row, ri) => (
@@ -213,17 +243,17 @@ export function DiffViewer() {
                       <div
                         key={side}
                         className={`flex items-start w-1/2 min-w-0 ${
-                          side === 1 ? "border-l border-subtle/50" : ""
+                          side === 1 ? "border-l border-subtle/60" : ""
                         } ${cell ? lineClass(cell.type) : "bg-surface/30"}`}
                       >
                         {cell ? (
                           <>
-                            <span className="w-10 shrink-0 pr-2 text-right text-ink-dim select-none">
+                            <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
                               {cell.type === "add"
                                 ? cell.newLine ?? ""
                                 : cell.oldLine ?? ""}
                             </span>
-                            <span className="w-4 shrink-0 text-center select-none">
+                            <span className="w-[18px] shrink-0 text-center select-none text-ink-dim">
                               {marker(cell.type)}
                             </span>
                             <span className="flex-1 whitespace-pre-wrap break-all pr-3">

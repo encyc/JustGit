@@ -1,9 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { InlineDetailsPanel } from "../components/InlineDetailsPanel";
+import { ChangesSection } from "../components/ChangesSection";
 import { useJustGitStore } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
+import type { RepoSnapshot } from "../types/git";
 
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
@@ -49,11 +50,28 @@ const readySimulation = {
   canApply: true,
 };
 
+function makeSnapshot(files: RepoSnapshot["activeStatus"]["files"]): RepoSnapshot {
+  return {
+    repoPath: "/repo",
+    commonDir: "/repo/.git",
+    worktrees: [],
+    branches: [],
+    commits: [],
+    activeStatus: {
+      branch: "main",
+      headOid: "aaa1111",
+      ahead: 0,
+      behind: 0,
+      files,
+      hasConflicts: false,
+      operationInProgress: "none",
+    },
+    recovery: null,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(tauriApi.getCommitFiles).mockResolvedValue([
-    { path: "src/a.ts", status: "M" },
-  ]);
   vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
   vi.mocked(tauriApi.applyPlan).mockResolvedValue({
     sessionId: "s1",
@@ -67,39 +85,24 @@ beforeEach(() => {
   useJustGitStore.setState({
     repoPath: "/repo",
     activeWorktreePath: "/repo",
-    snapshot: {
-      repoPath: "/repo",
-      commonDir: "/repo/.git",
-      worktrees: [],
-      branches: [],
-      commits: [],
-      activeStatus: {
-        branch: "main",
-        headOid: "aaa1111",
-        ahead: 0,
-        behind: 0,
-        files: [
-          {
-            path: "src/a.ts",
-            indexStatus: ".",
-            worktreeStatus: "M",
-            untracked: false,
-            unmerged: false,
-          },
-          {
-            path: "src/b.ts",
-            indexStatus: "M",
-            worktreeStatus: ".",
-            untracked: false,
-            unmerged: false,
-          },
-        ],
-        hasConflicts: false,
-        operationInProgress: "none",
+    snapshot: makeSnapshot([
+      {
+        path: "src/a.ts",
+        indexStatus: ".",
+        worktreeStatus: "M",
+        untracked: false,
+        unmerged: false,
       },
-      recovery: null,
-    },
+      {
+        path: "src/b.ts",
+        indexStatus: "M",
+        worktreeStatus: ".",
+        untracked: false,
+        unmerged: false,
+      },
+    ]),
     selectedFile: null,
+    diffTabs: [],
     planQueue: [],
     simulation: null,
     execution: null,
@@ -108,21 +111,38 @@ beforeEach(() => {
   });
 });
 
-describe("InlineDetailsPanel (WIP)", () => {
-  it("selects files, selects WIP diff file, and queues a commit operation", () => {
-    render(<InlineDetailsPanel target={{ type: "wip" }} />);
+describe("ChangesSection", () => {
+  it("renders a folder tree, defaults selection to externally staged files, and opens diff tabs", () => {
+    render(<ChangesSection />);
 
-    fireEvent.click(screen.getByText("src/a.ts"));
+    expect(screen.getByText("更改 (2)")).toBeInTheDocument();
+    expect(screen.getByText("已选 1 / 2")).toBeInTheDocument();
+    expect(screen.getByText("src")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("a.ts"));
     expect(useJustGitStore.getState().selectedFile).toEqual({
       source: "wip",
       path: "src/a.ts",
     });
-
-    const queueBtn = screen.getByRole("button", { name: "加入计划" });
-    expect(queueBtn).toBeDisabled();
+    expect(useJustGitStore.getState().diffTabs).toEqual([
+      { source: "wip", path: "src/a.ts" },
+    ]);
 
     fireEvent.click(screen.getByLabelText("选择 src/a.ts"));
-    fireEvent.change(screen.getByPlaceholderText("输入 Commit 提交说明..."), {
+    expect(screen.getByText("已选 2 / 2")).toBeInTheDocument();
+  });
+
+  it("collapses directories and queues a WIP commit", () => {
+    render(<ChangesSection />);
+    fireEvent.click(screen.getByText("src"));
+    expect(screen.queryByText("a.ts")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("src"));
+    expect(screen.getByText("a.ts")).toBeInTheDocument();
+
+    const queueBtn = screen.getByLabelText("加入计划");
+    expect(queueBtn).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("选择 src/a.ts"));
+    fireEvent.change(screen.getByPlaceholderText(/消息（⌘Enter 提交到 "main"）/), {
       target: { value: "feat: a" },
     });
     expect(queueBtn).toBeEnabled();
@@ -135,16 +155,15 @@ describe("InlineDetailsPanel (WIP)", () => {
       files: ["src/b.ts", "src/a.ts"],
       message: "feat: a",
     });
-    expect(screen.getByPlaceholderText("输入 Commit 提交说明...")).toHaveValue("");
+    expect(screen.getByPlaceholderText(/消息/)).toHaveValue("");
   });
 
-  it("runs immediate apply via executeNow", async () => {
-    render(<InlineDetailsPanel target={{ type: "wip" }} />);
+  it("commits immediately via the primary button and Cmd+Enter", async () => {
+    render(<ChangesSection />);
     fireEvent.click(screen.getByLabelText("选择 src/a.ts"));
-    fireEvent.change(screen.getByPlaceholderText("输入 Commit 提交说明..."), {
-      target: { value: "feat: apply" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
+    const input = screen.getByPlaceholderText(/消息/);
+    fireEvent.change(input, { target: { value: "feat: commit" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交到 main" }));
 
     await waitFor(() =>
       expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
@@ -153,12 +172,23 @@ describe("InlineDetailsPanel (WIP)", () => {
           expect.objectContaining({
             kind: expect.objectContaining({
               type: "commit",
-              message: "feat: apply",
+              message: "feat: commit",
             }),
           }),
         ])
       )
     );
     await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
+
+    vi.clearAllMocks();
+    fireEvent.change(input, { target: { value: "feat: shortcut" } });
+    fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+    await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalled());
+  });
+
+  it("shows clean state when there are no changes", () => {
+    useJustGitStore.setState({ snapshot: makeSnapshot([]) });
+    render(<ChangesSection />);
+    expect(screen.getByText("工作区干净，没有未提交改动。")).toBeInTheDocument();
   });
 });

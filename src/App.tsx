@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { AlertOctagon, CheckCircle2 } from "lucide-react";
+import { AlertOctagon, CheckCircle2, GitBranch } from "lucide-react";
 import { useJustGitStore } from "./store/useJustGitStore";
 import { useI18n } from "./i18n/useI18n";
 import { ProjectTabBar } from "./components/ProjectTabBar";
 import { ProjectHub } from "./components/ProjectHub";
-import { TopActionBar } from "./components/TopActionBar";
 import { Sidebar } from "./components/Sidebar";
-import { GitGraph } from "./components/GitGraph";
+import { EditorTabs } from "./components/EditorTabs";
 import { DiffViewer } from "./components/DiffViewer";
 import { PlanSidebar } from "./components/PlanSidebar";
 import { CliLogDrawer } from "./components/CliLogDrawer";
@@ -18,6 +17,48 @@ import {
   MergeModal,
   WorktreeAddModal,
 } from "./components/GuidedModals";
+
+function baseName(path: string | null): string {
+  if (!path) return "";
+  const cleaned = path.replace(/[\\/]+$/, "");
+  const parts = cleaned.split(/[\\/]/);
+  return parts[parts.length - 1] || cleaned;
+}
+
+function StatusBar() {
+  const { snapshot, activeWorktreePath, planQueue, settings } =
+    useJustGitStore();
+  const { t } = useI18n();
+  return (
+    <footer
+      data-testid="status-bar"
+      className="h-[22px] px-2 bg-tabbar border-t border-subtle text-[11px] text-ink-muted flex items-center justify-between gap-3 shrink-0 select-none"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <span className="flex items-center gap-1 truncate">
+          <GitBranch className="w-3 h-3 shrink-0" />
+          <span className="truncate">
+            {snapshot?.activeStatus.branch ?? "HEAD"}
+          </span>
+        </span>
+        {activeWorktreePath && (
+          <span className="truncate text-ink-dim" title={activeWorktreePath}>
+            {baseName(activeWorktreePath)}
+          </span>
+        )}
+        {planQueue.length > 0 && (
+          <span className="text-ink-dim">
+            {t("top.planCount", { count: planQueue.length })}
+          </span>
+        )}
+      </div>
+      <div className="flex items-center gap-3 shrink-0 text-ink-dim">
+        <span>{settings.global.locale === "zh-CN" ? "中文" : "English"}</span>
+        <span>{settings.global.theme}</span>
+      </div>
+    </footer>
+  );
+}
 
 export default function App() {
   const {
@@ -45,8 +86,6 @@ export default function App() {
   const [narrow, setNarrow] = useState(
     () => typeof window !== "undefined" && window.innerWidth < 1200
   );
-  const [graphPercent, setGraphPercent] = useState(46);
-  const splitRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     void checkVersion();
@@ -103,24 +142,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast, clearToast]);
 
-  const startDrag = (e: React.MouseEvent) => {
-    e.preventDefault();
-    const container = splitRef.current;
-    if (!container) return;
-    const move = (ev: MouseEvent) => {
-      const rect = container.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const pct = ((ev.clientX - rect.left) / rect.width) * 100;
-      setGraphPercent(Math.min(75, Math.max(22, pct)));
-    };
-    const up = () => {
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", up);
-    };
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", up);
-  };
-
   const isConflict = execution?.state === "conflictPaused";
   const needsRecovery =
     execution?.state === "failed" ||
@@ -132,14 +153,14 @@ export default function App() {
       <ProjectTabBar />
 
       {gitVersionError && (
-        <div className="px-3 py-2 bg-danger/10 border-b border-danger/40 text-xs text-danger flex items-center gap-2 shrink-0">
+        <div className="px-3 py-1.5 bg-danger/10 border-b border-danger/40 text-xs text-danger flex items-center gap-2 shrink-0">
           <AlertOctagon className="w-4 h-4 shrink-0" />
           <span>{gitVersionError}</span>
         </div>
       )}
 
       {errorBanner && (
-        <div className="px-3 py-2 bg-danger/10 border-b border-danger/40 text-xs text-danger flex items-center justify-between gap-3 shrink-0">
+        <div className="px-3 py-1.5 bg-danger/10 border-b border-danger/40 text-xs text-danger flex items-center justify-between gap-3 shrink-0">
           <span className="leading-relaxed">{errorBanner}</span>
           <button
             onClick={clearError}
@@ -154,15 +175,8 @@ export default function App() {
         <ProjectHub />
       ) : (
         <>
-          <TopActionBar
-            onOpenBranchCreate={() => setBranchOpen(true)}
-            onOpenMerge={() => setMergeOpen(true)}
-            onOpenWorktreeAdd={() => setWorktreeOpen(true)}
-            onOpenProjectSettings={() => setProjectSettingsOpen(true)}
-          />
-
           {needsRecovery && execution && (
-            <div className="px-3 py-2 bg-wip/10 border-b border-wip/40 text-xs text-wip flex items-center justify-between gap-3 shrink-0">
+            <div className="px-3 py-1.5 bg-wip/10 border-b border-wip/40 text-xs text-wip flex items-center justify-between gap-3 shrink-0">
               <span className="leading-relaxed">
                 {t("app.recoveryBanner", {
                   state: t(`app.state.${execution.state}`),
@@ -177,7 +191,7 @@ export default function App() {
               </span>
               <button
                 onClick={() => void rollbackWholePlan()}
-                className="px-2.5 py-1 rounded-md bg-danger hover:bg-red-400 text-canvas font-medium shrink-0 cursor-pointer"
+                className="px-2.5 h-6 rounded-[2px] bg-danger hover:brightness-110 text-white font-medium shrink-0 cursor-pointer"
               >
                 {t("app.rollbackSafe")}
               </button>
@@ -186,33 +200,24 @@ export default function App() {
 
           <div className="flex-1 min-h-0 flex flex-col">
             <div className="flex-1 min-h-0 flex relative">
-              <Sidebar />
-              <main className="flex-1 min-w-0 min-h-0 flex flex-col">
+              <Sidebar
+                onOpenBranchCreate={() => setBranchOpen(true)}
+                onOpenMerge={() => setMergeOpen(true)}
+                onOpenWorktreeAdd={() => setWorktreeOpen(true)}
+                onOpenProjectSettings={() => setProjectSettingsOpen(true)}
+              />
+              <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas">
                 {isConflict ? (
                   <div className="flex-1 min-h-0 min-w-0">
                     <ConflictResolver />
                   </div>
                 ) : (
-                  <div
-                    ref={splitRef}
-                    className="flex-1 min-h-0 min-w-0 flex"
-                  >
-                    <div
-                      className="min-w-[280px] min-h-0 flex flex-col"
-                      style={{ flexBasis: `${graphPercent}%`, flexGrow: 0, flexShrink: 1 }}
-                    >
-                      <GitGraph />
-                    </div>
-                    <div
-                      onMouseDown={startDrag}
-                      role="separator"
-                      aria-orientation="vertical"
-                      className="w-1 shrink-0 cursor-col-resize bg-subtle/40 hover:bg-lane-0/60 transition-colors"
-                    />
-                    <div className="flex-1 min-w-[260px] min-h-0 flex flex-col">
+                  <>
+                    <EditorTabs />
+                    <div className="flex-1 min-h-0 min-w-0 flex flex-col">
                       <DiffViewer />
                     </div>
-                  </div>
+                  </>
                 )}
               </main>
 
@@ -230,13 +235,14 @@ export default function App() {
             </div>
             <CliLogDrawer />
           </div>
+          <StatusBar />
         </>
       )}
 
       {toast && (
         <div
           data-testid="toast"
-          className="fixed bottom-12 right-4 z-40 px-3 py-2 rounded-md bg-elevated border border-subtle shadow-lg text-xs text-ink flex items-center gap-2"
+          className="fixed bottom-8 right-4 z-40 px-3 py-2 rounded-[2px] bg-elevated border border-subtle shadow-lg text-xs text-ink flex items-center gap-2"
         >
           <CheckCircle2 className="w-3.5 h-3.5 text-lane-2 shrink-0" />
           <span>{pick(toast)}</span>

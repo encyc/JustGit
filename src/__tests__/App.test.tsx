@@ -157,7 +157,7 @@ describe("App shell", () => {
       screen.getByRole("button", { name: /打开本地仓库文件夹/ })
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "项目" })).toBeInTheDocument();
-    expect(screen.queryByText("提交图谱")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("diff-viewer")).not.toBeInTheDocument();
   });
 
   it("renders the workspace with graph, diff, plan sidebar and CLI drawer", () => {
@@ -177,10 +177,12 @@ describe("App shell", () => {
     });
     render(<App />);
 
-    expect(screen.getByTestId("breadcrumb")).toHaveTextContent("JustGit");
-    expect(screen.getByText("提交图谱")).toBeInTheDocument();
+    expect(screen.getByTestId("source-control-sidebar")).toBeInTheDocument();
+    expect(screen.getByText("源代码管理")).toBeInTheDocument();
     expect(screen.getByText("工作区（Worktrees）")).toBeInTheDocument();
-    expect(screen.getAllByText("// WIP").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("changes-section")).toBeInTheDocument();
+    expect(screen.getByText("更改 (1)")).toBeInTheDocument();
+    expect(screen.getByText("图谱 (1)")).toBeInTheDocument();
     expect(screen.getByTestId("diff-viewer")).toBeInTheDocument();
     expect(screen.getByText("Diff 查看器")).toBeInTheDocument();
     expect(screen.getByTestId("plan-sidebar")).toBeInTheDocument();
@@ -210,7 +212,7 @@ describe("App shell", () => {
     expect(
       screen.getByText("三方冲突解决（Conflict Resolution）")
     ).toBeInTheDocument();
-    expect(screen.queryByText("提交图谱")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("diff-viewer")).not.toBeInTheDocument();
     expect(await screen.findByText(/所有冲突已解决/)).toBeInTheDocument();
   });
 

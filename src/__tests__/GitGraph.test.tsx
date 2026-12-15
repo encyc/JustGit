@@ -128,6 +128,7 @@ describe("GitGraph", () => {
       activeWorktreePath: "/repo",
       selectedTarget: { type: "wip" },
       selectedFile: null,
+      diffTabs: [],
       focusedBranch: null,
       snapshot: makeSnapshot(1),
       simulation: {
@@ -149,14 +150,13 @@ describe("GitGraph", () => {
     });
   });
 
-  it("renders multi-lane SVG bezier edges, WIP row, and preview nodes with toggle", () => {
+  it("renders multi-lane SVG edges, commit rows, and preview nodes with toggle", () => {
     render(<GitGraph />);
 
     expect(screen.getAllByTestId("real-commit-node")).toHaveLength(4);
     expect(screen.getAllByTestId("virtual-commit-node")).toHaveLength(1);
-    expect(screen.getByTestId("wip-row")).toBeInTheDocument();
-    expect(screen.getByText("// WIP")).toBeInTheDocument();
-    expect(screen.getAllByText("1 个文件有改动").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByTestId("wip-row")).not.toBeInTheDocument();
+    expect(screen.getByText("图谱 (5)")).toBeInTheDocument();
     expect(screen.getAllByTestId("graph-curve").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("预览提交")).toBeInTheDocument();
 
@@ -166,7 +166,7 @@ describe("GitGraph", () => {
     expect(screen.getAllByTestId("virtual-commit-node")).toHaveLength(1);
   });
 
-  it("expands inline details under the selected commit and clicking a file selects it", async () => {
+  it("expands inline file tree under the selected commit and clicking a file selects it", async () => {
     render(<GitGraph />);
     fireEvent.click(screen.getByText("feat: login"));
 
@@ -179,39 +179,31 @@ describe("GitGraph", () => {
       expect(screen.getByText("修改文件（1）")).toBeInTheDocument()
     );
 
-    fireEvent.click(screen.getByText("src/a.ts"));
+    expect(screen.getByText("src")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("a.ts"));
     expect(useJustGitStore.getState().selectedFile).toEqual({
       source: "commit",
       hash: "bbbbbbb2",
       path: "src/a.ts",
     });
+    expect(useJustGitStore.getState().diffTabs).toEqual([
+      { source: "commit", hash: "bbbbbbb2", path: "src/a.ts" },
+    ]);
   });
 
   it("only keeps one inline details panel open at a time", async () => {
     render(<GitGraph />);
-    expect(screen.getByText("虚拟勾选不会提前改写 .git/index，Apply 时才真正提交。")).toBeInTheDocument();
-
     fireEvent.click(screen.getByText("feat: login"));
     await waitFor(() =>
       expect(screen.getByText("修改文件（1）")).toBeInTheDocument()
     );
-    expect(
-      screen.queryByText("虚拟勾选不会提前改写 .git/index，Apply 时才真正提交。")
-    ).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("commit-inline-details")).toHaveLength(1);
 
     fireEvent.click(screen.getByText("root commit"));
     await waitFor(() =>
       expect(tauriApi.getCommitFiles).toHaveBeenCalledWith("/repo", "ddddddd4")
     );
-    expect(screen.getAllByText(/修改文件（/)).toHaveLength(1);
-  });
-
-  it("selects WIP and shows inline WIP commit form", () => {
-    useJustGitStore.setState({ selectedTarget: { type: "commit", hash: "aaaaaaa1" } });
-    render(<GitGraph />);
-    fireEvent.click(screen.getByTestId("wip-row"));
-    expect(useJustGitStore.getState().selectedTarget).toEqual({ type: "wip" });
-    expect(screen.getByPlaceholderText("输入 Commit 提交说明...")).toBeInTheDocument();
+    expect(screen.getAllByTestId("commit-inline-details")).toHaveLength(1);
   });
 
   it("focuses a branch read-only by dimming commits outside its reachable set", () => {
@@ -235,15 +227,21 @@ describe("GitGraph", () => {
     render(<GitGraph />);
 
     expect(screen.getByText("聚焦：feature")).toBeInTheDocument();
-    const reachableRow = screen.getByText("feat: login").closest("[data-testid='real-commit-node']");
-    const outsideRow = screen.getByText("Merge feat/a").closest("[data-testid='real-commit-node']");
+    const reachableRow = screen
+      .getByText("feat: login")
+      .closest("[data-testid='real-commit-node']");
+    const outsideRow = screen
+      .getByText("Merge feat/a")
+      .closest("[data-testid='real-commit-node']");
     expect(reachableRow?.className).not.toContain("opacity-35");
     expect(outsideRow?.className).toContain("opacity-35");
   });
 
-  it("hides WIP row when worktree is clean", () => {
-    useJustGitStore.setState({ snapshot: makeSnapshot(0) });
+  it("shows empty state when there are no commits", () => {
+    const snap = makeSnapshot(0);
+    snap.commits = [];
+    useJustGitStore.setState({ snapshot: snap, simulation: null });
     render(<GitGraph />);
-    expect(screen.queryByTestId("wip-row")).not.toBeInTheDocument();
+    expect(screen.getByText("当前仓库还没有提交记录。")).toBeInTheDocument();
   });
 });

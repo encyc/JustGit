@@ -79,6 +79,7 @@ interface JustGitState {
   activeWorktreePath: string | null;
   selectedTarget: InspectorTarget;
   selectedFile: SelectedDiffFile | null;
+  diffTabs: SelectedDiffFile[];
   focusedBranch: string | null;
   planSidebarOpen: boolean;
   snapshot: RepoSnapshot | null;
@@ -107,6 +108,7 @@ interface JustGitState {
   setActiveWorktree: (path: string) => Promise<void>;
   selectTarget: (target: InspectorTarget) => void;
   selectFile: (file: SelectedDiffFile | null) => void;
+  closeDiffTab: (file: SelectedDiffFile) => void;
   setFocusedBranch: (branch: string | null) => void;
   setPlanSidebarOpen: (open: boolean) => void;
   addOperation: (op: GitOperation) => void;
@@ -149,6 +151,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     activeWorktreePath: null,
     selectedTarget: { type: "wip" },
     selectedFile: null,
+    diffTabs: [],
     focusedBranch: null,
     planSidebarOpen: true,
     snapshot: null,
@@ -257,6 +260,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           activeWorktreePath: mainWorktree,
           selectedTarget: defaultTarget,
           selectedFile: null,
+          diffTabs: [],
           focusedBranch: null,
           planSidebarOpen: true,
           snapshot,
@@ -292,6 +296,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           planQueue: [],
           simulation: null,
           selectedFile: null,
+          diffTabs: [],
           focusedBranch: null,
         });
       } else {
@@ -323,7 +328,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
 
     setActiveWorktree: async (path: string) => {
       const { repoPath } = get();
-      set({ activeWorktreePath: path, selectedFile: null });
+      set({ activeWorktreePath: path, selectedFile: null, diffTabs: [] });
       if (!repoPath) return;
       try {
         const snapshot = await api.getRepoSnapshot(repoPath, path);
@@ -341,9 +346,52 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       }
     },
 
-    selectTarget: (target) => set({ selectedTarget: target, selectedFile: null }),
+    selectTarget: (target) => set({ selectedTarget: target }),
 
-    selectFile: (file) => set({ selectedFile: file }),
+    selectFile: (file) => {
+      if (!file) {
+        set({ selectedFile: null });
+        return;
+      }
+      const tabs = get().diffTabs;
+      const exists = tabs.some(
+        (t) =>
+          t.source === file.source &&
+          t.path === file.path &&
+          (t.source === "wip" ||
+            (file.source === "commit" && t.hash === file.hash))
+      );
+      set({
+        selectedFile: file,
+        diffTabs: exists ? tabs : [...tabs, file],
+      });
+    },
+
+    closeDiffTab: (file) => {
+      const tabs = get().diffTabs;
+      const index = tabs.findIndex(
+        (t) =>
+          t.source === file.source &&
+          t.path === file.path &&
+          (t.source === "wip" ||
+            (file.source === "commit" && t.hash === file.hash))
+      );
+      if (index === -1) return;
+      const nextTabs = tabs.filter((_, i) => i !== index);
+      const current = get().selectedFile;
+      const closingCurrent =
+        !!current &&
+        current.source === file.source &&
+        current.path === file.path &&
+        (current.source === "wip" ||
+          (file.source === "commit" && current.hash === file.hash));
+      set({
+        diffTabs: nextTabs,
+        selectedFile: closingCurrent
+          ? (nextTabs[Math.min(index, nextTabs.length - 1)] ?? null)
+          : current,
+      });
+    },
 
     setFocusedBranch: (branch) => set({ focusedBranch: branch }),
 
@@ -418,13 +466,14 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
             planQueue: [],
             simulation: null,
             selectedFile: null,
+            diffTabs: [],
             toast: {
               code: "app.toast.planCompleted",
               params: { count: String(execution.totalSteps) },
             },
           });
         } else if (execution.state === "aborted") {
-          set({ planQueue: [], simulation: null, selectedFile: null });
+          set({ planQueue: [], simulation: null, selectedFile: null, diffTabs: [] });
         }
         await get().refreshRepo();
       } catch (e) {
@@ -479,6 +528,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
             planQueue: [],
             simulation: null,
             selectedFile: null,
+            diffTabs: [],
             toast: { code: "app.toast.conflictResolved" },
           });
         }
@@ -510,6 +560,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           planQueue: [],
           simulation: null,
           selectedFile: null,
+          diffTabs: [],
           errorBanner: null,
           toast: { code: "app.toast.rolledBack" },
         });

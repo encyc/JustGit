@@ -31,13 +31,13 @@ export function PlanSidebar() {
   return (
     <aside
       data-testid="plan-sidebar"
-      className="w-[340px] shrink-0 border-l border-subtle bg-surface flex flex-col h-full min-h-0"
+      className="w-[320px] shrink-0 border-l border-subtle bg-surface flex flex-col h-full min-h-0"
     >
-      <div className="h-9 px-3 border-b border-subtle flex items-center justify-between shrink-0">
+      <div className="h-[35px] px-3 border-b border-subtle flex items-center justify-between shrink-0">
         <div>
-          <div className="text-xs font-semibold text-ink flex items-center gap-2">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted flex items-center gap-2">
             <span>{t("plan.title")}</span>
-            <span className="text-[11px] text-ink-dim font-normal">
+            <span className="text-[10px] text-ink-dim font-normal">
               ({planQueue.length})
             </span>
           </div>
@@ -51,7 +51,7 @@ export function PlanSidebar() {
           <PanelRightClose className="w-3.5 h-3.5" />
         </button>
       </div>
-      <div className="px-3 py-1.5 text-[11px] text-ink-dim border-b border-subtle/60 shrink-0">
+      <div className="px-3 py-1.5 text-[11px] text-ink-dim border-b border-subtle shrink-0">
         {t("plan.subtitle")}
       </div>
 
@@ -73,7 +73,7 @@ export function PlanSidebar() {
           return (
             <div
               key={op.id}
-              className="p-2.5 rounded-md border border-subtle bg-canvas/60 space-y-1.5 text-xs"
+              className="p-2 rounded-[2px] border border-subtle bg-canvas/60 space-y-1 text-[12px]"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-ink truncate">
@@ -136,7 +136,7 @@ export function PlanSidebar() {
         <button
           onClick={() => void applyPlan()}
           disabled={!canApply}
-          className="w-full py-2 rounded-md bg-lane-0 hover:bg-sky-300 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold text-canvas flex items-center justify-center gap-1.5 transition cursor-pointer"
+          className="w-full h-[26px] rounded-[2px] bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-white flex items-center justify-center gap-1.5 transition cursor-pointer"
         >
           <Play className="w-3.5 h-3.5" />
           <span>{t("plan.applyPlan", { count: planQueue.length })}</span>
@@ -144,7 +144,7 @@ export function PlanSidebar() {
         <button
           onClick={clearPlan}
           disabled={planQueue.length === 0}
-          className="w-full py-1.5 rounded-md bg-elevated hover:bg-subtle disabled:opacity-40 text-xs text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
+          className="w-full h-[24px] rounded-[2px] bg-elevated hover:bg-subtle disabled:opacity-40 text-xs text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
         >
           {t("plan.clear")}
         </button>

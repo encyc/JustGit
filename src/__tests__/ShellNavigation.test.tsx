@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ProjectHub } from "../components/ProjectHub";
 import { ProjectTabBar } from "../components/ProjectTabBar";
-import { TopActionBar } from "../components/TopActionBar";
 import { Sidebar } from "../components/Sidebar";
 import { useJustGitStore } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
@@ -136,6 +135,7 @@ beforeEach(() => {
     activeWorktreePath: "/Users/mac/JustGit",
     selectedTarget: { type: "wip" },
     selectedFile: null,
+    diffTabs: [],
     focusedBranch: null,
     planSidebarOpen: true,
     settings: {
@@ -230,36 +230,8 @@ describe("ProjectTabBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "项目" }));
     expect(useJustGitStore.getState().activeView).toBe("projects");
   });
-});
 
-describe("TopActionBar", () => {
-  it("shows breadcrumb and toggles the plan sidebar", () => {
-    const onMerge = vi.fn();
-    render(
-      <TopActionBar
-        onOpenBranchCreate={vi.fn()}
-        onOpenMerge={onMerge}
-        onOpenWorktreeAdd={vi.fn()}
-        onOpenProjectSettings={vi.fn()}
-      />
-    );
-    const breadcrumb = screen.getByTestId("breadcrumb");
-    expect(breadcrumb).toHaveTextContent("JustGit");
-    expect(breadcrumb).toHaveTextContent("main");
-    expect(screen.getByRole("button", { name: /新建分支/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /新建 Worktree/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /刷新/ })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /合并分支/ }));
-    expect(onMerge).toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: /计划 \(0\)/ }));
-    expect(useJustGitStore.getState().planSidebarOpen).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: /计划 \(0\)/ }));
-    expect(useJustGitStore.getState().planSidebarOpen).toBe(true);
-  });
-
-  it("shows Apply capsule only with a queue, disables it when cannot apply, and applies when ready", async () => {
+  it("toggles the plan sidebar and applies the queue from the title bar", async () => {
     const op = {
       id: "op-1",
       worktreePath: "/repo",
@@ -269,35 +241,22 @@ describe("TopActionBar", () => {
       repoPath: "/repo",
       planQueue: [op],
       simulation: { ...readySimulation, canApply: false },
+      planSidebarOpen: true,
     });
-    const { unmount } = render(
-      <TopActionBar
-        onOpenBranchCreate={vi.fn()}
-        onOpenMerge={vi.fn()}
-        onOpenWorktreeAdd={vi.fn()}
-        onOpenProjectSettings={vi.fn()}
-      />
-    );
+    const { unmount } = render(<ProjectTabBar />);
     expect(screen.getByRole("button", { name: /Apply \(1\)/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /计划 \(1\)/ }));
+    expect(useJustGitStore.getState().planSidebarOpen).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /计划 \(1\)/ }));
+    expect(useJustGitStore.getState().planSidebarOpen).toBe(true);
     unmount();
 
     useJustGitStore.setState({
       repoPath: "/repo",
       planQueue: [op],
-      simulation: {
-        ...readySimulation,
-        fingerprint: { branchHeads: { main: "aaa" }, worktreeStatuses: {} },
-        canApply: true,
-      },
+      simulation: { ...readySimulation, canApply: true },
     });
-    render(
-      <TopActionBar
-        onOpenBranchCreate={vi.fn()}
-        onOpenMerge={vi.fn()}
-        onOpenWorktreeAdd={vi.fn()}
-        onOpenProjectSettings={vi.fn()}
-      />
-    );
+    render(<ProjectTabBar />);
     const applyBtn = screen.getByRole("button", { name: /Apply \(1\)/ });
     expect(applyBtn).toBeEnabled();
     fireEvent.click(applyBtn);
@@ -306,20 +265,38 @@ describe("TopActionBar", () => {
 
   it("hides Apply capsule when queue is empty", () => {
     useJustGitStore.setState({ planQueue: [], repoPath: "/repo" });
-    render(
-      <TopActionBar
-        onOpenBranchCreate={vi.fn()}
-        onOpenMerge={vi.fn()}
-        onOpenWorktreeAdd={vi.fn()}
-        onOpenProjectSettings={vi.fn()}
-      />
-    );
+    render(<ProjectTabBar />);
     expect(screen.queryByRole("button", { name: /Apply/ })).not.toBeInTheDocument();
   });
 });
 
-describe("Sidebar", () => {
-  it("focuses branches read-only and expands worktree/diff view semantics", async () => {
+describe("Sidebar (Source Control)", () => {
+  it("shows source control header actions and invokes modal callbacks", () => {
+    const onOpenBranchCreate = vi.fn();
+    const onOpenMerge = vi.fn();
+    const onOpenWorktreeAdd = vi.fn();
+    const onOpenProjectSettings = vi.fn();
+    render(
+      <Sidebar
+        onOpenBranchCreate={onOpenBranchCreate}
+        onOpenMerge={onOpenMerge}
+        onOpenWorktreeAdd={onOpenWorktreeAdd}
+        onOpenProjectSettings={onOpenProjectSettings}
+      />
+    );
+
+    expect(screen.getByText("源代码管理")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "新建分支" }));
+    fireEvent.click(screen.getByRole("button", { name: "合并分支" }));
+    fireEvent.click(screen.getByRole("button", { name: "新建 Worktree" }));
+    fireEvent.click(screen.getByRole("button", { name: "项目设置" }));
+    expect(onOpenBranchCreate).toHaveBeenCalled();
+    expect(onOpenMerge).toHaveBeenCalled();
+    expect(onOpenWorktreeAdd).toHaveBeenCalled();
+    expect(onOpenProjectSettings).toHaveBeenCalled();
+  });
+
+  it("embeds Changes and Graph and switches worktrees read-only", async () => {
     useJustGitStore.setState({
       repoPath: "/repo",
       activeWorktreePath: "/repo",
@@ -330,9 +307,10 @@ describe("Sidebar", () => {
     render(<Sidebar />);
 
     expect(screen.getByText("工作区（Worktrees）")).toBeInTheDocument();
+    expect(screen.getByTestId("changes-section")).toBeInTheDocument();
+    expect(screen.getByTestId("graph-section")).toBeInTheDocument();
     expect(screen.getByText("本地分支")).toBeInTheDocument();
     expect(screen.getByText("远端 / Stash")).toBeInTheDocument();
-    expect(screen.getByText(/远端分支与 Stash 将在 M3 接入/)).toBeInTheDocument();
     expect(screen.getByText("feat/wt")).toBeInTheDocument();
     expect(screen.getByText("feat/a")).toBeInTheDocument();
 
@@ -347,6 +325,11 @@ describe("Sidebar", () => {
 
     fireEvent.click(screen.getByText("feat/a"));
     expect(useJustGitStore.getState().focusedBranch).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /展开 远端 \/ Stash/ })
+    );
+    expect(screen.getByText(/远端分支与 Stash 将在 M3 接入/)).toBeInTheDocument();
   });
 
   it("collapses and expands sidebar sections and persists to localStorage", () => {
@@ -358,25 +341,14 @@ describe("Sidebar", () => {
     render(<Sidebar />);
 
     expect(screen.getByText("feat/a")).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "折叠 本地分支" })
-    );
+    fireEvent.click(screen.getByRole("button", { name: "折叠 本地分支" }));
     expect(screen.queryByText("feat/a")).not.toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem("justgit:sidebar-collapsed") ?? "{}")).toMatchObject({
-      branches: true,
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "展开 本地分支" })
-    );
-    expect(screen.getByText("feat/a")).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /折叠 远端 \/ Stash/ })
-    );
     expect(
-      screen.queryByText(/远端分支与 Stash 将在 M3 接入/)
-    ).not.toBeInTheDocument();
+      JSON.parse(localStorage.getItem("justgit:sidebar-collapsed") ?? "{}")
+    ).toMatchObject({ branches: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "展开 本地分支" }));
+    expect(screen.getByText("feat/a")).toBeInTheDocument();
   });
 
   it("queues worktree removal and branch deletion", async () => {
@@ -435,9 +407,7 @@ describe("Sidebar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "切换" }));
     expect(screen.getByText("切换分支？")).toBeInTheDocument();
-    expect(
-      screen.getByText(/可能影响它们的上下文/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/可能影响它们的上下文/)).toBeInTheDocument();
     expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
     expect(useJustGitStore.getState().planQueue).toHaveLength(0);
 

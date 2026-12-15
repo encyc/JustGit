@@ -123,6 +123,21 @@ v1 GUI 实现了多项目标签与五区工作台，但实际使用中暴露出�
 - 语言也是全局设置，保存在 `settings.global.locale`（`zh-CN` | `en-US`）；切换后 `document.documentElement.lang` 同步更新。
 - 前端静态 UI 文案：`src/i18n/useI18n()` 返回 `{ locale, t, pick, errorText }`，覆盖所有组件、弹窗、按钮、占位符与提示；所有组件不硬编码中文。
 
+### 3.7 VSCode 风格工作台改版（v2.1）
+
+参考 VSCode Source Control + Editor 截图对工作区重新组织：
+
+- 移除独立 `TopActionBar`；`ProjectTabBar` 右侧提供计划侧栏开关与 Apply 按钮；侧栏头部内嵌图标工具栏（新建分支 / 合并 / 新建 Worktree / 刷新 / 项目设置）。
+- 左侧 380px 源代码管理侧栏：
+  - 可折叠工作区（Worktrees）列表，点击仅切换查看；移除按钮加入计划；
+  - `ChangesSection`：单行 commit message 输入（⌘/Ctrl+Enter 提交）、主按钮「提交到 <branch>」（预检后立即执行）、次按钮「加入计划」、按目录分组的可折叠文件树（复选框、文件图标与 M/A/D/U 状态色，点击文件打开 Diff 标签）；
+  - `GitGraph`：紧凑 26px 行高、左侧竖向泳道、选中 commit 蓝色高亮、分支/预览徽标、行下内联展开按目录分组的修改文件树（点击文件打开 Diff）；分支聚焦淡化不可达提交；
+  - 可折叠本地分支（只读聚焦、切换确认、删除进计划）与远端/Stash 占位。
+- 中央编辑器区：`EditorTabs` 文件标签栏（打开多个 Diff 标签，可切换/关闭）、`DiffViewer` 面包屑 + Inline / Side by Side 切换 + VSCode 风格行号/红绿行；未选中文件显示居中的编辑器空态提示。
+- 右侧 320px 计划队列侧栏保持可收起/窄屏浮层；底部 22px 状态栏显示当前分支、worktree、计划数量、语言与主题；CLI 日志抽屉保留。
+- 主题色板切换为 VSCode Dark Modern / Light Modern（中性灰底 + 蓝色 accent `#0078d4` / `#005fb8`，选中行、Diff 行与滚动条颜色随主题适配）。
+- WIP 提交表单从图谱内联迁移到 Changes 区；点击 commit 仍在行下展开文件树；点击文件在编辑器标签中打开 Diff。
+
 ---
 
 ## 4. 后端接口变更
@@ -169,4 +184,5 @@ v1 GUI 实现了多项目标签与五区工作台，但实际使用中暴露出�
 - [x] 左侧三个分组可折叠并记住状态；点击分支只聚焦图谱不写仓库；点击 worktree 只切换查看；切换分支需确认并走预检后立即执行；删除/移除/Merge 仍进计划队列。
 - [x] 中间区域图谱与 Diff 常驻：点击 commit/WIP 行下方内联展开文件列表，点击文件右侧显示 Diff，支持 Inline 与 Side by Side 切换；右侧栏只有计划队列。
 - [x] 主题支持 System/Dark/Light 且即时切换；界面全部文案支持中文/English 切换，后端返回的结构化消息（解释、模拟消息、错误、CLI 摘要）由前端词典随语言切换。
+- [x] 布局对齐 VSCode Source Control 工作台：左侧 Changes + 图谱 + 文件树，中央编辑器标签与 Diff，底部状态栏，主题选中态/Diff 行随 Dark/Light 适配。
 - [x] `pnpm exec tsc --noEmit`、`pnpm test`、`cargo test`、`pnpm build` 全部通过。

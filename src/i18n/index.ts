@@ -79,7 +79,7 @@ const zhCN: Dict = {
   "sidebar.expandSection": "展开 {{name}}",
 
   // Graph
-  "graph.title": "提交图谱",
+  "graph.title": "图谱",
   "graph.previewBadge": "+{{count}} 个预览节点",
   "graph.before": "仅看当前（对比前）",
   "graph.after": "叠加预览（对比后）",
@@ -217,6 +217,18 @@ const zhCN: Dict = {
   "modal.worktree.pathPlaceholder": "Worktree 目录路径",
   "modal.worktree.branchPlaceholder": "分支名称，例如: feat/agent-1",
   "modal.worktree.createBranch": "同时新建该分支（git worktree add -b）",
+  // VSCode-style workbench additions
+  "sidebar.sourceControl": "源代码管理",
+  "changes.title": "更改 ({{count}})",
+  "changes.messagePlaceholder": "消息（⌘Enter 提交到 \"{{branch}}\"）",
+  "changes.commit": "提交到 {{branch}}",
+  "changes.clean": "工作区干净，没有未提交改动。",
+  "changes.selected": "已选 {{selected}} / {{total}}",
+  "editor.tabsAria": "打开的文件",
+  "editor.closeTab": "关闭 {{name}}",
+  "editor.welcome": "从左侧选择文件以查看更改",
+  "status.branch": "分支",
+  "status.worktree": "工作区",
 
   // Project settings modal
   "projectSettings.title": "项目设置",
@@ -484,7 +496,7 @@ const enUS: Dict = {
   "sidebar.expandSection": "Expand {{name}}",
 
   // Graph
-  "graph.title": "Commit graph",
+  "graph.title": "Graph",
   "graph.previewBadge": "+{{count}} preview node(s)",
   "graph.before": "Current only (before)",
   "graph.after": "Overlay preview (after)",
@@ -627,6 +639,19 @@ const enUS: Dict = {
   "modal.worktree.pathPlaceholder": "Worktree directory path",
   "modal.worktree.branchPlaceholder": "Branch name, e.g. feat/agent-1",
   "modal.worktree.createBranch": "Create this branch as well (git worktree add -b)",
+
+  // VSCode-style workbench additions
+  "sidebar.sourceControl": "Source Control",
+  "changes.title": "Changes ({{count}})",
+  "changes.messagePlaceholder": "Message (⌘Enter to commit on \"{{branch}}\")",
+  "changes.commit": "Commit to {{branch}}",
+  "changes.clean": "Working tree clean.",
+  "changes.selected": "{{selected}} of {{total}} selected",
+  "editor.tabsAria": "Open files",
+  "editor.closeTab": "Close {{name}}",
+  "editor.welcome": "Select a file on the left to view changes",
+  "status.branch": "branch",
+  "status.worktree": "worktree",
 
   // Project settings modal
   "projectSettings.title": "Project settings",
