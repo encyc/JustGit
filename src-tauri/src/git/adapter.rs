@@ -507,6 +507,16 @@ impl GitAdapter {
     }
 
     pub fn get_file_diff(&self, worktree_path: &Path, file_path: &str, staged: bool) -> Result<String, GitError> {
+        self.get_file_diff_with_context(worktree_path, file_path, staged, false)
+    }
+
+    pub fn get_file_diff_with_context(
+        &self,
+        worktree_path: &Path,
+        file_path: &str,
+        staged: bool,
+        full_context: bool,
+    ) -> Result<String, GitError> {
         let rel_path = Path::new(file_path);
         if rel_path.is_absolute()
             || rel_path.components().any(|c| {
@@ -523,6 +533,9 @@ impl GitAdapter {
         let mut args = vec!["diff"];
         if staged {
             args.push("--cached");
+        }
+        if full_context {
+            args.push("--unified=999999");
         }
         args.push("--");
         args.push(file_path);
@@ -569,11 +582,24 @@ impl GitAdapter {
         commit_hash: &str,
         file_path: &str,
     ) -> Result<String, GitError> {
-        let out = self.run_allow_exit(
-            repo_path,
-            &["show", "--format=", commit_hash, "--", file_path],
-            &[],
-        )?;
+        self.get_commit_diff_with_context(repo_path, commit_hash, file_path, false)
+    }
+
+    pub fn get_commit_diff_with_context(
+        &self,
+        repo_path: &Path,
+        commit_hash: &str,
+        file_path: &str,
+        full_context: bool,
+    ) -> Result<String, GitError> {
+        let mut args = vec!["show", "--format="];
+        if full_context {
+            args.push("--unified=999999");
+        }
+        args.push(commit_hash);
+        args.push("--");
+        args.push(file_path);
+        let out = self.run_allow_exit(repo_path, &args, &[])?;
         Ok(out.stdout)
     }
 
@@ -752,6 +778,47 @@ mod tests {
         let diff = adapter.get_file_diff(dir, "a.txt", true).unwrap();
         assert!(diff.contains("-v1"));
         assert!(diff.contains("+v2"));
+    }
+
+    #[test]
+    fn full_context_diff_includes_the_whole_file() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        let original = "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\n";
+        std::fs::write(dir.join("a.txt"), original).unwrap();
+        adapter.run(dir, &["add", "a.txt"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        let updated = "line1\nline2\nline3\nline4\nchanged5\nline6\nline7\nline8\nline9\nline10\n";
+        std::fs::write(dir.join("a.txt"), updated).unwrap();
+        let small = adapter.get_file_diff(dir, "a.txt", false).unwrap();
+        let full = adapter
+            .get_file_diff_with_context(dir, "a.txt", false, true)
+            .unwrap();
+        assert!(!small.contains("\n line1\n"));
+        assert!(full.contains("\n line1\n"));
+        assert!(full.contains("\n line10\n"));
+        assert!(full.contains("-line5\n"));
+        assert!(full.contains("+changed5\n"));
+
+        adapter.run(dir, &["add", "a.txt"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "change"], &[]).unwrap();
+        let head = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
+        let commit_full = adapter
+            .get_commit_diff_with_context(dir, &head, "a.txt", true)
+            .unwrap();
+        assert!(commit_full.contains("\n line1\n"));
+        assert!(commit_full.contains("\n line10\n"));
+        assert!(commit_full.contains("+changed5\n"));
     }
 
     #[test]

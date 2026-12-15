@@ -225,11 +225,17 @@ pub fn get_file_diff(
     worktree_path: String,
     file_path: String,
     staged: bool,
+    full_context: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<String, ApiError> {
     state
         .adapter
-        .get_file_diff(&PathBuf::from(worktree_path), &file_path, staged)
+        .get_file_diff_with_context(
+            &PathBuf::from(worktree_path),
+            &file_path,
+            staged,
+            full_context.unwrap_or(false),
+        )
         .map_err(ApiError::from)
 }
 
@@ -250,11 +256,17 @@ pub fn get_commit_diff(
     repo_path: String,
     commit_hash: String,
     file_path: String,
+    full_context: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<String, ApiError> {
     state
         .adapter
-        .get_commit_diff(&PathBuf::from(repo_path), &commit_hash, &file_path)
+        .get_commit_diff_with_context(
+            &PathBuf::from(repo_path),
+            &commit_hash,
+            &file_path,
+            full_context.unwrap_or(false),
+        )
         .map_err(ApiError::from)
 }
 
