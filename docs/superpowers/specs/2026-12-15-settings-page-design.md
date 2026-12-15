@@ -184,14 +184,14 @@ tab key（`SettingsTab`）：`"appearance" | "diff" | "git" | "logs" | "about" |
 
 ### 5.7 验收清单
 
-- [ ] 点右上角齿轮打开设置弹窗（不是浮层）；左侧两组 tab，点 tab 右侧显示对应参数
-- [ ] 未打开仓库时不显示「当前项目」组；打开仓库后显示，标题带仓库名
-- [ ] 主题、语言切换立即生效并写入 `settings.json`
-- [ ] Diff 默认视图/范围、三个 Git 行为开关、日志条数与自动展开都落盘，重启/重开后生效并影响对应控件
-- [ ] 旧 `settings.json`（只有 theme/locale）加载不报错，新字段取其默认值
-- [ ] Worktree 根目录仍可修改，非法值沿用现有错误文案；侧栏图标直接打开到该 tab
-- [ ] 「关于」显示 Git 版本、设置文件路径、JustGit 版本；「恢复默认」只重置全局项
-- [ ] `cargo test`、`npx vitest run`、`npx tsc --noEmit`、`pnpm build` 全绿
+- [x] 点右上角齿轮打开设置弹窗（不是浮层）；左侧两组 tab，点 tab 右侧显示对应参数
+- [x] 未打开仓库时不显示「当前项目」组；打开仓库后显示，标题带仓库名
+- [x] 主题、语言切换立即生效并写入 `settings.json`
+- [x] Diff 默认视图/范围、三个 Git 行为开关、日志条数与自动展开都落盘，重启/重开后生效并影响对应控件
+- [x] 旧 `settings.json`（只有 theme/locale）加载不报错，新字段取其默认值
+- [x] Worktree 根目录仍可修改，非法值沿用现有错误文案；侧栏图标直接打开到该 tab
+- [x] 「关于」显示 Git 版本、设置文件路径、JustGit 版本；「恢复默认」只重置全局项
+- [x] `cargo test`、`npx vitest run`、`npx tsc --noEmit`、`pnpm build` 全绿
 
 ## 6. 留给实现者的
 
