@@ -76,6 +76,33 @@ pub struct RepoSnapshot {
 }
 
 #[tauri::command]
+pub fn pick_repository_folder() -> Result<Option<String>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("osascript")
+            .args([
+                "-e",
+                "POSIX path of (choose folder with prompt \"选择本地 Git 仓库目录\")",
+            ])
+            .output()
+            .map_err(|e| format!("无法打开文件夹选择器: {}", e))?;
+        if !out.status.success() {
+            return Ok(None);
+        }
+        let path = String::from_utf8_lossy(&out.stdout).trim().trim_end_matches('/').to_string();
+        if path.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(path))
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(None)
+    }
+}
+
+#[tauri::command]
 pub fn check_git_version(state: State<'_, AppState>) -> Result<GitVersion, String> {
     state.adapter.check_version().map_err(|e| e.to_string())
 }

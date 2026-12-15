@@ -13,6 +13,9 @@ import type {
   SimulationResult,
 } from "../types/git";
 
+export const pickRepositoryFolder = (): Promise<string | null> =>
+  invoke("pick_repository_folder");
+
 export const checkGitVersion = (): Promise<GitVersion> =>
   invoke("check_git_version");
 

@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { FolderGit2, GitBranch, Layers, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { FolderGit2, FolderOpen, GitBranch, Layers, Plus, Trash2 } from "lucide-react";
+import { pickRepositoryFolder } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 
 interface SidebarProps {
@@ -19,6 +20,27 @@ export function Sidebar({ onOpenMerge, onOpenBranchCreate, onOpenWorktreeAdd }: 
   } = useJustGitStore();
   const [inputPath, setInputPath] = useState(repoPath ?? "");
 
+  useEffect(() => {
+    if (repoPath) setInputPath(repoPath);
+  }, [repoPath]);
+
+  const handleOpenOrPick = async () => {
+    const trimmed = inputPath.trim();
+    if (trimmed) {
+      await openRepo(trimmed);
+      return;
+    }
+    try {
+      const picked = await pickRepositoryFolder();
+      if (picked) {
+        setInputPath(picked);
+        await openRepo(picked);
+      }
+    } catch (e) {
+      useJustGitStore.setState({ errorBanner: `打开文件夹选择器失败（请确认通过 pnpm tauri dev 启动桌面端）: ${String(e)}` });
+    }
+  };
+
   return (
     <aside className="w-64 border-r border-slate-800 bg-slate-900/70 flex flex-col h-full overflow-y-auto">
       <div className="p-3 border-b border-slate-800 space-y-2">
@@ -26,16 +48,36 @@ export function Sidebar({ onOpenMerge, onOpenBranchCreate, onOpenWorktreeAdd }: 
           <FolderGit2 className="w-4 h-4 text-blue-400" />
           <span>仓库路径</span>
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex gap-1">
           <input
             value={inputPath}
             onChange={(e) => setInputPath(e.target.value)}
-            placeholder="/path/to/repo"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleOpenOrPick();
+            }}
+            placeholder="输入路径或留空点打开"
             className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100"
           />
           <button
-            onClick={() => inputPath.trim() && void openRepo(inputPath.trim())}
-            className="px-2 py-1 text-xs bg-blue-600 hover:bg-blue-500 rounded text-white font-medium"
+            onClick={async () => {
+              try {
+                const picked = await pickRepositoryFolder();
+                if (picked) {
+                  setInputPath(picked);
+                  await openRepo(picked);
+                }
+              } catch (e) {
+                useJustGitStore.setState({ errorBanner: `打开文件夹选择器失败（请确认通过 pnpm tauri dev 启动桌面端）: ${String(e)}` });
+              }
+            }}
+            title="浏览本地文件夹"
+            className="px-1.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded text-slate-200"
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => void handleOpenOrPick()}
+            className="px-2 py-1 text-xs bg-blue-600 hover:bg-blue-500 rounded text-white font-medium shrink-0"
           >
             打开
           </button>

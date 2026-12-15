@@ -22,6 +22,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::pick_repository_folder,
             commands::check_git_version,
             commands::open_repository,
             commands::get_repo_snapshot,
