@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod locate;
+pub mod pr;
 pub mod remote;
 
 use crate::i18n::{ApiError, Message};
