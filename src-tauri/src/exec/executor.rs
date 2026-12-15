@@ -736,6 +736,7 @@ impl PlanExecutor {
             OperationKind::StashPush {
                 message,
                 include_untracked,
+                files,
             } => {
                 let mut args = vec!["stash", "push"];
                 if *include_untracked {
@@ -749,6 +750,15 @@ impl PlanExecutor {
                     args.push("-m");
                     args.push(m);
                 }
+                if !files.is_empty() {
+                    for f in files {
+                        Self::validate_relative_path(f)?;
+                    }
+                    args.push("--");
+                    for f in files {
+                        args.push(f.as_str());
+                    }
+                }
                 self.run_logged(
                     &op.worktree_path,
                     "stash",
@@ -757,6 +767,106 @@ impl PlanExecutor {
                     &[],
                     false,
                 )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Stage { files } => {
+                let mut args = vec!["add", "--"];
+                for f in files {
+                    Self::validate_relative_path(f)?;
+                    args.push(f.as_str());
+                }
+                self.run_logged(
+                    &op.worktree_path,
+                    "stage",
+                    msg("exec.log.stage"),
+                    &args,
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Unstage { files } => {
+                let mut args = vec!["reset", "--"];
+                for f in files {
+                    Self::validate_relative_path(f)?;
+                    args.push(f.as_str());
+                }
+                self.run_logged(
+                    &op.worktree_path,
+                    "unstage",
+                    msg("exec.log.unstage"),
+                    &args,
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Discard { files } => {
+                for f in files {
+                    Self::validate_relative_path(f)?;
+                    let in_head = self
+                        .adapter
+                        .run_allow_exit(
+                            &op.worktree_path,
+                            &["cat-file", "-e", &format!("HEAD:{}", f)],
+                            &[],
+                        )?
+                        .code
+                        == 0;
+                    let out = if in_head {
+                        self.run_logged(
+                            &op.worktree_path,
+                            "discard",
+                            msg("exec.log.discard"),
+                            &[
+                                "restore",
+                                "--source=HEAD",
+                                "--staged",
+                                "--worktree",
+                                "--",
+                                f.as_str(),
+                            ],
+                            &[],
+                            true,
+                        )?
+                    } else {
+                        let in_index = self
+                            .adapter
+                            .run_allow_exit(
+                                &op.worktree_path,
+                                &["ls-files", "--error-unmatch", "--", f.as_str()],
+                                &[],
+                            )?
+                            .code
+                            == 0;
+                        if in_index {
+                            self.run_logged(
+                                &op.worktree_path,
+                                "discard",
+                                msg("exec.log.discard"),
+                                &["rm", "-f", "--ignore-unmatch", "--", f.as_str()],
+                                &[],
+                                true,
+                            )?
+                        } else {
+                            self.run_logged(
+                                &op.worktree_path,
+                                "discard",
+                                msg("exec.log.discard"),
+                                &["clean", "-f", "--", f.as_str()],
+                                &[],
+                                true,
+                            )?
+                        }
+                    };
+                    if out.code != 0 {
+                        return Err(ExecError::Git(GitError::CommandFailed {
+                            code: out.code,
+                            stderr: out.stderr,
+                            stdout: out.stdout,
+                        }));
+                    }
+                }
                 Ok(StepOutcome::Done)
             }
             OperationKind::StashApply { index } => {
@@ -854,6 +964,26 @@ impl PlanExecutor {
         Ok(())
     }
 
+    fn validate_relative_path(file_path: &str) -> Result<(), ExecError> {
+        let rel = Path::new(file_path);
+        if rel.is_absolute()
+            || rel.components().any(|c| {
+                matches!(
+                    c,
+                    std::path::Component::ParentDir
+                        | std::path::Component::RootDir
+                        | std::path::Component::Prefix(_)
+                )
+            })
+        {
+            return Err(ExecError::Git(GitError::ParseError(format!(
+                "invalid file path: {}",
+                file_path
+            ))));
+        }
+        Ok(())
+    }
+
     fn current_head(&self, wt: &Path) -> Option<String> {
         self.adapter
             .run_allow_exit(wt, &["rev-parse", "HEAD"], &[])
@@ -907,7 +1037,7 @@ mod tests {
     use crate::conflict::ConflictResolution;
     use crate::git::{GitAdapter, RepoLockRegistry};
     use crate::models::{GitOperation, MergeStrategy, OperationKind};
-    use crate::sim::SimulationEngine;
+    use crate::sim::{SimulationEngine, StepStatus};
     use tempfile::TempDir;
 
     #[tokio::test]
@@ -1276,6 +1406,134 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn file_stage_unstage_discard_and_per_file_stash_work() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "b1\n").unwrap();
+        adapter.run(&dir, &["add", "."], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+
+        // Stage -> Unstage keeps the working tree change.
+        std::fs::write(dir.join("a.txt"), "a2\n").unwrap();
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "st1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Stage {
+                        files: vec!["a.txt".into()],
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        let st = adapter.status(&dir).unwrap();
+        assert_eq!(st.files[0].index_status, 'M');
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "st2".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Unstage {
+                        files: vec!["a.txt".into()],
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        let st = adapter.status(&dir).unwrap();
+        assert_eq!(st.files[0].index_status, '.');
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "a2\n");
+
+        // Discard tracked modification, untracked file, and staged new file.
+        std::fs::write(dir.join("b.txt"), "b2\n").unwrap();
+        std::fs::write(dir.join("u.txt"), "untracked\n").unwrap();
+        std::fs::write(dir.join("new.txt"), "new\n").unwrap();
+        adapter.run(&dir, &["add", "new.txt"], &[]).unwrap();
+        let discard_ops = vec![GitOperation {
+            id: "d1".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::Discard {
+                files: vec!["a.txt".into(), "u.txt".into(), "new.txt".into()],
+            },
+        }];
+        let sim_res = sim.simulate_plan(&dir, &discard_ops).unwrap();
+        assert!(sim_res.can_apply);
+        assert_eq!(sim_res.steps[0].status, StepStatus::Warning);
+        let fp = sim_res.fingerprint;
+        let snap = executor.apply_plan(&dir, &fp, discard_ops).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "a1\n");
+        assert!(!dir.join("u.txt").exists());
+        assert!(!dir.join("new.txt").exists());
+        let st = adapter.status(&dir).unwrap();
+        assert_eq!(st.files.len(), 1);
+        assert_eq!(st.files[0].path, "b.txt");
+
+        // Per-file stash only stashes b.txt; other modified files stay.
+        std::fs::write(dir.join("a.txt"), "a3\n").unwrap();
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "sp1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::StashPush {
+                        message: Some("only b".into()),
+                        include_untracked: false,
+                        files: vec!["b.txt".into()],
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        let st = adapter.status(&dir).unwrap();
+        assert_eq!(st.files.len(), 1);
+        assert_eq!(st.files[0].path, "a.txt");
+        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "b1\n");
+        assert_eq!(adapter.list_stashes(&dir).unwrap().len(), 1);
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "sp2".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::StashPop { index: 0 },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "b2\n");
+        assert!(adapter.list_stashes(&dir).unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn stash_and_remote_sync_operations_work_end_to_end() {
         let tmp = TempDir::new().unwrap();
         let remote = tmp.path().join("remote.git");
@@ -1313,6 +1571,7 @@ mod tests {
                     kind: OperationKind::StashPush {
                         message: Some("wip change".into()),
                         include_untracked: true,
+                        files: vec![],
                     },
                 }],
             )

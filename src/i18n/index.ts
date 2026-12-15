@@ -526,6 +526,37 @@ const zhCN: Dict = {
   "exec.error.abortConflict": "中止当前冲突失败，请手动检查仓库状态。",
   "exec.error.rollback": "回滚失败，请手动检查仓库状态。",
   legacy: "{{text}}",
+  // File actions (stage / unstage / stash / discard)
+  "menu.file.stage": "暂存此文件（Stage）",
+  "menu.file.unstage": "取消暂存此文件",
+  "menu.file.stash": "Stash 此文件",
+  "menu.file.discard": "放弃此文件的更改…",
+  "changes.discardTitle": "放弃更改？",
+  "changes.discardBody":
+    "将放弃文件 `{{path}}` 的所有更改：已跟踪文件会恢复为 HEAD 版本，未跟踪/新增文件会被删除。此操作不可撤销。",
+  "changes.discardConfirm": "放弃更改",
+  "cli.stage.title": "Stage：暂存 {{count}} 个文件",
+  "cli.stage.consequence": "把选中文件的当前改动写入暂存区（.git/index），不会创建提交。",
+  "cli.stage.summary": "将文件改动加入暂存区",
+  "cli.unstage.title": "Unstage：取消暂存 {{count}} 个文件",
+  "cli.unstage.consequence": "把选中文件从暂存区移出，保留工作区中的改动。",
+  "cli.unstage.summary": "把文件改动移出暂存区",
+  "cli.discard.title": "Discard：放弃 {{count}} 个文件的更改",
+  "cli.discard.consequence": "把已跟踪文件恢复为 HEAD 版本，并删除未跟踪/新增文件；此操作不可撤销。",
+  "cli.discard.summary": "放弃文件更改并恢复为 HEAD",
+  "cli.discard.flagWorktree": "同时改写工作区文件为 HEAD 内容",
+  "sim.stage.noFiles": "没有选择要暂存的文件。",
+  "sim.stage.nothing": "这些文件当前没有可暂存的改动。",
+  "sim.stage.ready": "预计暂存 {{count}} 个文件的改动。",
+  "sim.unstage.noFiles": "没有选择要取消暂存的文件。",
+  "sim.unstage.ready": "预计取消暂存 {{count}} 个文件。",
+  "sim.discard.noFiles": "没有选择要放弃更改的文件。",
+  "sim.discard.notDirty": "文件 `{{file}}` 当前没有未提交改动，无需放弃。",
+  "sim.discard.warning": "警告：将永久放弃 {{count}} 个文件的更改（不可撤销）。",
+  "exec.log.stage": "暂存文件",
+  "exec.log.unstage": "取消暂存文件",
+  "exec.log.discard": "放弃文件更改",
+
 };
 
 const enUS: Dict = {
@@ -1084,6 +1115,41 @@ const enUS: Dict = {
   "exec.error.rollback":
     "Rollback failed; inspect the repository state manually.",
   legacy: "{{text}}",
+  // File actions (stage / unstage / stash / discard)
+  "menu.file.stage": "Stage this file",
+  "menu.file.unstage": "Unstage this file",
+  "menu.file.stash": "Stash this file",
+  "menu.file.discard": "Discard changes in this file…",
+  "changes.discardTitle": "Discard changes?",
+  "changes.discardBody":
+    "All changes in `{{path}}` will be discarded: tracked files are restored to HEAD, and untracked/added files are deleted. This cannot be undone.",
+  "changes.discardConfirm": "Discard changes",
+  "cli.stage.title": "Stage: stage {{count}} file(s)",
+  "cli.stage.consequence":
+    "Writes the selected files' current changes into the index (.git/index) without creating a commit.",
+  "cli.stage.summary": "Add file changes to the staging area",
+  "cli.unstage.title": "Unstage: unstage {{count}} file(s)",
+  "cli.unstage.consequence":
+    "Removes the selected files from the staging area while keeping working tree changes.",
+  "cli.unstage.summary": "Remove file changes from the staging area",
+  "cli.discard.title": "Discard: discard changes in {{count}} file(s)",
+  "cli.discard.consequence":
+    "Restores tracked files to HEAD and deletes untracked/added files; this cannot be undone.",
+  "cli.discard.summary": "Discard file changes and restore to HEAD",
+  "cli.discard.flagWorktree": "Also overwrite the working tree file with HEAD content",
+  "sim.stage.noFiles": "No files selected to stage.",
+  "sim.stage.nothing": "The selected files have no changes to stage.",
+  "sim.stage.ready": "Will stage changes in {{count}} file(s).",
+  "sim.unstage.noFiles": "No files selected to unstage.",
+  "sim.unstage.ready": "Will unstage {{count}} file(s).",
+  "sim.discard.noFiles": "No files selected to discard.",
+  "sim.discard.notDirty": "File `{{file}}` has no uncommitted changes to discard.",
+  "sim.discard.warning":
+    "Warning: changes in {{count}} file(s) will be permanently discarded (irreversible).",
+  "exec.log.stage": "Stage files",
+  "exec.log.unstage": "Unstage files",
+  "exec.log.discard": "Discard file changes",
+
 };
 
 const DICTIONARIES: Record<Locale, Dict> = {

@@ -250,6 +250,42 @@ describe("Right-click context menus", () => {
     });
   });
 
+  it("stages, stashes, and discards a change file from its menu", async () => {
+    render(<ChangesSection />);
+    const getRow = () => screen.getByTestId("changes-file-row");
+
+    fireEvent.contextMenu(getRow());
+    expect(screen.getByRole("menuitem", { name: "暂存此文件（Stage）" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "暂存此文件（Stage）" }));
+    await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(tauriApi.simulatePlan).mock.calls[0][1][0].kind).toEqual({
+      type: "stage",
+      files: ["src/a.ts"],
+    });
+
+    await waitFor(() => expect(getRow()).toBeInTheDocument());
+    fireEvent.contextMenu(getRow());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Stash 此文件" }));
+    await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(tauriApi.simulatePlan).mock.calls[1][1][0].kind).toEqual({
+      type: "stashPush",
+      message: null,
+      includeUntracked: true,
+      files: ["src/a.ts"],
+    });
+
+    await waitFor(() => expect(getRow()).toBeInTheDocument());
+    fireEvent.contextMenu(getRow());
+    fireEvent.click(screen.getByRole("menuitem", { name: "放弃此文件的更改…" }));
+    expect(screen.getByTestId("discard-confirm")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "放弃更改" }));
+    await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(tauriApi.simulatePlan).mock.calls[2][1][0].kind).toEqual({
+      type: "discard",
+      files: ["src/a.ts"],
+    });
+  });
+
   it("opens remote branch and stash menus", async () => {
     const onOpenBranchCreate = vi.fn();
     render(<Sidebar onOpenBranchCreate={onOpenBranchCreate} />);
