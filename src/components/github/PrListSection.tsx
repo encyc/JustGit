@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useJustGitStore } from "../../store/useJustGitStore";
 import { useGithubStore } from "../../store/useGithubStore";
 import { useI18n } from "../../i18n/useI18n";
 import type { PrFilter, PrSummary } from "../../types/github";
+import { PrCreateModal } from "./PrCreateModal";
 
 const FILTERS: PrFilter[] = ["open", "closed", "merged", "all"];
 
@@ -32,6 +33,7 @@ export function PrListSection({
 }) {
   const { t, errorText } = useI18n();
   const branch = useJustGitStore((s) => s.snapshot?.activeStatus.branch ?? null);
+  const [createOpen, setCreateOpen] = useState(false);
   const {
     prs,
     prFilter,
@@ -80,7 +82,10 @@ export function PrListSection({
             type="button"
             data-testid="pr-create-button"
             className={`${chip} bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle`}
-            onClick={() => onCreatePr?.()}
+            onClick={() => {
+              if (onCreatePr) onCreatePr();
+              else if (branch) setCreateOpen(true);
+            }}
           >
             {t("github.createPr")}
           </button>
@@ -138,6 +143,7 @@ export function PrListSection({
           {listError ? errorText(listError) : t("github.listEmpty")}
         </p>
       ) : (
+        <>
         <ul className="space-y-0.5">
           {prs.map((pr) => (
             <li key={pr.number}>
@@ -171,6 +177,14 @@ export function PrListSection({
             </li>
           ))}
         </ul>
+        </>
+      )}
+      {createOpen && branch && (
+        <PrCreateModal
+          worktreePath={worktreePath}
+          branch={branch}
+          onClose={() => setCreateOpen(false)}
+        />
       )}
     </div>
   );
