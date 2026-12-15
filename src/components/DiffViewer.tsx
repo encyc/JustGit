@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Eye, FileDiff } from "lucide-react";
-import { fetchDiff, fetchFileContent } from "../api/tauri";
+import { fetchDiff } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { baseName } from "../utils/paths";
 import { isStagedOnly, rootFor } from "../workspace/intent";
 import { useI18n } from "../i18n/useI18n";
 import {
-  buildOverviewMarkers,
   parseUnifiedDiff,
   sideBySideRows,
   type DiffLine,
 } from "../utils/diff";
 import { FilePreviewPane } from "./FilePreviewPane";
 import { DiffOverviewBar } from "./DiffOverviewBar";
+import {
+  buildOverviewBands,
+  visibleLineRange,
+  type OverviewBand,
+  type OverviewRowMeasure,
+} from "../utils/overview";
 
 function lineClass(type: DiffLine["type"]): string {
   if (type === "add") return "diff-line-add";
@@ -47,13 +52,19 @@ export function DiffViewer() {
     settings.global.diffScope === "full"
   );
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [fileTotalLines, setFileTotalLines] = useState<number | null>(null);
   const [scrollMetrics, setScrollMetrics] = useState({
     scrollTop: 0,
     clientHeight: 0,
     scrollHeight: 0,
   });
+  const [overviewBands, setOverviewBands] = useState<OverviewBand[]>([]);
+  const [visibleLines, setVisibleLines] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const rowsRef = useRef<OverviewRowMeasure[]>([]);
 
   const selectedPath = selectedFile?.path ?? null;
 
@@ -108,55 +119,7 @@ export function DiffViewer() {
     fullFile,
   ]);
 
-  useEffect(() => {
-    if (!selectedFile) {
-      setFileTotalLines(null);
-      return;
-    }
-    let cancelled = false;
-    const request = fetchFileContent(
-      selectedFile,
-      rootFor(selectedFile, { repoPath, worktreePath: activeWorktreePath })
-    );
-    void Promise.resolve(request)
-      .then((res) => {
-        if (cancelled) return;
-        if (res?.exists && !res.binary && typeof res.content === "string") {
-          const lines = res.content.replace(/\r\n/g, "\n").split("\n");
-          if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
-          setFileTotalLines(Math.max(1, lines.length));
-        } else {
-          setFileTotalLines(null);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setFileTotalLines(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    selectedFile,
-    repoPath,
-    activeWorktreePath,
-    snapshot?.activeStatus.headOid,
-    settings.global.locale,
-  ]);
-
   const parsed = useMemo(() => parseUnifiedDiff(rawDiff), [rawDiff]);
-  const overviewMarkers = useMemo(
-    () => buildOverviewMarkers(parsed),
-    [parsed]
-  );
-  const fallbackTotalLines = useMemo(() => {
-    let max = 1;
-    for (const h of parsed.hunks) {
-      max = Math.max(max, h.newStart + h.newLines - 1);
-    }
-    return Math.max(1, max);
-  }, [parsed]);
-  const totalLines = fileTotalLines ?? fallbackTotalLines;
 
   const updateScrollMetrics = useCallback(() => {
     const el = scrollRef.current;
@@ -166,16 +129,47 @@ export function DiffViewer() {
       clientHeight: el.clientHeight,
       scrollHeight: el.scrollHeight,
     });
+    setVisibleLines(
+      visibleLineRange(rowsRef.current, el.scrollTop, el.clientHeight)
+    );
+  }, []);
+
+  /** Measure the rendered diff rows so markers, thumb and line range share pixels. */
+  const measureOverview = useCallback(() => {
+    const wrapper = contentRef.current;
+    if (!wrapper) return;
+    const wrapperRect = wrapper.getBoundingClientRect();
+    const nodes = wrapper.querySelectorAll<HTMLElement>(
+      '[data-testid="diff-line"], [data-testid="diff-split-row"], .diff-line-hunk'
+    );
+    rowsRef.current = Array.from(nodes).map((el) => {
+      const rect = el.getBoundingClientRect();
+      const kind = el.dataset.kind;
+      const line = el.dataset.line ? Number(el.dataset.line) : NaN;
+      return {
+        top: rect.top - wrapperRect.top,
+        height: rect.height,
+        kind:
+          kind === "add" || kind === "del" || kind === "change" ? kind : null,
+        newLine: Number.isFinite(line) ? line : null,
+      };
+    });
+    setOverviewBands(buildOverviewBands(rowsRef.current, wrapperRect.height));
   }, []);
 
   useEffect(() => {
+    measureOverview();
     updateScrollMetrics();
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => updateScrollMetrics());
+    const observer = new ResizeObserver(() => {
+      measureOverview();
+      updateScrollMetrics();
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, [
+    measureOverview,
     updateScrollMetrics,
     rawDiff,
     viewMode,
@@ -336,7 +330,11 @@ export function DiffViewer() {
         ) : parsed.hunks.length === 0 ? (
           <div className="p-4 text-xs text-ink-dim">{t("diff.empty")}</div>
         ) : viewMode === "inline" ? (
-          <div className="font-mono text-[12px] leading-[19px]">
+          <div
+            ref={contentRef}
+            data-testid="diff-overview-content"
+            className="font-mono text-[12px] leading-[19px]"
+          >
             {parsed.hunks.map((hunk, hi) => (
               <div key={hi}>
                 <div className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]">
@@ -346,6 +344,12 @@ export function DiffViewer() {
                   <div
                     key={li}
                     data-testid="diff-line"
+                    data-kind={
+                      line.type === "add" || line.type === "del"
+                        ? line.type
+                        : undefined
+                    }
+                    data-line={line.newLine ?? undefined}
                     className={`flex items-start ${lineClass(line.type)}`}
                   >
                     <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
@@ -370,16 +374,31 @@ export function DiffViewer() {
             ))}
           </div>
         ) : (
-          <div className="font-mono text-[12px] leading-[19px]">
+          <div
+            ref={contentRef}
+            data-testid="diff-overview-content"
+            className="font-mono text-[12px] leading-[19px]"
+          >
             {parsed.hunks.map((hunk, hi) => (
               <div key={hi}>
                 <div className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]">
                   {hunk.header}
                 </div>
-                {sideBySideRows(hunk).map((row, ri) => (
+                {sideBySideRows(hunk).map((row, ri) => {
+                  const rowKind =
+                    row.left?.type === "del" && row.right?.type === "add"
+                      ? "change"
+                      : row.right?.type === "add"
+                        ? "add"
+                        : row.left?.type === "del"
+                          ? "del"
+                          : undefined;
+                  return (
                   <div
                     key={ri}
                     data-testid="diff-split-row"
+                    data-kind={rowKind}
+                    data-line={row.right?.newLine ?? row.left?.newLine ?? undefined}
                     className="flex items-stretch border-b border-subtle/20"
                   >
                     {[row.left, row.right].map((cell, side) => (
@@ -413,7 +432,8 @@ export function DiffViewer() {
                       </div>
                     ))}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             ))}
           </div>
@@ -425,11 +445,11 @@ export function DiffViewer() {
           !parsed.isBinary &&
           parsed.hunks.length > 0 && (
             <DiffOverviewBar
-              totalLines={totalLines}
-              markers={overviewMarkers}
+              markers={overviewBands}
               scrollTop={scrollMetrics.scrollTop}
               clientHeight={scrollMetrics.clientHeight}
               scrollHeight={scrollMetrics.scrollHeight}
+              visibleLines={visibleLines}
               onJumpRatio={handleOverviewJump}
               title={t("diff.overviewTitle")}
             />

@@ -79,6 +79,52 @@ beforeEach(() => {
   });
 });
 
+/** Fake row layout: hunk headers are 20px tall, every diff row 19px tall. */
+function installDiffRowLayout() {
+  const ROW = 19;
+  const HUNK = 20;
+  const zero = {
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: 0,
+    height: 0,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  };
+  const selector =
+    '[data-testid="diff-line"], [data-testid="diff-split-row"], .diff-line-hunk';
+  return vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      const wrapper = document.querySelector(
+        '[data-testid="diff-overview-content"]'
+      );
+      if (!wrapper) return { ...zero } as DOMRect;
+      const rows = Array.from(wrapper.querySelectorAll<HTMLElement>(selector));
+      let top = 0;
+      for (const el of rows) {
+        const height = el.classList.contains("diff-line-hunk") ? HUNK : ROW;
+        if (el === this) {
+          return {
+            ...zero,
+            top,
+            bottom: top + height,
+            height,
+            y: top,
+          } as DOMRect;
+        }
+        top += height;
+      }
+      if (this === wrapper) {
+        return { ...zero, height: top, bottom: top } as DOMRect;
+      }
+      return { ...zero } as DOMRect;
+    });
+}
+
 describe("DiffViewer", () => {
   it("shows placeholder until a file is selected", () => {
     render(<DiffViewer />);
@@ -173,12 +219,10 @@ describe("DiffViewer", () => {
     );
   });
 
-  it("renders the change overview bar with markers and scroll viewport thumb", async () => {
-    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
-      exists: true,
-      binary: false,
-      content: Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n"),
-    });
+  it("positions overview markers in the rendered content's pixel space and reports real visible lines", async () => {
+    // sampleDiff renders hunk header + context(line 1) + del + add(line 2) = 77px
+    const rectSpy = installDiffRowLayout();
+
     useJustGitStore.setState({
       selectedFile: { source: "wip", path: "a.ts" },
     });
@@ -187,27 +231,33 @@ describe("DiffViewer", () => {
 
     const overview = await screen.findByTestId("diff-overview");
     const markers = within(overview).getAllByTestId("diff-overview-marker");
-    expect(markers.length).toBeGreaterThan(0);
-    expect(markers.some((m) => m.getAttribute("data-marker-type") === "change")).toBe(true);
-    expect(markers[0].style.top).toBe("10%");
+    expect(markers).toHaveLength(1);
+    expect(markers[0]).toHaveAttribute("data-marker-type", "change");
+    // del+add rows span 39..77 out of a 77px content height
+    expect(parseFloat(markers[0].style.top)).toBeCloseTo((39 / 77) * 100, 1);
+    expect(parseFloat(markers[0].style.height)).toBeCloseTo((38 / 77) * 100, 1);
 
     const scroller = screen.getByTestId("diff-scroll-container");
     Object.defineProperty(scroller, "scrollHeight", {
-      value: 1000,
+      value: 77,
       configurable: true,
     });
     Object.defineProperty(scroller, "clientHeight", {
-      value: 200,
+      value: 38,
       configurable: true,
     });
-    scroller.scrollTop = 400;
+    scroller.scrollTop = 39;
     fireEvent.scroll(scroller);
 
     const thumb = screen.getByTestId("diff-overview-thumb");
-    expect(thumb.style.top).toBe("40%");
-    expect(thumb.style.height).toBe("20%");
-    expect(overview).toHaveAttribute("aria-valuenow", "5");
+    expect(parseFloat(thumb.style.top)).toBeCloseTo((39 / 77) * 100, 1);
+    expect(parseFloat(thumb.style.height)).toBeCloseTo((38 / 77) * 100, 1);
+    expect(overview).toHaveAttribute("aria-valuenow", "51");
+    // the viewport shows the delete row (no new-file line) and the added line 2
+    expect(overview).toHaveAttribute("aria-valuetext", "2\u20132");
+    expect(overview.title).toContain("2\u20132");
 
+    rectSpy.mockRestore();
     vi.spyOn(overview, "getBoundingClientRect").mockReturnValue({
       top: 0,
       left: 0,
@@ -220,7 +270,32 @@ describe("DiffViewer", () => {
       toJSON: () => ({}),
     } as DOMRect);
     fireEvent.mouseDown(overview, { clientY: 50 });
-    expect(scroller.scrollTop).toBe(400);
+    // ratio 0.5 → 0.5 * 77 - 38 / 2 = 19.5, inside the 0..39 scroll range
+    expect(scroller.scrollTop).toBeCloseTo(19.5, 1);
+  });
+
+  it("keeps overview markers aligned with the rendered rows in side-by-side mode", async () => {
+    // hunk header (20) + context row (19) + one change row (19) = 58px
+    const rectSpy = installDiffRowLayout();
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "a.ts" },
+    });
+    render(<DiffViewer />);
+    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Side by Side" }));
+    const overview = screen.getByTestId("diff-overview");
+    await waitFor(() => {
+      const markers = within(overview).getAllByTestId("diff-overview-marker");
+      expect(markers).toHaveLength(1);
+      expect(markers[0]).toHaveAttribute("data-marker-type", "change");
+      expect(parseFloat(markers[0].style.top)).toBeCloseTo((39 / 58) * 100, 1);
+      expect(parseFloat(markers[0].style.height)).toBeCloseTo(
+        (19 / 58) * 100,
+        1
+      );
+    });
+    rectSpy.mockRestore();
   });
 
   it("opens and closes the file preview pane for commit files", async () => {
