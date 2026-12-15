@@ -5,7 +5,8 @@ import { useI18n } from "../../i18n/useI18n";
 import type { DictKey } from "../../i18n";
 import { MarkdownView } from "../MarkdownView";
 import { PrFilesPane } from "./PrFilesPane";
-import type { PrDetail } from "../../types/github";
+import type { PrDetail, ReviewVerdict } from "../../types/github";
+import { PrReviewModal } from "./PrReviewModal";
 
 type PrTab = "conversation" | "files" | "commits";
 
@@ -112,6 +113,7 @@ export function PrView({ worktreePath }: { worktreePath: string }) {
     openPr,
   } = useGithubStore();
   const [tab, setTab] = useState<PrTab>("conversation");
+  const [reviewVerdict, setReviewVerdict] = useState<ReviewVerdict | null>(null);
 
   useEffect(() => {
     if (
@@ -177,8 +179,24 @@ export function PrView({ worktreePath }: { worktreePath: string }) {
             {t("github.openOnGithub")}
           </button>
         </div>
-        <div className="text-[11px] text-ink-dim truncate">
-          {`${detail.author} · ${detail.headRefName} → ${detail.baseRefName}`}
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] text-ink-dim truncate">
+            {`${detail.author} · ${detail.headRefName} → ${detail.baseRefName}`}
+          </span>
+          <div className="ml-auto flex items-center gap-1 shrink-0">
+            {(["comment", "approve", "requestChanges"] as ReviewVerdict[]).map(
+              (verdict) => (
+                <button
+                  key={verdict}
+                  type="button"
+                  onClick={() => setReviewVerdict(verdict)}
+                  className="px-2 py-1 rounded-[3px] text-[11px] bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
+                >
+                  {t(`github.review.${verdict}`)}
+                </button>
+              )
+            )}
+          </div>
         </div>
       </div>
 
@@ -209,6 +227,14 @@ export function PrView({ worktreePath }: { worktreePath: string }) {
         {tab === "files" && <PrFilesPane worktreePath={worktreePath} />}
         {tab === "commits" && <Commits detail={detail} />}
       </div>
+      {reviewVerdict && (
+        <PrReviewModal
+          worktreePath={worktreePath}
+          number={detail.number}
+          verdict={reviewVerdict}
+          onClose={() => setReviewVerdict(null)}
+        />
+      )}
     </section>
   );
 }
