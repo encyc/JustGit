@@ -10,7 +10,7 @@ pub struct GitOperation {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum OperationKind {
     Commit {
         files: Vec<String>,
@@ -85,4 +85,24 @@ pub struct OperationExplanation {
     pub consequence_zh: String,
     pub reversibility: Reversibility,
     pub commands: Vec<CliCommandSpec>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn operation_kind_deserializes_from_frontend_camel_case_json() {
+        let branch_json = r#"{"id":"1","worktreePath":"/repo","kind":{"type":"branchCreate","name":"feat/x","startPoint":"main"}}"#;
+        let op1: GitOperation = serde_json::from_str(branch_json).unwrap();
+        assert!(matches!(op1.kind, OperationKind::BranchCreate { .. }));
+
+        let merge_json = r#"{"id":"2","worktreePath":"/repo","kind":{"type":"merge","sourceBranch":"feat/a","targetBranch":"main","strategy":"squash","squashMessage":"msg"}}"#;
+        let op2: GitOperation = serde_json::from_str(merge_json).unwrap();
+        assert!(matches!(op2.kind, OperationKind::Merge { .. }));
+
+        let wt_json = r#"{"id":"3","worktreePath":"/repo","kind":{"type":"worktreeAdd","path":"/repo-wt","branch":"feat/b","createBranch":true,"startPoint":"HEAD"}}"#;
+        let op3: GitOperation = serde_json::from_str(wt_json).unwrap();
+        assert!(matches!(op3.kind, OperationKind::WorktreeAdd { .. }));
+    }
 }

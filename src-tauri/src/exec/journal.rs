@@ -38,6 +38,8 @@ pub struct ExecutionJournal {
     pub operations: Vec<GitOperation>,
     pub current_index: usize,
     pub active_worktree: Option<PathBuf>,
+    pub active_pre_head: Option<String>,
+    pub active_target_branch: Option<String>,
     pub active_squash_message: Option<String>,
     pub active_merge_strategy: Option<MergeStrategy>,
     pub undo_records: Vec<StepUndoRecord>,

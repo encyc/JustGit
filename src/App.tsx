@@ -25,6 +25,7 @@ export default function App() {
     clearError,
     checkVersion,
     refreshRepo,
+    rollbackWholePlan,
   } = useJustGitStore();
 
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -45,6 +46,10 @@ export default function App() {
   }, []);
 
   const isConflict = execution?.state === "conflictPaused";
+  const needsRecovery =
+    execution?.state === "failed" ||
+    execution?.state === "recovery" ||
+    execution?.state === "executing";
 
   return (
     <div className="h-screen w-screen flex flex-col bg-slate-950 text-slate-100 overflow-hidden">
@@ -93,6 +98,21 @@ export default function App() {
           <span>{errorBanner}</span>
           <button onClick={clearError} className="underline text-rose-300">
             关闭
+          </button>
+        </div>
+      )}
+
+      {needsRecovery && execution && (
+        <div className="px-4 py-2 bg-amber-950/70 border-b border-amber-500/40 text-xs text-amber-200 flex items-center justify-between">
+          <span>
+            检测到中断或异常的计划会话（状态: {execution.state}
+            {execution.errorMessage ? ` — ${execution.errorMessage}` : ""}）。建议先安全回滚后再继续操作。
+          </span>
+          <button
+            onClick={() => void rollbackWholePlan()}
+            className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-medium shrink-0 ml-2"
+          >
+            安全回滚计划
           </button>
         </div>
       )}

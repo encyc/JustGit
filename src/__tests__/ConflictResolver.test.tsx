@@ -90,4 +90,23 @@ describe("ConflictResolver", () => {
       expect(tauriApi.rollbackWholePlan).toHaveBeenCalledWith("/repo");
     });
   });
+
+  it("reloads conflicts when currentIndex advances on same worktreePath", async () => {
+    render(<ConflictResolver />);
+    await waitFor(() => expect(tauriApi.getConflicts).toHaveBeenCalledTimes(1));
+
+    useJustGitStore.setState({
+      execution: {
+        sessionId: "sess-1",
+        state: "conflictPaused",
+        currentIndex: 1,
+        totalSteps: 2,
+        activeWorktree: "/repo",
+        conflictedFiles: ["b.ts"],
+        warnings: [],
+      },
+    });
+
+    await waitFor(() => expect(tauriApi.getConflicts).toHaveBeenCalledTimes(2));
+  });
 });

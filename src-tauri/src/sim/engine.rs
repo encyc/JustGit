@@ -337,11 +337,19 @@ impl SimulationEngine {
                 let oid = if let Some(v) = state.refs.get(start_point) {
                     v.clone()
                 } else {
-                    self.adapter
-                        .run(repo_path, &["rev-parse", "--verify", start_point], &odb_envs)?
-                        .stdout
-                        .trim()
-                        .to_string()
+                    let rev = self.adapter.run_allow_exit(
+                        repo_path,
+                        &["rev-parse", "--verify", start_point],
+                        &odb_envs,
+                    )?;
+                    if rev.code != 0 {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            &format!("起点引用 `{}` 不存在或无效。", start_point),
+                        ));
+                    }
+                    rev.stdout.trim().to_string()
                 };
                 state.refs.insert(name.clone(), oid);
                 Ok(StepSimulation {
@@ -413,20 +421,24 @@ impl SimulationEngine {
                     ));
                 }
                 let target_oid = state.refs.get(branch).cloned().unwrap_or_default();
-                let mut is_merged = false;
-                for (other_name, other_oid) in &state.refs {
-                    if other_name != branch {
-                        let mb = self.adapter.run_allow_exit(
+                let main_wt_key = std::fs::canonicalize(repo_path).unwrap_or_else(|_| repo_path.to_path_buf());
+                let head_branch = state
+                    .worktrees
+                    .get(&main_wt_key)
+                    .and_then(|w| w.branch.as_ref())
+                    .and_then(|b| state.refs.get(b));
+                let is_merged = if let Some(head_oid) = head_branch {
+                    self.adapter
+                        .run_allow_exit(
                             repo_path,
-                            &["merge-base", "--is-ancestor", &target_oid, other_oid],
+                            &["merge-base", "--is-ancestor", &target_oid, head_oid],
                             &odb_envs,
-                        )?;
-                        if mb.code == 0 {
-                            is_merged = true;
-                            break;
-                        }
-                    }
-                }
+                        )?
+                        .code
+                        == 0
+                } else {
+                    false
+                };
                 if !is_merged && !*force {
                     return Ok(invalid_step(
                         op,
@@ -534,19 +546,28 @@ impl SimulationEngine {
                     &odb_envs,
                 )?;
 
-                if mt.code != 0 {
+                if mt.code == 1 {
                     let conflicts = parse_merge_tree_conflicts(&mt.stdout);
-                    return Ok(StepSimulation {
-                        op_id: op.id.clone(),
-                        status: StepStatus::ConflictPredicted,
-                        message_zh: format!(
-                            "预检发现 {} 个文件存在合并冲突，Apply 时将暂停并进入三方冲突解决器。",
-                            conflicts.len()
-                        ),
-                        predicted_conflicts: conflicts,
-                        diff_summary: vec![],
-                        created_commit_hash: None,
-                        explanation,
+                    if !conflicts.is_empty() {
+                        return Ok(StepSimulation {
+                            op_id: op.id.clone(),
+                            status: StepStatus::ConflictPredicted,
+                            message_zh: format!(
+                                "预检发现 {} 个文件存在合并冲突，Apply 时将暂停并进入三方冲突解决器。",
+                                conflicts.len()
+                            ),
+                            predicted_conflicts: conflicts,
+                            diff_summary: vec![],
+                            created_commit_hash: None,
+                            explanation,
+                        });
+                    }
+                }
+                if mt.code != 0 {
+                    return Err(GitError::CommandFailed {
+                        code: mt.code,
+                        stderr: mt.stderr,
+                        stdout: mt.stdout,
                     });
                 }
 
@@ -621,11 +642,19 @@ impl SimulationEngine {
                     let oid = if let Some(v) = state.refs.get(sp) {
                         v.clone()
                     } else {
-                        self.adapter
-                            .run(repo_path, &["rev-parse", "--verify", sp], &odb_envs)?
-                            .stdout
-                            .trim()
-                            .to_string()
+                        let rev = self.adapter.run_allow_exit(
+                            repo_path,
+                            &["rev-parse", "--verify", sp],
+                            &odb_envs,
+                        )?;
+                        if rev.code != 0 {
+                            return Ok(invalid_step(
+                                op,
+                                explanation,
+                                &format!("起点引用 `{}` 不存在或无效。", sp),
+                            ));
+                        }
+                        rev.stdout.trim().to_string()
                     };
                     state.refs.insert(branch.clone(), oid);
                 }
@@ -932,5 +961,24 @@ mod tests {
 
         let res = engine.simulate_plan(dir, &ops).unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
+    }
+
+    #[test]
+    fn invalid_start_point_marks_step_invalid_instead_of_crashing() {
+        let (tmp, adapter) = setup_diverged_repo(false);
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+        let ops = vec![GitOperation {
+            id: "1".into(),
+            worktree_path: dir.to_path_buf(),
+            kind: OperationKind::BranchCreate {
+                name: "feat/new".into(),
+                start_point: "nonexistent-ref".into(),
+            },
+        }];
+
+        let res = engine.simulate_plan(dir, &ops).unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        assert!(!res.can_apply);
     }
 }

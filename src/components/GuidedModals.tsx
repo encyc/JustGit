@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MergeStrategy } from "../types/git";
 import { useJustGitStore } from "../store/useJustGitStore";
 
@@ -49,6 +49,14 @@ export function MergeModal({ isOpen, onClose }: ModalProps) {
   const [targetBranch, setTargetBranch] = useState(defaultTarget);
   const [strategy, setStrategy] = useState<MergeStrategy>("noFf");
   const [squashMessage, setSquashMessage] = useState("");
+
+  useEffect(() => {
+    if (isOpen) {
+      setTargetBranch(defaultTarget);
+      setSourceBranch(defaultSource);
+      setSquashMessage("");
+    }
+  }, [isOpen, defaultTarget, defaultSource]);
 
   if (!isOpen) return null;
 
@@ -194,10 +202,17 @@ export function MergeModal({ isOpen, onClose }: ModalProps) {
 
 export function BranchCreateModal({ isOpen, onClose }: ModalProps) {
   const { snapshot, activeWorktreePath, addOperation } = useJustGitStore();
+  const defaultStart =
+    snapshot?.branches.find((b) => b.isCurrent)?.name ?? snapshot?.branches[0]?.name ?? "main";
   const [name, setName] = useState("");
-  const [startPoint, setStartPoint] = useState(
-    snapshot?.branches.find((b) => b.isCurrent)?.name ?? "main"
-  );
+  const [startPoint, setStartPoint] = useState(defaultStart);
+
+  useEffect(() => {
+    if (isOpen) {
+      setName("");
+      setStartPoint(defaultStart);
+    }
+  }, [isOpen, defaultStart]);
 
   if (!isOpen) return null;
 
@@ -246,6 +261,13 @@ export function WorktreeAddModal({ isOpen, onClose }: ModalProps) {
   const [path, setPath] = useState(repoPath ? `${repoPath}-wt` : "");
   const [branch, setBranch] = useState("");
   const [createBranch, setCreateBranch] = useState(true);
+
+  useEffect(() => {
+    if (isOpen) {
+      setPath(repoPath ? `${repoPath}-wt` : "");
+      setBranch("");
+    }
+  }, [isOpen, repoPath]);
 
   if (!isOpen) return null;
 

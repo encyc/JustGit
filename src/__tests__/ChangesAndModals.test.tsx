@@ -116,4 +116,40 @@ describe("ChangesView & Guided Merge Modal", () => {
       squashMessage: "feat: squash feat/a",
     });
   });
+
+  it("MergeModal initializes defaults when opened after snapshot loads", () => {
+    useJustGitStore.setState({ snapshot: null });
+    const { rerender } = render(<MergeModal isOpen={false} onClose={vi.fn()} />);
+
+    useJustGitStore.setState({
+      snapshot: {
+        repoPath: "/repo",
+        commonDir: "/repo/.git",
+        worktrees: [],
+        branches: [
+          { name: "master", headOid: "1", isCurrent: true, checkedOutIn: "/repo" },
+          { name: "feat/x", headOid: "2", isCurrent: false },
+        ],
+        commits: [],
+        activeStatus: {
+          branch: "master",
+          headOid: "1",
+          ahead: 0,
+          behind: 0,
+          files: [],
+          hasConflicts: false,
+          operationInProgress: "none",
+        },
+        recovery: null,
+      },
+    });
+    rerender(<MergeModal isOpen={true} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "加入操作计划" }));
+    expect(useJustGitStore.getState().planQueue).toHaveLength(1);
+    expect(useJustGitStore.getState().planQueue[0].kind).toMatchObject({
+      type: "merge",
+      sourceBranch: "feat/x",
+      targetBranch: "master",
+    });
+  });
 });

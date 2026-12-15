@@ -31,12 +31,17 @@ impl AppState {
         let journal_dir = app_data_dir.join("journals");
 
         let store_clone = log_store.clone();
+        let adapter_clone = adapter.clone();
         let hook = Arc::new(move |ev: crate::exec::ExecutedCommandEvent| {
             let cmd = format!("git {}", ev.args.join(" "));
+            let normalized_repo = adapter_clone
+                .get_common_dir(&ev.repo_path)
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|_| ev.repo_path.to_string_lossy().to_string());
             let _ = store_clone.append(CommandLogEntry {
                 id: Uuid::new_v4().to_string(),
                 timestamp: Utc::now().to_rfc3339(),
-                repo_path: ev.repo_path.to_string_lossy().to_string(),
+                repo_path: normalized_repo,
                 op_kind: ev.op_kind,
                 summary_zh: ev.summary_zh,
                 command: cmd,
@@ -82,7 +87,18 @@ pub async fn open_repository(
     state: State<'_, AppState>,
 ) -> Result<RepoSnapshot, String> {
     let path = PathBuf::from(&repo_path);
-    state.watcher.watch(path.clone(), app_handle);
+    let mut watch_roots = vec![path.clone()];
+    if let Ok(common_dir) = state.adapter.get_common_dir(&path) {
+        watch_roots.push(common_dir);
+    }
+    if let Ok(wts) = state.adapter.list_worktrees(&path) {
+        for wt in wts {
+            if !wt.is_bare {
+                watch_roots.push(wt.path);
+            }
+        }
+    }
+    state.watcher.watch(watch_roots, repo_path, app_handle);
     build_snapshot(&state, &path, None).await
 }
 
@@ -260,8 +276,16 @@ pub fn query_cli_logs(
     limit: Option<usize>,
     state: State<'_, AppState>,
 ) -> Result<Vec<CommandLogEntry>, String> {
+    let normalized = repo_path.and_then(|rp| {
+        state
+            .adapter
+            .get_common_dir(&PathBuf::from(&rp))
+            .ok()
+            .map(|p| p.to_string_lossy().to_string())
+            .or(Some(rp))
+    });
     state
         .log_store
-        .query(repo_path.as_deref(), search.as_deref(), limit.unwrap_or(100))
+        .query(normalized.as_deref(), search.as_deref(), limit.unwrap_or(100))
         .map_err(|e| e.to_string())
 }

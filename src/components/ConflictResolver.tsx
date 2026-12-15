@@ -35,7 +35,7 @@ export function ConflictResolver() {
 
   useEffect(() => {
     void loadConflicts();
-  }, [worktreePath]);
+  }, [worktreePath, execution?.currentIndex, execution?.sessionId]);
 
   useEffect(() => {
     if (!worktreePath || !selectedFile) {

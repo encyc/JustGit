@@ -481,6 +481,19 @@ impl GitAdapter {
     }
 
     pub fn get_file_diff(&self, worktree_path: &Path, file_path: &str, staged: bool) -> Result<String, GitError> {
+        let rel_path = Path::new(file_path);
+        if rel_path.is_absolute()
+            || rel_path.components().any(|c| {
+                matches!(
+                    c,
+                    std::path::Component::ParentDir
+                        | std::path::Component::RootDir
+                        | std::path::Component::Prefix(_)
+                )
+            })
+        {
+            return Err(GitError::ParseError(format!("非法文件路径: {}", file_path)));
+        }
         let mut args = vec!["diff"];
         if staged {
             args.push("--cached");
@@ -491,8 +504,11 @@ impl GitAdapter {
         if !out.stdout.is_empty() {
             return Ok(out.stdout);
         }
+        if staged {
+            return Ok(String::new());
+        }
         // Check if untracked file -> render synthetic diff preview
-        let full = worktree_path.join(file_path);
+        let full = worktree_path.join(rel_path);
         if full.is_file() {
             if let Ok(content) = std::fs::read_to_string(&full) {
                 let lines: Vec<String> = content.lines().map(|l| format!("+{}", l)).collect();
@@ -559,5 +575,27 @@ mod tests {
         assert_eq!(branches.len(), 2);
         assert_eq!(worktrees.len(), 2);
         assert!(worktrees.iter().any(|w| w.branch.as_deref() == Some("feat/a")));
+    }
+
+    #[test]
+    fn get_file_diff_rejects_path_traversal_and_shows_staged_diff() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "v1\n").unwrap();
+        adapter.run(dir, &["add", "a.txt"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        assert!(adapter.get_file_diff(dir, "../etc/passwd", false).is_err());
+        assert!(adapter.get_file_diff(dir, "/etc/passwd", false).is_err());
+
+        std::fs::write(dir.join("a.txt"), "v2\n").unwrap();
+        adapter.run(dir, &["add", "a.txt"], &[]).unwrap();
+        let diff = adapter.get_file_diff(dir, "a.txt", true).unwrap();
+        assert!(diff.contains("-v1"));
+        assert!(diff.contains("+v2"));
     }
 }

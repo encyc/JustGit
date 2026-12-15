@@ -24,10 +24,16 @@ export function ChangesView() {
       setDiffText("");
       return;
     }
-    void getFileDiff(activeWorktreePath, activeFile, false)
+    const entry = files.find((f) => f.path === activeFile);
+    const isStagedOnly =
+      !!entry &&
+      entry.indexStatus !== "." &&
+      entry.indexStatus !== "?" &&
+      entry.worktreeStatus === ".";
+    void getFileDiff(activeWorktreePath, activeFile, isStagedOnly)
       .then(setDiffText)
       .catch(() => setDiffText(""));
-  }, [activeWorktreePath, activeFile]);
+  }, [activeWorktreePath, activeFile, files]);
 
   const toggleFile = (path: string) => {
     setSelected((prev) =>
