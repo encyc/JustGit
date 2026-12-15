@@ -61,6 +61,14 @@ pub fn run() {
             commands::github::gh_pr_view,
             commands::github::gh_pr_diff,
             commands::github::gh_pr_prefill,
+            commands::github::gh_pr_create,
+            commands::github::gh_pr_comment,
+            commands::github::gh_pr_resolve_thread,
+            commands::github::gh_pr_review,
+            commands::github::gh_pr_merge,
+            commands::github::gh_pr_close,
+            commands::github::gh_pr_reopen,
+            commands::github::gh_pr_ready,
             commands::github::open_external,
         ])
         .run(tauri::generate_context!())

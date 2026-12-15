@@ -802,6 +802,124 @@ pub fn diff(client: &GhClient, cwd: &Path, number: u64) -> Result<String, ApiErr
     Ok(out.stdout)
 }
 
+fn run_args(client: &GhClient, cwd: &Path, args: &[String]) -> Result<(), ApiError> {
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    client.run(&refs, cwd)?;
+    Ok(())
+}
+
+pub fn create(client: &GhClient, cwd: &Path, input: &PrCreateInput) -> Result<PrSummary, ApiError> {
+    let args = create_args(input);
+    run_args(client, cwd, &args)?;
+    for_branch(client, cwd, &input.head)?
+        .ok_or_else(|| parse_failed("created pull request not found for branch"))
+}
+
+pub fn review(
+    client: &GhClient,
+    cwd: &Path,
+    number: u64,
+    verdict: &str,
+    body: Option<&str>,
+) -> Result<(), ApiError> {
+    let args = review_args(number, verdict, body)?;
+    run_args(client, cwd, &args)
+}
+
+pub fn comment_argv(
+    repo: &GhRepoInfo,
+    number: u64,
+    input: &PrCommentInput,
+) -> Result<Vec<String>, ApiError> {
+    if input.reply_to_comment_id.is_some() || input.path.is_some() || input.line.is_some() {
+        inline_comment_args(repo, number, input)
+    } else {
+        Ok(general_comment_args(number, &input.body))
+    }
+}
+
+pub fn comment(
+    client: &GhClient,
+    cwd: &Path,
+    repo: &GhRepoInfo,
+    number: u64,
+    input: &PrCommentInput,
+) -> Result<(), ApiError> {
+    let args = comment_argv(repo, number, input)?;
+    run_args(client, cwd, &args)
+}
+
+pub fn resolve_thread(
+    client: &GhClient,
+    cwd: &Path,
+    thread_id: &str,
+    resolved: bool,
+) -> Result<(), ApiError> {
+    let args = resolve_thread_args(thread_id, resolved);
+    run_args(client, cwd, &args)
+}
+
+fn delete_branch_after(
+    client: &GhClient,
+    cwd: &Path,
+    repo: &GhRepoInfo,
+    head_branch: &str,
+) -> Result<Vec<String>, ApiError> {
+    let args = delete_remote_branch_args(repo, head_branch);
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let Err(error) = client.run(&refs, cwd) {
+        let detail = error.detail.unwrap_or_default();
+        return Err(ApiError::new("gh_command_failed")
+            .with_detail(format!("merged but branch delete failed: {detail}")));
+    }
+    Ok(args)
+}
+
+pub fn merge(
+    client: &GhClient,
+    cwd: &Path,
+    repo: &GhRepoInfo,
+    number: u64,
+    method: &str,
+    delete_branch: bool,
+    head_branch: &str,
+) -> Result<Vec<Vec<String>>, ApiError> {
+    let merge_argv = merge_args(number, method)?;
+    run_args(client, cwd, &merge_argv)?;
+    let mut executed = vec![merge_argv];
+    if delete_branch {
+        executed.push(delete_branch_after(client, cwd, repo, head_branch)?);
+    }
+    Ok(executed)
+}
+
+pub fn close(
+    client: &GhClient,
+    cwd: &Path,
+    repo: &GhRepoInfo,
+    number: u64,
+    delete_branch: bool,
+    head_branch: &str,
+) -> Result<Vec<Vec<String>>, ApiError> {
+    let close_argv = close_args(number);
+    run_args(client, cwd, &close_argv)?;
+    let mut executed = vec![close_argv];
+    if delete_branch {
+        executed.push(delete_branch_after(client, cwd, repo, head_branch)?);
+    }
+    Ok(executed)
+}
+
+pub fn reopen(client: &GhClient, cwd: &Path, number: u64) -> Result<(), ApiError> {
+    let args = reopen_args(number);
+    run_args(client, cwd, &args)
+}
+
+pub fn ready(client: &GhClient, cwd: &Path, number: u64) -> Result<(), ApiError> {
+    let args = ready_args(number);
+    run_args(client, cwd, &args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1056,5 +1174,105 @@ mod tests {
         let (c, fake) = client(vec![crate::github::test_support::ok(patch)]);
         assert_eq!(diff(&c, Path::new("/repo"), 12).unwrap(), patch);
         assert_eq!(fake.last_call(), diff_args(12));
+    }
+
+    #[test]
+    fn merge_never_passes_delete_branch_flag() {
+        let (c, fake) = client(vec![
+            crate::github::test_support::ok(""),
+            crate::github::test_support::ok(""),
+        ]);
+        let executed = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x").unwrap();
+        let calls = fake.calls.lock().unwrap().clone();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0], vec!["pr", "merge", "12", "--squash"]);
+        assert_eq!(calls[1], delete_remote_branch_args(&repo(), "feat/x"));
+        assert!(calls.iter().all(|call| !call.iter().any(|arg| arg == "--delete-branch")));
+        assert_eq!(executed.len(), 2);
+    }
+
+    #[test]
+    fn merge_without_delete_branch_runs_single_command() {
+        let (c, fake) = client(vec![crate::github::test_support::ok("")]);
+        merge(&c, Path::new("/repo"), &repo(), 12, "squash", false, "feat/x").unwrap();
+        assert_eq!(fake.calls.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn merge_failure_does_not_delete_branch() {
+        let (c, fake) = client(vec![
+            crate::github::test_support::fail(1, "protected branch"),
+            crate::github::test_support::ok(""),
+        ]);
+        let err = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x").unwrap_err();
+        assert_eq!(err.code, "gh_command_failed");
+        assert!(err.detail.unwrap_or_default().contains("protected branch"));
+        assert_eq!(fake.calls.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn delete_failure_reports_merged_but_delete_failed() {
+        let (c, _) = client(vec![
+            crate::github::test_support::ok(""),
+            crate::github::test_support::fail(1, "404 Not Found"),
+        ]);
+        let err = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x").unwrap_err();
+        assert_eq!(err.code, "gh_command_failed");
+        assert!(err.detail.unwrap_or_default().starts_with("merged but branch delete failed"));
+    }
+
+    #[test]
+    fn comment_routes_general_inline_and_reply() {
+        let (c, fake) = client(vec![
+            crate::github::test_support::ok(""),
+            crate::github::test_support::ok(""),
+            crate::github::test_support::ok(""),
+        ]);
+        let general = PrCommentInput { body: "hi".into(), commit_id: None, path: None, line: None, side: None, reply_to_comment_id: None };
+        comment(&c, Path::new("/repo"), &repo(), 12, &general).unwrap();
+        let inline = PrCommentInput { body: "nit".into(), commit_id: Some("sha".into()), path: Some("a.ts".into()), line: Some(2), side: Some("RIGHT".into()), reply_to_comment_id: None };
+        comment(&c, Path::new("/repo"), &repo(), 12, &inline).unwrap();
+        let reply = PrCommentInput { body: "fixed".into(), commit_id: None, path: None, line: None, side: None, reply_to_comment_id: Some(99) };
+        comment(&c, Path::new("/repo"), &repo(), 12, &reply).unwrap();
+        let calls = fake.calls.lock().unwrap().clone();
+        assert_eq!(calls[0], general_comment_args(12, "hi"));
+        assert_eq!(calls[1], inline_comment_args(&repo(), 12, &inline).unwrap());
+        assert_eq!(calls[2], reply_comment_args(&repo(), 12, 99, "fixed"));
+    }
+
+    #[test]
+    fn review_and_resolve_and_ready_argv() {
+        let (c, fake) = client(vec![
+            crate::github::test_support::ok(""),
+            crate::github::test_support::ok(""),
+            crate::github::test_support::ok(""),
+            crate::github::test_support::ok(""),
+            crate::github::test_support::ok(""),
+        ]);
+        review(&c, Path::new("/repo"), 12, "approve", Some("lgtm")).unwrap();
+        resolve_thread(&c, Path::new("/repo"), "T1", true).unwrap();
+        resolve_thread(&c, Path::new("/repo"), "T1", false).unwrap();
+        ready(&c, Path::new("/repo"), 12).unwrap();
+        reopen(&c, Path::new("/repo"), 12).unwrap();
+        let calls = fake.calls.lock().unwrap().clone();
+        assert_eq!(calls[0], review_args(12, "approve", Some("lgtm")).unwrap());
+        assert_eq!(calls[1], resolve_thread_args("T1", true));
+        assert_eq!(calls[2], resolve_thread_args("T1", false));
+        assert_eq!(calls[3], ready_args(12));
+        assert_eq!(calls[4], reopen_args(12));
+    }
+
+    #[test]
+    fn create_returns_created_pr_summary() {
+        let (c, fake) = client(vec![
+            crate::github::test_support::ok("https://github.com/o/r/pull/12\n"),
+            crate::github::test_support::ok(SUMMARY_JSON),
+        ]);
+        let input = PrCreateInput { base: "main".into(), head: "feat/login".into(), title: "T".into(), body: "B".into(), draft: false };
+        let pr = create(&c, Path::new("/repo"), &input).unwrap();
+        assert_eq!(pr.number, 12);
+        let calls = fake.calls.lock().unwrap().clone();
+        assert_eq!(calls[0], create_args(&input));
+        assert_eq!(calls[1], for_branch_args("feat/login"));
     }
 }
