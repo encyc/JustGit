@@ -1,8 +1,9 @@
 name: release
 
-# Six installers, one per platform/architecture. A tag push publishes them to
-# the GitHub Release; a manual run is a dry run that only uploads installers to
-# the run page.
+# Six installers, one per platform/architecture, plus the signed updater
+# manifest (latest.json) that lets installed apps update themselves in place.
+# A tag push publishes to the GitHub Release; a manual run is a dry run that
+# only uploads installers to the run page.
 
 on:
   push:
@@ -61,6 +62,22 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # `createUpdaterArtifacts` fails the build outright when no signing key is
+      # present, so it is only switched on by the leg that can actually sign.
+      - name: Decide the bundler arguments
+        id: signer
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "enabled=1" >> "$GITHUB_OUTPUT"
+            echo 'extra=--config {"bundle":{"createUpdaterArtifacts":true}}' >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=" >> "$GITHUB_OUTPUT"
+            echo "extra=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Tag must match the project version
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
@@ -84,6 +101,8 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tauriScript: pnpm tauri
           # An empty tagName keeps a manual run a dry run: it builds and uploads
@@ -101,14 +120,42 @@ jobs:
 
             Requirements: Git >= 2.38; `gh` >= 2.40 for the GitHub pull-request area.
             macOS builds are unsigned: right-click the app and choose Open the first time.
+          includeUpdaterJson: false
           args: >-
             --target ${{ matrix.target }}
             --bundles ${{ matrix.bundles }}
+            ${{ steps.signer.outputs.extra }}
 
       - name: Verify the macOS bundle
         if: startsWith(matrix.os, 'macos')
         shell: bash
-        run: test -d "src-tauri/target/${{ matrix.target }}/release/bundle/macos/JustGit.app"
+        run: |
+          test -d "src-tauri/target/${{ matrix.target }}/release/bundle/macos/JustGit.app"
+          if [ "${{ steps.signer.outputs.enabled }}" = "1" ]; then
+            test -f "src-tauri/target/${{ matrix.target }}/release/bundle/macos/JustGit.app.tar.gz"
+            test -f "src-tauri/target/${{ matrix.target }}/release/bundle/macos/JustGit.app.tar.gz.sig"
+          fi
+
+      # One fragment per leg; the `latest` job merges them into latest.json.
+      # Letting six parallel legs each write latest.json loses platforms to the
+      # last writer.
+      - name: Write the updater fragment
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signer.outputs.enabled == '1'
+        shell: bash
+        run: |
+          python3 .github/scripts/updater-fragment.py \
+            --target "${{ matrix.target }}" \
+            --tag "${GITHUB_REF_NAME}" \
+            --bundle-dir "src-tauri/target/${{ matrix.target }}/release/bundle" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --out "fragment-${{ matrix.target }}.json"
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signer.outputs.enabled == '1'
+        with:
+          name: updater-${{ matrix.target }}
+          path: fragment-${{ matrix.target }}.json
+          if-no-files-found: error
 
       - name: Upload installers for a dry run
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
@@ -122,3 +169,53 @@ jobs:
             src-tauri/target/**/release/bundle/appimage/*.AppImage
             src-tauri/target/**/release/bundle/deb/*.deb
           if-no-files-found: error
+
+  latest:
+    name: latest.json
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+    steps:
+      - uses: actions/download-artifact@v4
+        if: env.KEY != ''
+        with:
+          pattern: updater-*
+          path: fragments
+          merge-multiple: true
+
+      - name: Merge the fragments into latest.json
+        if: env.KEY != ''
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, pathlib
+
+          fragments = [json.loads(path.read_text()) for path in pathlib.Path("fragments").glob("*.json")]
+          platforms = {item["platform"]: {"signature": item["signature"], "url": item["url"]} for item in fragments}
+          expected = {"darwin-aarch64", "darwin-x86_64", "linux-aarch64", "linux-x86_64", "windows-aarch64", "windows-x86_64"}
+          missing = sorted(expected - set(platforms))
+          if missing:
+              raise SystemExit(f"latest.json would lose these platforms: {missing}")
+          version = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          payload = {
+              "version": version,
+              "pub_date": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": platforms,
+          }
+          pathlib.Path("latest.json").write_text(json.dumps(payload, indent=2) + "\n")
+          print(json.dumps(sorted(platforms)))
+          PY
+          gh release upload "${GITHUB_REF_NAME}" latest.json --clobber -R "${GITHUB_REPOSITORY}"
+
+      # Without a key there is nothing to sign, so the release ships installers
+      # only; say so in the notes.
+      - name: Note that this release cannot self-update
+        if: env.KEY == ''
+        shell: bash
+        run: |
+          gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json body --jq .body > body.md
+          printf '\n\n> This build carries no update signature, so in-app updates are off for it.\n' >> body.md
+          gh release edit "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --notes-file body.md

@@ -56,11 +56,13 @@ remote-only branch delete, fork PRs protected), close, reopen and mark ready.
 Settings → GitHub manages `gh` accounts: in-app device-flow login, multi-account
 switching, logout with confirmation, credential-source and missing-scope hints.
 
-**Settings and i18n.** A settings modal (Appearance, Diff & Preview, Git
+**Settings, updates and i18n.** A settings modal (Appearance, Diff & Preview, Git
 behaviour, GitHub, Command log, About, current project/worktree) persisted to
 `~/.justgit/settings.json`; dark / light / follow-system themes; full
 Chinese / English UI; the backend returns structured message codes so both
-languages stay in sync.
+languages stay in sync. Settings → About checks the signed update manifest
+(`latest.json` in the latest GitHub release), downloads and installs the new
+version in place and restarts the app — no reinstall.
 
 **Safety rules.** No implicit stash, no automatic push, no force push; all git
 and `gh` invocations are argv-only (no shell); destructive actions ask for
@@ -108,8 +110,11 @@ sign in from Settings → GitHub).
 
 Push a `v*` tag to build and publish installers for all six targets via
 [`.github/workflows/release.yml`](.github/workflows/release.yml); a manual run
-of that workflow is a dry run that only uploads installers to the run page. The
-tag must match the version in `package.json`, `src-tauri/tauri.conf.json` and
+of that workflow is a dry run that only uploads installers to the run page.
+Besides the installers, the workflow signs each platform's updater artifact
+with `TAURI_SIGNING_PRIVATE_KEY` and publishes `latest.json`, which installed
+apps read from `releases/latest/download/latest.json`. The tag must match the
+version in `package.json`, `src-tauri/tauri.conf.json` and
 `src-tauri/Cargo.toml`.
 
 ```bash

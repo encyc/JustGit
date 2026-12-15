@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import * as api from "../api/tauri";
+import * as updaterApi from "../api/updater";
+import type { UpdateInfo } from "../api/updater";
 import { formatApiError, pickMessage } from "../i18n";
 import { baseName } from "../utils/paths";
 import { defaultTargetFor } from "../workspace/intent";
@@ -75,6 +77,15 @@ function isApiError(value: unknown, code: string): boolean {
   );
 }
 
+export type UpdatePhase =
+  | "idle"
+  | "checking"
+  | "available"
+  | "downloading"
+  | "downloaded"
+  | "upToDate"
+  | "error";
+
 interface JustGitState {
   gitVersion: GitVersion | null;
   gitVersionError: string | null;
@@ -135,6 +146,13 @@ interface JustGitState {
   loadCliLogs: (search?: string) => Promise<void>;
   settingsError: string | null;
   clearSettingsError: () => void;
+  updatePhase: UpdatePhase;
+  updateInfo: UpdateInfo | null;
+  updateProgress: number | null;
+  updateError: string | null;
+  checkForUpdate: (silent?: boolean) => Promise<void>;
+  installUpdate: () => Promise<void>;
+  relaunchForUpdate: () => Promise<void>;
   clearError: () => void;
   clearToast: () => void;
 }
@@ -198,6 +216,10 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     staleWarning: null,
     errorBanner: null,
     settingsError: null,
+    updatePhase: "idle" as UpdatePhase,
+    updateInfo: null as UpdateInfo | null,
+    updateProgress: null as number | null,
+    updateError: null as string | null,
     toast: null,
 
     checkVersion: async () => {
@@ -301,6 +323,65 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
 
     clearSettingsError: () => {
       if (get().settingsError !== null) set({ settingsError: null });
+    },
+
+    checkForUpdate: async (silent = false) => {
+      if (get().updatePhase === "checking" || get().updatePhase === "downloading") {
+        return;
+      }
+      set({ updatePhase: "checking", updateError: null });
+      try {
+        const info = await updaterApi.checkForUpdate();
+        if (info) {
+          set({
+            updatePhase: "available",
+            updateInfo: info,
+            updateProgress: null,
+          });
+        } else {
+          set({
+            updatePhase: silent ? "idle" : "upToDate",
+            updateInfo: null,
+            updateProgress: null,
+          });
+        }
+      } catch (e) {
+        set(
+          silent
+            ? { updatePhase: "idle" as UpdatePhase }
+            : {
+                updatePhase: "error" as UpdatePhase,
+                updateError: formatApiError(e, get().settings.global.locale),
+              }
+        );
+      }
+    },
+
+    installUpdate: async () => {
+      if (!get().updateInfo) return;
+      set({ updatePhase: "downloading", updateProgress: null, updateError: null });
+      try {
+        await updaterApi.downloadAndInstallUpdate((ratio) =>
+          set({ updateProgress: ratio })
+        );
+        set({ updatePhase: "downloaded", updateProgress: 1 });
+      } catch (e) {
+        set({
+          updatePhase: "error",
+          updateError: formatApiError(e, get().settings.global.locale),
+        });
+      }
+    },
+
+    relaunchForUpdate: async () => {
+      try {
+        await updaterApi.relaunchApp();
+      } catch (e) {
+        set({
+          updatePhase: "error",
+          updateError: formatApiError(e, get().settings.global.locale),
+        });
+      }
     },
 
     setCliLogExpanded: (expanded) => set({ cliLogExpanded: expanded }),

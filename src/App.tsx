@@ -106,6 +106,7 @@ export default function App() {
   useEffect(() => {
     void checkVersion();
     void loadSettings();
+    void useJustGitStore.getState().checkForUpdate(true);
     let unlisten: (() => void) | undefined;
     void listen<RepoChangedEvent>("repo-changed", (event) => {
       const paths = Array.isArray(event?.payload?.paths)

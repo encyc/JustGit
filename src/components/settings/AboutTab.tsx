@@ -3,11 +3,21 @@ import { useJustGitStore } from "../../store/useJustGitStore";
 import { useI18n } from "../../i18n/useI18n";
 import { getSettingsPath } from "../../api/tauri";
 import { SettingRow } from "./controls";
-
-const APP_VERSION = "0.1.0";
+import pkg from "../../../package.json";
 
 export function AboutTab() {
-  const { gitVersion, resetGlobalSettings, settings } = useJustGitStore();
+  const {
+    gitVersion,
+    resetGlobalSettings,
+    settings,
+    updatePhase,
+    updateInfo,
+    updateProgress,
+    updateError,
+    checkForUpdate,
+    installUpdate,
+    relaunchForUpdate,
+  } = useJustGitStore();
   const { t } = useI18n();
   const [settingsPath, setSettingsPath] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -33,6 +43,35 @@ export function AboutTab() {
     ? `${gitVersion.major}.${gitVersion.minor}.${gitVersion.patch}`
     : "—";
 
+  const updateStatus = (() => {
+    switch (updatePhase) {
+      case "checking":
+        return t("settings.about.updateChecking");
+      case "upToDate":
+        return t("settings.about.updateUpToDate");
+      case "available":
+        return t("settings.about.updateAvailable", {
+          version: updateInfo?.version ?? "—",
+          current: updateInfo?.currentVersion ?? pkg.version,
+        });
+      case "downloading":
+        return updateProgress == null
+          ? t("settings.about.updateDownloadingUnknown")
+          : t("settings.about.updateDownloading", {
+              percent: String(Math.round(updateProgress * 100)),
+            });
+      case "downloaded":
+        return t("settings.about.updateDownloaded");
+      case "error":
+        return t("settings.about.updateFailed", { detail: updateError ?? "" });
+      default:
+        return t("settings.about.updateIdle");
+    }
+  })();
+
+  const updateBusy =
+    updatePhase === "checking" || updatePhase === "downloading";
+
   const handleConfirm = async () => {
     const ok = await resetGlobalSettings();
     setConfirming(false);
@@ -52,7 +91,52 @@ export function AboutTab() {
       </SettingRow>
 
       <SettingRow label={t("settings.about.appVersion")}>
-        <span className="text-xs text-ink-muted font-mono">{APP_VERSION}</span>
+        <span className="text-xs text-ink-muted font-mono">{pkg.version}</span>
+      </SettingRow>
+
+      <SettingRow label={t("settings.about.update")}>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            data-testid="update-status"
+            className={`text-[11px] ${
+              updatePhase === "error" ? "text-danger" : "text-ink-muted"
+            }`}
+          >
+            {updateStatus}
+          </span>
+          {updatePhase === "available" && (
+            <button
+              type="button"
+              data-testid="update-install"
+              disabled={updateBusy}
+              onClick={() => void installUpdate()}
+              className="px-2.5 py-1 rounded-[3px] text-[11px] bg-lane-0 hover:bg-sky-300 text-canvas font-semibold transition cursor-pointer disabled:opacity-50"
+            >
+              {t("settings.about.updateInstall")}
+            </button>
+          )}
+          {updatePhase === "downloaded" && (
+            <button
+              type="button"
+              data-testid="update-relaunch"
+              onClick={() => void relaunchForUpdate()}
+              className="px-2.5 py-1 rounded-[3px] text-[11px] bg-lane-0 hover:bg-sky-300 text-canvas font-semibold transition cursor-pointer"
+            >
+              {t("settings.about.updateRelaunch")}
+            </button>
+          )}
+          {updatePhase !== "downloaded" && (
+            <button
+              type="button"
+              data-testid="update-check"
+              disabled={updateBusy}
+              onClick={() => void checkForUpdate()}
+              className="px-2.5 py-1 rounded-[3px] text-[11px] bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer disabled:opacity-50"
+            >
+              {t("settings.about.updateCheck")}
+            </button>
+          )}
+        </div>
       </SettingRow>
 
       <div className="pt-4 border-t border-subtle space-y-2">

@@ -42,9 +42,10 @@ stash 面板；所有远端写操作都走计划预览。
 远端分支，fork PR 有保护）、关闭、重开、标记可审阅。设置 → GitHub 管理 `gh` 账号：应用内设备码登录、
 多账号切换、带确认的登出、凭据来源与缺失 scope 提示。
 
-**设置与国际化。** 设置弹窗（外观、Diff 与预览、Git 行为、GitHub、命令日志、关于、当前项目 / Worktree）
-持久化到 `~/.justgit/settings.json`；深色 / 浅色 / 跟随系统主题；中英文完整双语，后端返回结构化消息码
-保证两种语言同步。
+**设置、更新与国际化。** 设置弹窗（外观、Diff 与预览、Git 行为、GitHub、命令日志、关于、当前项目 /
+Worktree）持久化到 `~/.justgit/settings.json`；深色 / 浅色 / 跟随系统主题；中英文完整双语，后端返回
+结构化消息码保证两种语言同步。设置 → 关于 可以检查签名后的更新清单（最新 GitHub Release 里的
+`latest.json`），原地下载安装新版本并重启，无需重新安装。
 
 **安全规则。** 不做隐式 stash、不自动 push、不 force push；所有 git 与 `gh` 调用都走 argv（不经 shell）；
 破坏性操作二次确认；写入失败会把界面状态回滚到已保存的值。
@@ -87,7 +88,9 @@ cargo test --manifest-path src-tauri/Cargo.toml       # Rust 测试（假 gh run
 ## 发版
 
 推送 `v*` 标签，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会为六个目标构建并发布
-安装包；手动触发该工作流是 dry run，只把安装包上传到运行页面。标签必须与 `package.json`、
+安装包；手动触发该工作流是 dry run，只把安装包上传到运行页面。除安装包外，工作流会用
+`TAURI_SIGNING_PRIVATE_KEY` 为每个平台的更新包签名并发布 `latest.json`，已安装的应用从
+`releases/latest/download/latest.json` 读取它来原地更新。标签必须与 `package.json`、
 `src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 中的版本号一致。
 
 ```bash
