@@ -133,6 +133,12 @@ export interface RemoteBranchInfo {
   headOid: string;
 }
 
+export interface FileContentPreview {
+  exists: boolean;
+  binary: boolean;
+  content: string | null;
+}
+
 export interface StashEntry {
   index: number;
   refname: string;

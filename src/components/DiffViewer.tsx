@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, FileDiff } from "lucide-react";
+import { ChevronRight, Eye, FileDiff } from "lucide-react";
 import { getCommitDiff, getFileDiff } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
@@ -8,6 +8,7 @@ import {
   sideBySideRows,
   type DiffLine,
 } from "../utils/diff";
+import { FilePreviewPane } from "./FilePreviewPane";
 
 function lineClass(type: DiffLine["type"]): string {
   if (type === "add") return "diff-line-add";
@@ -44,6 +45,7 @@ export function DiffViewer() {
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"inline" | "split">("inline");
   const [fullFile, setFullFile] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const selectedPath = selectedFile?.path ?? null;
 
@@ -218,11 +220,26 @@ export function DiffViewer() {
                 {t("diff.sideBySide")}
               </button>
             </div>
+            <div className="w-px h-3 bg-subtle mx-0.5" />
+            <button
+              onClick={() => setPreviewOpen((v) => !v)}
+              aria-pressed={previewOpen}
+              title={t("diff.previewToggleTitle")}
+              className={`h-[18px] px-2 rounded-[2px] flex items-center gap-1 transition cursor-pointer ${
+                previewOpen
+                  ? "bg-accent text-white"
+                  : "text-ink-muted hover:text-ink hover:bg-elevated"
+              }`}
+            >
+              <Eye className="w-3 h-3" />
+              <span>{t("diff.previewToggle")}</span>
+            </button>
           </div>
         )}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-auto bg-canvas">
+      <div className="flex-1 min-h-0 min-w-0 flex">
+        <div className="flex-1 min-w-0 min-h-0 overflow-auto bg-canvas">
         {!selectedFile ? (
           <div className="h-full flex flex-col items-center justify-center gap-2 text-ink-dim">
             <FileDiff className="w-9 h-9 opacity-50" />
@@ -319,6 +336,10 @@ export function DiffViewer() {
               </div>
             ))}
           </div>
+        )}
+        </div>
+        {previewOpen && selectedFile && (
+          <FilePreviewPane onClose={() => setPreviewOpen(false)} />
         )}
       </div>
     </section>

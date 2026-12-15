@@ -33,6 +33,8 @@ pub fn run() {
             commands::get_file_diff,
             commands::get_commit_files,
             commands::get_commit_diff,
+            commands::get_worktree_file_content,
+            commands::get_commit_file_content,
             commands::explain_git_operation,
             commands::simulate_plan,
             commands::apply_plan,

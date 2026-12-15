@@ -119,6 +119,14 @@ pub struct RemoteBranchInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FileContentPreview {
+    pub exists: bool,
+    pub binary: bool,
+    pub content: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StashEntry {
     pub index: u32,
     pub refname: String,
@@ -603,6 +611,92 @@ impl GitAdapter {
         Ok(out.stdout)
     }
 
+    fn validate_relative_file_path(file_path: &str) -> Result<(), GitError> {
+        let rel_path = Path::new(file_path);
+        if rel_path.is_absolute()
+            || rel_path.components().any(|c| {
+                matches!(
+                    c,
+                    std::path::Component::ParentDir
+                        | std::path::Component::RootDir
+                        | std::path::Component::Prefix(_)
+                )
+            })
+        {
+            return Err(GitError::ParseError(format!(
+                "invalid file path: {}",
+                file_path
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn get_worktree_file_content(
+        &self,
+        worktree_path: &Path,
+        file_path: &str,
+    ) -> Result<FileContentPreview, GitError> {
+        Self::validate_relative_file_path(file_path)?;
+        let full = worktree_path.join(file_path);
+        if !full.is_file() {
+            return Ok(FileContentPreview {
+                exists: false,
+                binary: false,
+                content: None,
+            });
+        }
+        let bytes = std::fs::read(&full)?;
+        if bytes.contains(&0) {
+            return Ok(FileContentPreview {
+                exists: true,
+                binary: true,
+                content: None,
+            });
+        }
+        match String::from_utf8(bytes) {
+            Ok(content) => Ok(FileContentPreview {
+                exists: true,
+                binary: false,
+                content: Some(content),
+            }),
+            Err(_) => Ok(FileContentPreview {
+                exists: true,
+                binary: true,
+                content: None,
+            }),
+        }
+    }
+
+    pub fn get_commit_file_content(
+        &self,
+        repo_path: &Path,
+        commit_hash: &str,
+        file_path: &str,
+    ) -> Result<FileContentPreview, GitError> {
+        Self::validate_relative_file_path(file_path)?;
+        let spec = format!("{}:{}", commit_hash, file_path);
+        let out = self.run_allow_exit(repo_path, &["cat-file", "-p", &spec], &[])?;
+        if out.code != 0 {
+            return Ok(FileContentPreview {
+                exists: false,
+                binary: false,
+                content: None,
+            });
+        }
+        if out.stdout.contains('\0') || out.stdout.contains('\u{FFFD}') {
+            return Ok(FileContentPreview {
+                exists: true,
+                binary: true,
+                content: None,
+            });
+        }
+        Ok(FileContentPreview {
+            exists: true,
+            binary: false,
+            content: Some(out.stdout),
+        })
+    }
+
     pub fn list_remotes(&self, repo_path: &Path) -> Result<Vec<String>, GitError> {
         let out = self.run_allow_exit(repo_path, &["remote"], &[])?;
         if out.code != 0 {
@@ -819,6 +913,52 @@ mod tests {
         assert!(commit_full.contains("\n line1\n"));
         assert!(commit_full.contains("\n line10\n"));
         assert!(commit_full.contains("+changed5\n"));
+    }
+
+    #[test]
+    fn file_content_preview_reads_worktree_and_commit_versions() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("note.md"), "# v1\n").unwrap();
+        std::fs::write(dir.join("blob.bin"), [0u8, 1, 2, 3]).unwrap();
+        adapter.run(dir, &["add", "."], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+        let head = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
+
+        std::fs::write(dir.join("note.md"), "# v2\n").unwrap();
+        let wt = adapter.get_worktree_file_content(dir, "note.md").unwrap();
+        assert!(wt.exists);
+        assert!(!wt.binary);
+        assert_eq!(wt.content.as_deref(), Some("# v2\n"));
+
+        let old = adapter
+            .get_commit_file_content(dir, &head, "note.md")
+            .unwrap();
+        assert_eq!(old.content.as_deref(), Some("# v1\n"));
+
+        let bin = adapter
+            .get_commit_file_content(dir, &head, "blob.bin")
+            .unwrap();
+        assert!(bin.exists);
+        assert!(bin.binary);
+        assert!(bin.content.is_none());
+
+        let missing = adapter
+            .get_commit_file_content(dir, &head, "missing.txt")
+            .unwrap();
+        assert!(!missing.exists);
+        assert!(adapter
+            .get_worktree_file_content(dir, "../etc/passwd")
+            .is_err());
     }
 
     #[test]

@@ -14,6 +14,8 @@ vi.mock("../api/tauri", () => ({
   getFileDiff: vi.fn(),
   getCommitFiles: vi.fn(),
   getCommitDiff: vi.fn(),
+  getWorktreeFileContent: vi.fn(),
+  getCommitFileContent: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -167,6 +169,36 @@ describe("DiffViewer", () => {
         true
       )
     );
+  });
+
+  it("opens and closes the file preview pane for commit files", async () => {
+    vi.mocked(tauriApi.getCommitFileContent).mockResolvedValue({
+      exists: true,
+      binary: false,
+      content: "# Preview Title\n\nHello **world**\n",
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "commit", hash: "bbb2222cccc", path: "a.md" },
+    });
+    render(<DiffViewer />);
+    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+
+    const toggle = screen.getByRole("button", { name: "预览" });
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(tauriApi.getCommitFileContent).toHaveBeenCalledWith(
+        "/repo",
+        "bbb2222cccc",
+        "a.md"
+      )
+    );
+    expect(screen.getByTestId("file-preview-pane")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Preview Title" })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("关闭预览"));
+    expect(screen.queryByTestId("file-preview-pane")).not.toBeInTheDocument();
   });
 
   it("handles binary and empty diffs", async () => {

@@ -18,6 +18,8 @@ vi.mock("../api/tauri", () => ({
   getFileDiff: vi.fn(),
   getCommitFiles: vi.fn(),
   getCommitDiff: vi.fn(),
+  getWorktreeFileContent: vi.fn(),
+  getCommitFileContent: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),

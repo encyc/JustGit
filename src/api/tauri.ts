@@ -7,6 +7,7 @@ import type {
   ConflictResolution,
   ConflictStages,
   ExecutionSnapshot,
+  FileContentPreview,
   GitOperation,
   GitVersion,
   OperationExplanation,
@@ -53,6 +54,19 @@ export const getCommitFiles = (
   commitHash: string
 ): Promise<CommitFileEntry[]> =>
   invoke("get_commit_files", { repoPath, commitHash });
+
+export const getWorktreeFileContent = (
+  worktreePath: string,
+  filePath: string
+): Promise<FileContentPreview> =>
+  invoke("get_worktree_file_content", { worktreePath, filePath });
+
+export const getCommitFileContent = (
+  repoPath: string,
+  commitHash: string,
+  filePath: string
+): Promise<FileContentPreview> =>
+  invoke("get_commit_file_content", { repoPath, commitHash, filePath });
 
 export const getCommitDiff = (
   repoPath: string,

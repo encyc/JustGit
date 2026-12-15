@@ -2,8 +2,8 @@ use crate::cli_explain::explain_operation;
 use crate::conflict::{ConflictFileSummary, ConflictManager, ConflictResolution, ConflictStages};
 use crate::exec::{ExecutionSnapshot, PlanExecutor};
 use crate::git::{
-    BranchInfo, CommitFileEntry, CommitNode, GitAdapter, GitVersion, RemoteBranchInfo,
-    RepoLockRegistry, StashEntry, WorktreeInfo, WorktreeStatus,
+    BranchInfo, CommitFileEntry, CommitNode, FileContentPreview, GitAdapter, GitVersion,
+    RemoteBranchInfo, RepoLockRegistry, StashEntry, WorktreeInfo, WorktreeStatus,
 };
 use crate::i18n::ApiError;
 use crate::log::{CliLogStore, CommandLogEntry};
@@ -267,6 +267,31 @@ pub fn get_commit_diff(
             &file_path,
             full_context.unwrap_or(false),
         )
+        .map_err(ApiError::from)
+}
+
+#[tauri::command]
+pub fn get_worktree_file_content(
+    worktree_path: String,
+    file_path: String,
+    state: State<'_, AppState>,
+) -> Result<FileContentPreview, ApiError> {
+    state
+        .adapter
+        .get_worktree_file_content(&PathBuf::from(worktree_path), &file_path)
+        .map_err(ApiError::from)
+}
+
+#[tauri::command]
+pub fn get_commit_file_content(
+    repo_path: String,
+    commit_hash: String,
+    file_path: String,
+    state: State<'_, AppState>,
+) -> Result<FileContentPreview, ApiError> {
+    state
+        .adapter
+        .get_commit_file_content(&PathBuf::from(repo_path), &commit_hash, &file_path)
         .map_err(ApiError::from)
 }
 
