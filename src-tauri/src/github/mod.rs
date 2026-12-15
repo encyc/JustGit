@@ -289,7 +289,7 @@ impl GhRunner for DefaultGhRunner {
         cancel: &AtomicBool,
         timeout_secs: u64,
     ) -> Result<GhOutput, GhRunError> {
-        use std::io::{BufRead, BufReader, Read, Write};
+        use std::io::{BufRead, BufReader, Write};
         use std::process::{Command, Stdio};
 
         let mut child = Command::new(binary)
@@ -304,27 +304,43 @@ impl GhRunner for DefaultGhRunner {
         let stdout = child.stdout.take().expect("piped stdout");
         let stderr = child.stderr.take().expect("piped stderr");
 
+        // gh writes its interactive prompts (device code, "Press Enter", errors) to
+        // stderr, so both streams are streamed line by line into the same channel.
         let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let out_tx = tx.clone();
         let out_reader = std::thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
+            let mut collected = String::new();
             let mut buf = String::new();
             loop {
                 buf.clear();
                 match reader.read_line(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(_) => {
+                        collected.push_str(&buf);
                         let line = buf.trim_end_matches(['\n', '\r']).to_string();
-                        if tx.send(line).is_err() {
-                            break;
-                        }
+                        let _ = out_tx.send(line);
                     }
                 }
             }
+            collected
         });
         let err_reader = std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let _ = BufReader::new(stderr).read_to_end(&mut buf);
-            buf
+            let mut reader = BufReader::new(stderr);
+            let mut collected = String::new();
+            let mut buf = String::new();
+            loop {
+                buf.clear();
+                match reader.read_line(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        collected.push_str(&buf);
+                        let line = buf.trim_end_matches(['\n', '\r']).to_string();
+                        let _ = tx.send(line);
+                    }
+                }
+            }
+            collected
         });
 
         let deadline = Instant::now() + Duration::from_secs(timeout_secs.max(1));
@@ -359,6 +375,7 @@ impl GhRunner for DefaultGhRunner {
             let _ = child.kill();
             let _ = child.wait();
             let _ = out_reader.join();
+            let _ = err_reader.join();
             return Err(error);
         }
 
@@ -381,12 +398,15 @@ impl GhRunner for DefaultGhRunner {
                 Err(e) => return Err(GhRunError::Spawn(e.to_string())),
             }
         };
-        let _ = out_reader.join();
-        let stderr_buf = err_reader.join().unwrap_or_default();
+        let stdout_collected = out_reader.join().unwrap_or_default();
+        let stderr_collected = err_reader.join().unwrap_or_default();
+        if collected.trim().is_empty() {
+            collected = stdout_collected.clone();
+        }
         Ok(GhOutput {
             code: status.code().unwrap_or(-1),
             stdout: collected,
-            stderr: String::from_utf8_lossy(&stderr_buf).to_string(),
+            stderr: stderr_collected,
         })
     }
 }
@@ -573,6 +593,47 @@ mod tests {
         )]);
         let err = c.run(&["pr", "list"], Path::new(".")).unwrap_err();
         assert_eq!(err.code, "gh_not_authenticated");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn prompted_runner_streams_stderr_lines_and_detects_code() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("justgit-gh-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("fake-gh.sh");
+        std::fs::write(
+            &script,
+            "#!/bin/sh\nprintf '! First copy your one-time code: 41E3-DF15\\nOpen this URL: https://github.com/login/device\\n' >&2\nprintf 'auth ok\\n'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let seen = std::sync::Mutex::new(Vec::<String>::new());
+        let on_line = |line: &str| seen.lock().unwrap().push(line.to_string());
+        let out = DefaultGhRunner
+            .run_prompted(
+                &script,
+                &[],
+                &dir,
+                &on_line,
+                "Press Enter",
+                "\n",
+                &AtomicBool::new(false),
+                5,
+            )
+            .unwrap();
+        let lines = seen.into_inner().unwrap();
+        assert!(
+            lines.iter().any(|l| parse_login_code_for_test(l).as_deref() == Some("41E3-DF15")),
+            "code line must reach on_line: {lines:?}"
+        );
+        assert!(out.stderr.contains("one-time code: 41E3-DF15"));
+        assert!(out.stdout.contains("auth ok"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn parse_login_code_for_test(line: &str) -> Option<String> {
+        crate::github::auth::parse_login_code(line)
     }
 
     #[test]
