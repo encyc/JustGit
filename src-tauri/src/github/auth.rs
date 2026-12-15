@@ -234,7 +234,7 @@ pub fn switch(client: &GhClient, host: &str, login: &str) -> Result<AuthStatus, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::github::GhRunner;
+    use crate::github::{GhOutput, GhRunner};
     use std::collections::VecDeque;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
