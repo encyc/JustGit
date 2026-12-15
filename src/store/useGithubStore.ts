@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useJustGitStore } from "./useJustGitStore";
 import * as ghApi from "../api/github";
 import type { ApiError } from "../types/git";
 import type {
@@ -187,3 +188,8 @@ export const useGithubStore = create<GithubState>((set, get) => ({
 
   reset: () => set({ ...initialState }),
 }));
+
+/** gh remote writes are recorded in the CLI log store; reload it so the log drawer shows them. */
+export function reloadCliLogs(): void {
+  void useJustGitStore.getState().loadCliLogs();
+}

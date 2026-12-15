@@ -5,6 +5,11 @@ import { PrMergeBox } from "../components/github/PrMergeBox";
 import { useGithubStore } from "../store/useGithubStore";
 import * as ghApi from "../api/github";
 import { prDetail } from "./helpers";
+import * as tauriApi from "../api/tauri";
+
+vi.mock("../api/tauri", () => ({
+  queryCliLogs: vi.fn().mockResolvedValue([]),
+}));
 
 vi.mock("../api/github", () => ({
   ghStatus: vi.fn(),
@@ -33,6 +38,7 @@ vi.mock("../api/github", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
   useGithubStore.getState().reset();
   vi.mocked(ghApi.ghRepoInfo).mockResolvedValue({
     host: "github.com",
@@ -56,6 +62,15 @@ describe("PrMergeBox", () => {
         mergeStateStatus: "CLEAN",
       }),
     });
+    vi.mocked(ghApi.ghPrView).mockResolvedValue(
+      prDetail({
+        number: 12,
+        headRefName: "feat/login",
+        state: "MERGED",
+        mergeable: "MERGEABLE",
+        mergeStateStatus: "CLEAN",
+      })
+    );
     render(<PrMergeBox worktreePath="/repo" />);
     fireEvent.click(screen.getByRole("button", { name: "合并 PR" }));
     expect(screen.getByTestId("pr-merge-confirm")).toBeInTheDocument();
@@ -70,6 +85,10 @@ describe("PrMergeBox", () => {
       )
     );
     await waitFor(() => expect(ghApi.ghPrView).toHaveBeenCalled());
+    await waitFor(() => expect(tauriApi.queryCliLogs).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(useGithubStore.getState().detail?.state).toBe("MERGED")
+    );
   });
 
   it("disables merging and explains why when the PR is not mergeable", () => {

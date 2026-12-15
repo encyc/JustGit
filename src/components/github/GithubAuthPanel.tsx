@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useGithubStore } from "../../store/useGithubStore";
+import { reloadCliLogs, useGithubStore } from "../../store/useGithubStore";
 import * as ghApi from "../../api/github";
 import { useI18n } from "../../i18n/useI18n";
 import type { DictKey } from "../../i18n";
@@ -63,6 +63,7 @@ export function GithubAuthPanel() {
     try {
       await ghApi.ghAuthLogin(loginHost);
       await loadStatus();
+      reloadCliLogs();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -76,6 +77,7 @@ export function GithubAuthPanel() {
     try {
       await ghApi.ghAuthSwitch(host, login);
       await loadStatus();
+      reloadCliLogs();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -90,6 +92,7 @@ export function GithubAuthPanel() {
       await ghApi.ghAuthLogout(confirmLogout.host, confirmLogout.login);
       setConfirmLogout(null);
       await loadStatus();
+      reloadCliLogs();
     } catch (e) {
       setError(errorText(e));
       setConfirmLogout(null);
@@ -262,9 +265,20 @@ export function GithubAuthPanel() {
                   {copied === loginCode ? t("github.copied") : t("github.copy")}
                 </button>
               </div>
-              <p className="text-[10px] text-ink-dim">
-                {t("github.loginFallback")}
-              </p>
+              <div className="flex items-center gap-1.5">
+                <p className="text-[10px] text-ink-dim">
+                  {t("github.loginFallback")}
+                </p>
+                <button
+                  type="button"
+                  className={smallBtn}
+                  onClick={() => copyText("gh auth login")}
+                >
+                  {copied === "gh auth login"
+                    ? t("github.copied")
+                    : t("github.copy")}
+                </button>
+              </div>
             </div>
           )}
         </div>

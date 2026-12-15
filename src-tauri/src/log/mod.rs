@@ -78,7 +78,8 @@ impl CliLogStore {
         let search_lc = search.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
         let filtered = entries
             .into_iter()
-            .filter(|e| repo_path.is_none_or(|rp| e.repo_path == rp))
+            // "-" marks app-level commands (e.g. gh auth) with no repo; show them in every repo view.
+            .filter(|e| repo_path.is_none_or(|rp| e.repo_path == rp || e.repo_path == "-"))
             .filter(|e| {
                 search_lc.as_ref().is_none_or(|q| {
                     e.command.to_lowercase().contains(q)
@@ -100,6 +101,30 @@ impl CliLogStore {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn query_includes_repo_agnostic_entries_marked_with_dash() {
+        let tmp = TempDir::new().unwrap();
+        let store = CliLogStore::new(tmp.path().join("cli_logs.jsonl"));
+        for (id, repo) in [("1", "/repo/a"), ("2", "-")] {
+            store
+                .append(CommandLogEntry {
+                    id: id.into(),
+                    timestamp: "2026-12-15T10:00:00Z".into(),
+                    repo_path: repo.into(),
+                    op_kind: "gh_auth_login".into(),
+                    summary: Message::new("gh.log.authLogin"),
+                    command: "gh auth login".into(),
+                    args: vec!["auth".into(), "login".into()],
+                    exit_code: 0,
+                    duration_ms: 5,
+                })
+                .unwrap();
+        }
+        let res = store.query(Some("/repo/a"), None, 10).unwrap();
+        let ids: Vec<_> = res.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["2", "1"]);
+    }
 
     #[test]
     fn append_and_query_filters_by_repo_and_keyword_in_reverse_chronological_order() {

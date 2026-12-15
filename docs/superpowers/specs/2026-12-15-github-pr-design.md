@@ -211,8 +211,8 @@ Tauri 命令放 `src-tauri/src/commands/github.rs`（`lib.rs` 注册）：
 | `gh_pr_comment(worktree_path, number, input) -> ()` | 写；`input: { body, commitId?, path?, line?, side?, replyToCommentId? }`；无 `path/line` 且无 `replyToCommentId` → `gh pr comment <n> --body`；带 `replyToCommentId` → REST `pulls/{n}/comments/{id}/replies`；否则 `pulls/{n}/comments`（`commitId` 取详情里的 `headRefOid`） |
 | `gh_pr_resolve_thread(worktree_path, threadId, resolved) -> ()` | 写（GraphQL `resolveReviewThread`/`unresolveReviewThread`） |
 | `gh_pr_review(worktree_path, number, verdict, body?) -> ()` | 写；`verdict: "approve" \| "requestChanges" \| "comment"` |
-| `gh_pr_merge(worktree_path, number, method, deleteBranch) -> ()` | 写；`method: "merge" \| "squash" \| "rebase"`；**不传 `--delete-branch`**（它会删本地分支并 checkout/pull base）；`deleteBranch` 为 true 时合并成功后再 `gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/<head>` 只删远端分支（fork PR 跳过，见 §2） |
-| `gh_pr_close(worktree_path, number, deleteBranch) -> ()` | 写；同上，删分支只走 API 删远端 |
+| `gh_pr_merge(worktree_path, number, method, deleteBranch, headBranch) -> ()` | 写；`method: "merge" \| "squash" \| "rebase"`；**不传 `--delete-branch`**（它会删本地分支并 checkout/pull base）；`deleteBranch` 为 true 时合并成功后再 `gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/<headBranch>` 只删远端分支（fork PR 跳过，见 §2）；`headBranch` 由前端从详情 `headRefName` 传入（后端不额外查一次 PR） |
+| `gh_pr_close(worktree_path, number, deleteBranch, headBranch) -> ()` | 写；同上，删分支只走 API 删远端，`headBranch` 含义同 `gh_pr_merge` |
 | `gh_pr_reopen(worktree_path, number) -> ()` | 写 |
 | `gh_pr_ready(worktree_path, number) -> ()` | 写 |
 | — 已移除 | `gh_pr_checks`：checks 从 `gh pr view` 的 `statusCheckRollup` 推导，不单独调 |
@@ -222,8 +222,10 @@ Tauri 命令放 `src-tauri/src/commands/github.rs`（`lib.rs` 注册）：
   - `gh_not_installed`、`gh_too_old`（param `required`）、`gh_not_authenticated`、`gh_not_github_repo`
   - `gh_command_failed`（`detail` = stderr 首 300 字符）、`gh_timeout`、`gh_parse_failed`
   - `gh_no_pr`（分支没有 PR，仅 `gh_pr_view` 用；列表查询返回空不算错）
+  - `gh_cancelled`（应用内登录被用户取消，子进程已结束）
+  - `gh_invalid_url`（`open_external` 拒绝非 http/https 链接）
   - 业务拒绝（无权限、不可合并、必须审阅等）一律走 `gh_command_failed` + `detail`（gh 的 human stderr 信息量足够，不逐一枚举）。
-- 日志：写命令经现有 hook 风格写入 `CliLogStore`（`command = "gh ..."`，`args` 为 gh 参数，`op_kind` = `gh_auth_login` / `gh_pr_create` / …，`repo_path` 归一化为 commonDir；auth 命令用空 repo_path 或 `"-"`）。
+- 日志：写命令经现有 hook 风格写入 `CliLogStore`（`command = "gh ..."`，`args` 为 gh 参数，`op_kind` = `gh_auth_login` / `gh_pr_create` / …，`repo_path` 归一化为 commonDir；auth 命令用 `"-"`；`CliLogStore::query` 在按仓库过滤时同时返回 `repo_path == "-"` 的应用级条目，使 auth 写操作也出现在任一仓库的日志抽屉中）。
 
 ### 5.6 前端结构
 
@@ -235,19 +237,19 @@ Tauri 命令放 `src-tauri/src/commands/github.rs`（`lib.rs` 注册）：
 
 ### 5.7 验收清单
 
-- [ ] 未装 `gh` / 版本低于 2.40.0 / 未登录 / 非 GitHub 仓库：GitHub 区域显示对应说明与去处按钮，其他功能不受影响。
-- [ ] 设置「GitHub」tab 显示 gh 版本、各 host 账号、活跃标记、凭据来源、scopes；缺 `repo` scope 有提示。
-- [ ] 应用内登录：显示一次性码并可复制、浏览器被打开、完成后账号出现在列表并可切为活跃；中途取消会结束进程；终端备选命令可复制。
-- [ ] `gh` 不在 PATH（模拟打包应用的启动 PATH）但装在 `/opt/homebrew/bin/gh` 时仍能识别为已安装。
-- [ ] 切换多账号后活跃标记改变；登出有确认弹窗且文案说明不会吊销远端 token。
-- [ ] 侧栏 PR 列表按状态过滤、刷新、显示检查汇总点；当前分支有 PR 时侧栏和状态栏显示徽章，无 PR 显示「创建 PR」。
-- [ ] PR 详情三个子视图（讨论/文件/提交）正确渲染：描述与评论 markdown 渲染；文件 diff 复用现有 Inline/Split 与 minimap；检查列表显示名称与状态并可点开链接。
-- [ ] 创建 PR：预填标题/正文（含模板与 commit 列表）、base 可选、可 draft；创建后打开 PR 标签；正文可编辑后提交；当前分支没推到远端时提交被拦下并提示先 push。
-- [ ] 审阅：批准/请求修改/评论提交成功并刷新详情；行内评论能贴到指定行（含 LEFT/RIGHT 与 reply），已有线程显示且可 resolve/unresolve。
-- [ ] 合并：可选 merge/squash/rebase 与删分支（只删远端分支，本地分支与 worktree 不受影响），二次确认，成功后状态变为 MERGED；不可合并时按钮禁用并显示原因；关闭/重开、draft→ready 可用。
-- [ ] 每条远端写在 CLI 日志抽屉中出现（含退出码与耗时）；读操作不产生日志。
-- [ ] 失败路径：网络失败/无权限/不可合并时操作处有内联错误 + 可重试，表单内容不丢。
-- [ ] `cargo test` / `npx vitest run` / `npx tsc --noEmit` / `pnpm build` 全绿；`gh` 解析与 argv 组装为纯函数单测（假 runner），不依赖真实网络。
+- [x] 未装 `gh` / 版本低于 2.40.0 / 未登录 / 非 GitHub 仓库：GitHub 区域显示对应说明与去处按钮，其他功能不受影响。
+- [x] 设置「GitHub」tab 显示 gh 版本、各 host 账号、活跃标记、凭据来源、scopes；缺 `repo` scope 有提示。
+- [x] 应用内登录：显示一次性码并可复制、浏览器被打开、完成后账号出现在列表并可切为活跃；中途取消会结束进程；终端备选命令可复制。
+- [x] `gh` 不在 PATH（模拟打包应用的启动 PATH）但装在 `/opt/homebrew/bin/gh` 时仍能识别为已安装。
+- [x] 切换多账号后活跃标记改变；登出有确认弹窗且文案说明不会吊销远端 token。
+- [x] 侧栏 PR 列表按状态过滤、刷新、显示检查汇总点；当前分支有 PR 时侧栏和状态栏显示徽章，无 PR 显示「创建 PR」。
+- [x] PR 详情三个子视图（讨论/文件/提交）正确渲染：描述与评论 markdown 渲染；文件 diff 复用现有 Inline/Split 与 minimap；检查列表显示名称与状态并可点开链接。
+- [x] 创建 PR：预填标题/正文（含模板与 commit 列表）、base 可选、可 draft；创建后打开 PR 标签；正文可编辑后提交；当前分支没推到远端时提交被拦下并提示先 push。
+- [x] 审阅：批准/请求修改/评论提交成功并刷新详情；行内评论能贴到指定行（含 LEFT/RIGHT 与 reply），已有线程显示且可 resolve/unresolve。
+- [x] 合并：可选 merge/squash/rebase 与删分支（只删远端分支，本地分支与 worktree 不受影响），二次确认，成功后状态变为 MERGED；不可合并时按钮禁用并显示原因；关闭/重开、draft→ready 可用。
+- [x] 每条远端写在 CLI 日志抽屉中出现（含退出码与耗时）；读操作不产生日志。
+- [x] 失败路径：网络失败/无权限/不可合并时操作处有内联错误 + 可重试，表单内容不丢。
+- [x] `cargo test` / `npx vitest run` / `npx tsc --noEmit` / `pnpm build` 全绿；`gh` 解析与 argv 组装为纯函数单测（假 runner），不依赖真实网络。
 
 ## 6. 留给实现者
 

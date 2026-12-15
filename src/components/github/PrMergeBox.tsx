@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useGithubStore } from "../../store/useGithubStore";
+import { reloadCliLogs, useGithubStore } from "../../store/useGithubStore";
 import * as ghApi from "../../api/github";
 import { useI18n } from "../../i18n/useI18n";
 import type { MergeMethod } from "../../types/github";
@@ -43,6 +43,7 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
   const afterWrite = async () => {
     await refreshActivePr(worktreePath);
     void loadPrs(worktreePath);
+    reloadCliLogs();
   };
 
   const handleMerge = async () => {

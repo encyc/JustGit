@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useGithubStore } from "../../store/useGithubStore";
+import { reloadCliLogs, useGithubStore } from "../../store/useGithubStore";
 import * as ghApi from "../../api/github";
 import { useI18n } from "../../i18n/useI18n";
 import type { PrThread } from "../../types/github";
@@ -46,6 +46,7 @@ export function InlineCommentBox({
       });
       setBody("");
       await refreshActivePr(worktreePath);
+      reloadCliLogs();
       onDone();
     } catch (e) {
       setError(errorText(e));
@@ -111,6 +112,7 @@ export function PrThreadBlock({
     try {
       await ghApi.ghPrResolveThread(worktreePath, thread.id, !thread.isResolved);
       await refreshActivePr(worktreePath);
+      reloadCliLogs();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -131,6 +133,7 @@ export function PrThreadBlock({
       setReply("");
       setReplyOpen(false);
       await refreshActivePr(worktreePath);
+      reloadCliLogs();
     } catch (e) {
       setError(errorText(e));
     } finally {

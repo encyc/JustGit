@@ -1,10 +1,12 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { useGithubStore } from "../../store/useGithubStore";
 import { useJustGitStore } from "../../store/useJustGitStore";
 import { useI18n } from "../../i18n/useI18n";
 import { splitPrDiff } from "../../utils/prDiff";
 import { parseUnifiedDiff } from "../../utils/diff";
 import { DiffContent } from "../DiffContent";
+import { DiffOverviewBar } from "../DiffOverviewBar";
+import { useDiffOverview } from "../useDiffOverview";
 import { InlineCommentBox, PrThreadBlock } from "./PrCommentBox";
 import type { DiffLine } from "../../utils/diff";
 
@@ -25,6 +27,16 @@ export function PrFilesPane({
   const currentPath = selectedPath ?? files[0]?.path ?? null;
   const patch = currentPath ? patches.get(currentPath) ?? "" : "";
   const parsed = useMemo(() => parseUnifiedDiff(patch), [patch]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const {
+    metrics,
+    bands,
+    visibleLines,
+    updateScrollMetrics,
+    jumpToRatio,
+  } = useDiffOverview(scrollRef, contentRef, [patch, currentPath, viewMode]);
+  const showOverview = Boolean(currentPath) && !parsed.isBinary && parsed.hunks.length > 0;
 
   const outdatedThreads = (detail?.threads ?? []).filter(
     (thread) => thread.line == null
@@ -110,7 +122,12 @@ export function PrFilesPane({
           );
         })}
       </ul>
-      <div className="flex-1 min-w-0 min-h-0 overflow-auto">
+      <div className="flex-1 min-w-0 min-h-0 flex">
+        <div
+          ref={scrollRef}
+          onScroll={updateScrollMetrics}
+          className="flex-1 min-w-0 min-h-0 overflow-auto"
+        >
         {outdatedThreads.length > 0 && detail && (
           <div data-testid="pr-outdated-threads" className="pt-1">
             <div className="px-3 text-[10px] uppercase tracking-[0.04em] text-ink-dim">
@@ -132,11 +149,24 @@ export function PrFilesPane({
               parsed={parsed}
               viewMode={viewMode}
               renderAfterLine={renderAfterLine}
+              contentRef={contentRef}
             />
           ) : (
             <p className="p-3 text-xs text-ink-dim">{t("github.fileNoDiff")}</p>
           )
         ) : null}
+        </div>
+        {showOverview && (
+          <DiffOverviewBar
+            markers={bands}
+            scrollTop={metrics.scrollTop}
+            clientHeight={metrics.clientHeight}
+            scrollHeight={metrics.scrollHeight}
+            visibleLines={visibleLines}
+            onJumpRatio={jumpToRatio}
+            title={t("diff.overviewTitle")}
+          />
+        )}
       </div>
     </div>
   );

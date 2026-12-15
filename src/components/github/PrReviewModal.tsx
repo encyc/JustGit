@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useGithubStore } from "../../store/useGithubStore";
+import { reloadCliLogs, useGithubStore } from "../../store/useGithubStore";
 import * as ghApi from "../../api/github";
 import { useI18n } from "../../i18n/useI18n";
 import type { ReviewVerdict } from "../../types/github";
@@ -32,6 +32,7 @@ export function PrReviewModal({
         body.trim() ? body.trim() : undefined
       );
       await refreshActivePr(worktreePath);
+      reloadCliLogs();
       onClose();
     } catch (e) {
       setError(errorText(e));

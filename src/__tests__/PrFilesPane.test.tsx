@@ -72,3 +72,18 @@ describe("PrFilesPane", () => {
     expect(screen.getByText(/没有可显示的 diff/)).toBeInTheDocument();
   });
 });
+
+describe("PrFilesPane minimap", () => {
+  it("renders the diff overview bar beside the PR file diff", () => {
+    useGithubStore.setState({
+      activePrTab: 12,
+      detail: prDetail({
+        number: 12,
+        files: [{ path: "a.ts", additions: 1, deletions: 0 }],
+      }),
+      diffText: "diff --git a/a.ts b/a.ts\n@@ -0,0 +1 @@\n+const a = 1;\n",
+    });
+    render(<PrFilesPane worktreePath="/repo" />);
+    expect(screen.getByTestId("diff-overview")).toBeInTheDocument();
+  });
+});

@@ -76,6 +76,48 @@ function Conversation({ detail }: { detail: PrDetail }) {
       {!detail.body.trim() && entries.length === 0 && (
         <p className="text-xs text-ink-dim">{t("github.noConversation")}</p>
       )}
+      {detail.checks.length > 0 && (
+        <div data-testid="pr-checks" className="space-y-1">
+          <div className="text-[10px] uppercase tracking-[0.04em] text-ink-dim">
+            {t("github.checks.title")}
+          </div>
+          <ul className="space-y-0.5">
+            {detail.checks.map((check) => (
+              <li
+                key={`${check.name}-${check.link ?? ""}`}
+                className="flex items-center gap-1.5 text-[11px]"
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                    check.bucket === "pass"
+                      ? "bg-[#73c991]"
+                      : check.bucket === "fail"
+                        ? "bg-[#f14c4c]"
+                        : check.bucket === "pending"
+                          ? "bg-[#e2c08d]"
+                          : "bg-ink-dim/40"
+                  }`}
+                />
+                <span className="text-ink truncate">{check.name}</span>
+                <span className="text-[10px] text-ink-dim">
+                  {check.state.toLowerCase()}
+                </span>
+                {check.link && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void ghApi.openExternal(check.link!).catch(() => {});
+                    }}
+                    className="text-[10px] text-lane-0 hover:underline cursor-pointer"
+                  >
+                    {t("github.checks.open")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

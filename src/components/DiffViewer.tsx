@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Eye, FileDiff } from "lucide-react";
 import { fetchDiff } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
@@ -9,12 +9,7 @@ import { parseUnifiedDiff } from "../utils/diff";
 import { FilePreviewPane } from "./FilePreviewPane";
 import { DiffOverviewBar } from "./DiffOverviewBar";
 import { DiffContent } from "./DiffContent";
-import {
-  buildOverviewBands,
-  visibleLineRange,
-  type OverviewBand,
-  type OverviewRowMeasure,
-} from "../utils/overview";
+import { useDiffOverview } from "./useDiffOverview";
 
 
 export function DiffViewer() {
@@ -36,19 +31,8 @@ export function DiffViewer() {
     settings.global.diffScope === "full"
   );
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [scrollMetrics, setScrollMetrics] = useState({
-    scrollTop: 0,
-    clientHeight: 0,
-    scrollHeight: 0,
-  });
-  const [overviewBands, setOverviewBands] = useState<OverviewBand[]>([]);
-  const [visibleLines, setVisibleLines] = useState<{
-    start: number;
-    end: number;
-  } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const rowsRef = useRef<OverviewRowMeasure[]>([]);
 
   const selectedPath = selectedFile?.path ?? null;
 
@@ -105,77 +89,19 @@ export function DiffViewer() {
 
   const parsed = useMemo(() => parseUnifiedDiff(rawDiff), [rawDiff]);
 
-  const updateScrollMetrics = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setScrollMetrics({
-      scrollTop: el.scrollTop,
-      clientHeight: el.clientHeight,
-      scrollHeight: el.scrollHeight,
-    });
-    setVisibleLines(
-      visibleLineRange(rowsRef.current, el.scrollTop, el.clientHeight)
-    );
-  }, []);
-
-  /** Measure the rendered diff rows so markers, thumb and line range share pixels. */
-  const measureOverview = useCallback(() => {
-    const wrapper = contentRef.current;
-    if (!wrapper) return;
-    const wrapperRect = wrapper.getBoundingClientRect();
-    const nodes = wrapper.querySelectorAll<HTMLElement>(
-      '[data-testid="diff-line"], [data-testid="diff-split-row"], .diff-line-hunk'
-    );
-    rowsRef.current = Array.from(nodes).map((el) => {
-      const rect = el.getBoundingClientRect();
-      const kind = el.dataset.kind;
-      const line = el.dataset.line ? Number(el.dataset.line) : NaN;
-      return {
-        top: rect.top - wrapperRect.top,
-        height: rect.height,
-        kind:
-          kind === "add" || kind === "del" || kind === "change" ? kind : null,
-        newLine: Number.isFinite(line) ? line : null,
-      };
-    });
-    setOverviewBands(buildOverviewBands(rowsRef.current, wrapperRect.height));
-  }, []);
-
-  useEffect(() => {
-    measureOverview();
-    updateScrollMetrics();
-    const el = scrollRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      measureOverview();
-      updateScrollMetrics();
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [
-    measureOverview,
+  const {
+    metrics: scrollMetrics,
+    bands: overviewBands,
+    visibleLines,
     updateScrollMetrics,
+    jumpToRatio: handleOverviewJump,
+  } = useDiffOverview(scrollRef, contentRef, [
     rawDiff,
     viewMode,
     fullFile,
     loading,
     previewOpen,
   ]);
-
-  const handleOverviewJump = useCallback(
-    (ratio: number) => {
-      const el = scrollRef.current;
-      if (!el) return;
-      const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
-      const target = Math.max(
-        0,
-        Math.min(maxScroll, ratio * el.scrollHeight - el.clientHeight / 2)
-      );
-      el.scrollTop = target;
-      updateScrollMetrics();
-    },
-    [updateScrollMetrics]
-  );
 
   const pathSegments = selectedPath
     ? selectedPath.replace(/\\/g, "/").split("/").filter(Boolean)

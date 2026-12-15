@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useGithubStore } from "../../store/useGithubStore";
+import { reloadCliLogs, useGithubStore } from "../../store/useGithubStore";
 import * as ghApi from "../../api/github";
 import { useI18n } from "../../i18n/useI18n";
 
@@ -64,6 +64,7 @@ export function PrCreateModal({
         body,
         draft,
       });
+      reloadCliLogs();
       await openPr(worktreePath, created.number);
       void loadPrs(worktreePath);
       onClose();

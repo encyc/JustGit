@@ -88,6 +88,28 @@ describe("PR review", () => {
     await waitFor(() => expect(ghApi.ghPrView).toHaveBeenCalled());
   });
 
+  it("shows the error inline and keeps the modal open when review submission fails", async () => {
+    vi.mocked(ghApi.ghPrReview).mockRejectedValue({
+      code: "gh_command_failed",
+      detail: "403 forbidden",
+    });
+    useGithubStore.setState({
+      activePrTab: 12,
+      openPrTabs: [12],
+      detail: prDetail({ number: 12 }),
+    });
+    render(<PrView worktreePath="/repo" />);
+    fireEvent.click(screen.getByRole("button", { name: "请求修改" }));
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "please fix" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "提交审阅" }));
+    expect(await screen.findByTestId("pr-review-error")).toHaveTextContent(
+      "403 forbidden"
+    );
+    expect(screen.getByTestId("pr-review-modal")).toBeInTheDocument();
+  });
+
   it("posts an inline comment on the right line and refreshes", async () => {
     vi.mocked(ghApi.ghPrComment).mockResolvedValue(undefined);
     useGithubStore.setState({
@@ -185,5 +207,39 @@ describe("PR review", () => {
       "422 Unprocessable"
     );
     expect(box).toHaveValue("nit");
+  });
+});
+
+describe("PR checks list", () => {
+  it("lists checks with state and opens their link", async () => {
+    vi.mocked(ghApi.openExternal).mockResolvedValue(undefined);
+    useGithubStore.setState({
+      activePrTab: 12,
+      openPrTabs: [12],
+      detail: prDetail({
+        number: 12,
+        checks: [
+          {
+            name: "ci / build",
+            state: "SUCCESS",
+            bucket: "pass",
+            link: "https://github.com/o/r/actions/runs/1",
+            description: null,
+            workflow: "ci",
+            startedAt: null,
+            completedAt: null,
+          },
+        ],
+      }),
+    });
+    render(<PrView worktreePath="/repo" />);
+    expect(screen.getByTestId("pr-checks")).toHaveTextContent("ci / build");
+    expect(screen.getByTestId("pr-checks")).toHaveTextContent("success");
+    fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
+    await waitFor(() =>
+      expect(ghApi.openExternal).toHaveBeenCalledWith(
+        "https://github.com/o/r/actions/runs/1"
+      )
+    );
   });
 });
