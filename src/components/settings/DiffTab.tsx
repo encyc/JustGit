@@ -23,6 +23,7 @@ export function DiffTab() {
           value={settings.global.diffViewMode}
           options={viewOptions}
           onChange={(diffViewMode) => void updateGlobalSettings({ diffViewMode })}
+          ariaLabel={t("settings.diff.view")}
         />
       </SettingRow>
 
@@ -31,6 +32,7 @@ export function DiffTab() {
           value={settings.global.diffScope}
           options={scopeOptions}
           onChange={(diffScope) => void updateGlobalSettings({ diffScope })}
+          ariaLabel={t("settings.diff.scope")}
         />
       </SettingRow>
     </div>

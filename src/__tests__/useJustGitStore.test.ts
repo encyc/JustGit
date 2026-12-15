@@ -229,7 +229,8 @@ describe("useJustGitStore", () => {
     expect(tauriApi.getWorktreeStatus).not.toHaveBeenCalled();
   });
 
-  it("updateGlobalSettings returns false and keeps the error banner when saving fails", async () => {
+  it("updateGlobalSettings returns false and keeps the settings error when saving fails", async () => {
+    useJustGitStore.setState({ errorBanner: "unrelated git error" });
     vi.mocked(tauriApi.saveSettings).mockRejectedValue({
       code: "io_error",
       detail: "read-only",
@@ -238,7 +239,9 @@ describe("useJustGitStore", () => {
       .getState()
       .updateGlobalSettings({ theme: "dark" });
     expect(ok).toBe(false);
-    expect(useJustGitStore.getState().errorBanner).toContain("read-only");
+    expect(useJustGitStore.getState().settingsError).toContain("read-only");
+    // settings saves never touch the global error banner
+    expect(useJustGitStore.getState().errorBanner).toBe("unrelated git error");
   });
 
   it("resetGlobalSettings restores global defaults and keeps project settings", async () => {
@@ -296,7 +299,21 @@ describe("useJustGitStore", () => {
     expect(useJustGitStore.getState().settings.global.fetchPrune).toBe(
       before.global.fetchPrune
     );
-    expect(useJustGitStore.getState().errorBanner).toContain("read-only");
+    expect(useJustGitStore.getState().settingsError).toContain("read-only");
+  });
+
+  it("resetGlobalSettings reloads logs when the log limit changes", async () => {
+    useJustGitStore.setState({
+      settings: {
+        ...useJustGitStore.getState().settings,
+        global: { ...useJustGitStore.getState().settings.global, cliLogLimit: 500 },
+      },
+    });
+    vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
+    vi.mocked(tauriApi.queryCliLogs).mockClear();
+    const ok = await useJustGitStore.getState().resetGlobalSettings();
+    expect(ok).toBe(true);
+    expect(tauriApi.queryCliLogs).toHaveBeenCalled();
   });
 
   it("updateProjectSettings reverts when the save fails", async () => {

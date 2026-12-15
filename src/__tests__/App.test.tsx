@@ -257,9 +257,9 @@ describe("App shell", () => {
     expect(screen.getByTestId("toast")).toHaveTextContent("操作已成功执行");
   });
 
-  it("switches theme and locale from the global settings popover", async () => {
+  it("switches theme and locale from the settings modal", async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "外观与语言" }));
+    fireEvent.click(screen.getByRole("button", { name: "设置" }));
     expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "English" }));

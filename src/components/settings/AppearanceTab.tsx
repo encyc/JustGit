@@ -23,6 +23,7 @@ export function AppearanceTab() {
             label: t(`global.theme.${mode}`),
           }))}
           onChange={(theme) => void updateGlobalSettings({ theme })}
+          ariaLabel={t("global.theme")}
         />
       </SettingRow>
 
@@ -31,6 +32,7 @@ export function AppearanceTab() {
           value={settings.global.locale}
           options={LOCALES}
           onChange={(locale) => void updateGlobalSettings({ locale })}
+          ariaLabel={t("global.language")}
         />
       </SettingRow>
     </div>

@@ -61,10 +61,14 @@ export function WorktreeTab() {
 
   return (
     <div className="space-y-2">
-      <label className="text-xs font-medium text-ink block">
+      <label
+        htmlFor="worktree-root-input"
+        className="text-xs font-medium text-ink block"
+      >
         {t("projectSettings.worktreeRoot")}
       </label>
       <input
+        id="worktree-root-input"
         value={root}
         onChange={(e) => {
           setRoot(e.target.value);

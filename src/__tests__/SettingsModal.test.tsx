@@ -219,7 +219,8 @@ describe("SettingsModal", () => {
 
   it("rejects a '.' worktree root and saves a valid one", async () => {
     render(<Harness tab="project.worktree" />);
-    const input = screen.getByPlaceholderText(".worktrees");
+    const input = screen.getByLabelText("Worktree 默认目录");
+    expect(input).toHaveAttribute("placeholder", ".worktrees");
     fireEvent.change(input, { target: { value: "." } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(
@@ -283,6 +284,15 @@ describe("SettingsModal", () => {
     expect(useJustGitStore.getState().settings.global).toEqual(
       DEFAULT_SETTINGS.global
     );
+    expect(
+      await screen.findByTestId("about-reset-done")
+    ).toBeInTheDocument();
+    // a later settings change invalidates the "defaults restored" marker
+    vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
+    await useJustGitStore.getState().updateGlobalSettings({ theme: "dark" });
+    await waitFor(() =>
+      expect(screen.queryByTestId("about-reset-done")).not.toBeInTheDocument()
+    );
   });
 
   it("moves focus into the dialog when it opens", () => {
@@ -304,5 +314,33 @@ describe("SettingsModal", () => {
     render(<Harness />);
     fireEvent.click(screen.getByTestId("settings-modal"));
     expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
+  });
+
+  it("groups the appearance controls with accessible names", () => {
+    render(<Harness tab="appearance" />);
+    expect(screen.getByRole("group", { name: "主题" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "语言" })).toBeInTheDocument();
+  });
+
+  it("shows only settings errors inside the modal, not unrelated global errors", async () => {
+    vi.mocked(tauriApi.saveSettings).mockRejectedValue({
+      code: "io_error",
+      detail: "read-only",
+    });
+    useJustGitStore.setState({ errorBanner: "unrelated git failure" });
+    render(<Harness tab="appearance" />);
+    // unrelated global banner never appears inside the settings modal
+    expect(screen.queryByText("unrelated git failure")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "深色" }));
+    expect(await screen.findByTestId("settings-error")).toHaveTextContent(
+      "read-only"
+    );
+    // saved successfully next time: the settings error clears, the global banner does not
+    vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "浅色" }));
+    await waitFor(() =>
+      expect(screen.queryByTestId("settings-error")).not.toBeInTheDocument()
+    );
+    expect(useJustGitStore.getState().errorBanner).toBe("unrelated git failure");
   });
 });

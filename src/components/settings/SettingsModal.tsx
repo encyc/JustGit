@@ -65,14 +65,21 @@ export function SettingsModal({
   onTabChange,
   onClose,
 }: SettingsModalProps) {
-  const { activeView, snapshot, repoPath, errorBanner } = useJustGitStore();
+  const { activeView, snapshot, repoPath, settingsError, clearSettingsError } =
+    useJustGitStore();
   const { t } = useI18n();
 
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    clearSettingsError();
     dialogRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -179,12 +186,12 @@ export function SettingsModal({
                 <WorktreeTab />
               )}
             </div>
-            {errorBanner && (
+            {settingsError && (
               <p
                 data-testid="settings-error"
                 className="mt-4 text-[11px] text-danger leading-relaxed"
               >
-                {errorBanner}
+                {settingsError}
               </p>
             )}
           </div>

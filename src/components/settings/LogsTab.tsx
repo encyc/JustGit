@@ -19,6 +19,7 @@ export function LogsTab() {
           value={global.cliLogLimit}
           options={LIMITS.map((n) => ({ value: n, label: String(n) }))}
           onChange={(cliLogLimit) => void updateGlobalSettings({ cliLogLimit })}
+          ariaLabel={t("settings.logs.limit")}
         />
       </SettingRow>
 

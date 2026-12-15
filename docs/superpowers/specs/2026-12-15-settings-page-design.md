@@ -64,7 +64,7 @@
 - 形态：居中遮罩 `fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4`；对话框 `w-full max-w-3xl h-[560px] max-h-[85vh]`，圆角 + `border border-subtle` + `bg-surface` + 阴影，与现有 Modal 风格一致。
 - 结构：顶部标题栏（标题「设置」+ 右上角 ✕）；主体左右两栏——左侧 rail `w-44 shrink-0 border-r border-subtle`，右侧 pane `flex-1 min-w-0 overflow-y-auto`。
 - 关闭：✕、点遮罩、`Esc`。打开时焦点进入对话框；rail 项是真实 `<button>`，可 Tab 遍历。
-- **保存失败如何可见（设计者裁定）**：弹窗遮住了顶部的 `errorBanner`，所以在右侧 pane 底部留一条内联错误行（`text-danger`，用 `formatApiError` 格式化），显示最近一次改设置/保存失败的原因，成功一次后清除。为此 store 的 `updateGlobalSettings`、`updateProjectSettings`、`resetGlobalSettings` 改为返回 `Promise<boolean>`（保存成功为真；仍照旧写 `errorBanner`，不向外抛异常）。`WorktreeTab` 只在返回真时显示「已保存」状态。
+- **保存失败如何可见（设计者裁定）**：弹窗遮住了顶部的 `errorBanner`，所以在右侧 pane 底部留一条内联错误行（`text-danger`，用 `formatApiError` 格式化），显示最近一次改设置/保存失败的原因，成功一次后清除。为此 store 的 `updateGlobalSettings`、`updateProjectSettings`、`resetGlobalSettings` 改为返回 `Promise<boolean>`（保存成功为真，不向外抛异常；失败原因写入专用 `settingsError`，成功保存时清空，不再复用全局 `errorBanner`——弹窗打开时会清除上次残留的 `settingsError`）。`WorktreeTab` 只在返回真时显示「已保存」状态。
 - rail 分组：组标题用小号大写风格（`text-[11px] uppercase tracking-wider text-ink-dim`）。第一组标题「全局」；若 `commonDir` 存在，第二组标题为「当前项目 · `<仓库名>`」（仓库名用 `baseName` 取 `snapshot.worktrees` 主 worktree 或 `repoPath` 的末段）。
 
 ```
@@ -160,7 +160,7 @@ tab key（`SettingsTab`）：`"appearance" | "diff" | "git" | "logs" | "about" |
 | `src/components/DiffViewer.tsx` | `viewMode`/`fullFile` 初值取设置 |
 | `src/components/RemoteStashPanel.tsx` | `prune`/`includeUntracked` 初值与 Push `setUpstream` 取设置 |
 | `src/components/CliLogDrawer.tsx` | `expanded` 改用 store 的 `cliLogExpanded` |
-| `src/store/useJustGitStore.ts` | 新增 `resetGlobalSettings`、`cliLogExpanded`/`setCliLogExpanded`；`updateGlobalSettings`/`updateProjectSettings`/`resetGlobalSettings` 返回 `Promise<boolean>`；`updateGlobalSettings` 在 patch 含 `cliLogLimit` 时重载日志；`loadCliLogs` 用 `cliLogLimit`；`applyOutcome` 用 `openLogOnApply` |
+| `src/store/useJustGitStore.ts` | 新增 `resetGlobalSettings`、`cliLogExpanded`/`setCliLogExpanded`；`updateGlobalSettings`/`updateProjectSettings`/`resetGlobalSettings` 返回 `Promise<boolean>`；`updateGlobalSettings` 在 patch 含 `cliLogLimit` 时重载日志，`resetGlobalSettings` 在默认值改变了 `cliLogLimit` 时同样重载；新增 `settingsError`/`clearSettingsError`；`loadCliLogs` 用 `cliLogLimit`；`applyOutcome` 用 `openLogOnApply` |
 | `src/api/tauri.ts` | 新增 `getSettingsPath` |
 | `src/types/git.ts` | `GlobalSettings` 新字段、`DiffViewMode`/`DiffScope` 字面量类型 |
 | `src/i18n/index.ts` | 新增 `settings.*`、`errors.settings_*` 键（中英各一份） |

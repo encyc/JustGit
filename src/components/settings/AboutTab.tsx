@@ -7,11 +7,13 @@ import { SettingRow } from "./controls";
 const APP_VERSION = "0.1.0";
 
 export function AboutTab() {
-  const { gitVersion, resetGlobalSettings } = useJustGitStore();
+  const { gitVersion, resetGlobalSettings, settings } = useJustGitStore();
   const { t } = useI18n();
   const [settingsPath, setSettingsPath] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const [done, setDone] = useState(false);
+  // remember the settings object produced by the reset: later edits make it stale
+  const [doneFor, setDoneFor] = useState<typeof settings | null>(null);
+  const done = doneFor === settings;
 
   useEffect(() => {
     let cancelled = false;
@@ -34,7 +36,7 @@ export function AboutTab() {
   const handleConfirm = async () => {
     const ok = await resetGlobalSettings();
     setConfirming(false);
-    setDone(ok);
+    setDoneFor(ok ? useJustGitStore.getState().settings : null);
   };
 
   return (
@@ -76,7 +78,7 @@ export function AboutTab() {
             type="button"
             onClick={() => {
               setConfirming(true);
-              setDone(false);
+              setDoneFor(null);
             }}
             className="px-3 py-1.5 rounded-md text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
           >

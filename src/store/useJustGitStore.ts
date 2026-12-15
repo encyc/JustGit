@@ -133,6 +133,8 @@ interface JustGitState {
   abortCurrentStep: () => Promise<void>;
   rollbackWholePlan: () => Promise<void>;
   loadCliLogs: (search?: string) => Promise<void>;
+  settingsError: string | null;
+  clearSettingsError: () => void;
   clearError: () => void;
   clearToast: () => void;
 }
@@ -195,6 +197,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     cliLogExpanded: false,
     staleWarning: null,
     errorBanner: null,
+    settingsError: null,
     toast: null,
 
     checkVersion: async () => {
@@ -232,7 +235,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       set({ settings: next });
       try {
         await api.saveSettings(next);
-        set({ errorBanner: null });
+        set({ settingsError: null });
         if (patch.cliLogLimit !== undefined) {
           await get().loadCliLogs();
         }
@@ -241,7 +244,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         // the write did not land: bounce the control back to the saved value
         set({
           settings: prev,
-          errorBanner: formatApiError(e, prev.global.locale),
+          settingsError: formatApiError(e, prev.global.locale),
         });
         return false;
       }
@@ -260,13 +263,13 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       set({ settings: next });
       try {
         await api.saveSettings(next);
-        set({ errorBanner: null });
+        set({ settingsError: null });
         return true;
       } catch (e) {
         // the write did not land: bounce the control back to the saved value
         set({
           settings: prev,
-          errorBanner: formatApiError(e, prev.global.locale),
+          settingsError: formatApiError(e, prev.global.locale),
         });
         return false;
       }
@@ -281,16 +284,23 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       set({ settings: next });
       try {
         await api.saveSettings(next);
-        set({ errorBanner: null });
+        set({ settingsError: null });
+        if (prev.global.cliLogLimit !== next.global.cliLogLimit) {
+          await get().loadCliLogs();
+        }
         return true;
       } catch (e) {
         // the write did not land: bounce the control back to the saved value
         set({
           settings: prev,
-          errorBanner: formatApiError(e, prev.global.locale),
+          settingsError: formatApiError(e, prev.global.locale),
         });
         return false;
       }
+    },
+
+    clearSettingsError: () => {
+      if (get().settingsError !== null) set({ settingsError: null });
     },
 
     setCliLogExpanded: (expanded) => set({ cliLogExpanded: expanded }),
