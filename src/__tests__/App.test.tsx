@@ -229,7 +229,7 @@ describe("App shell", () => {
   it("switches theme and locale from the global settings popover", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "外观与语言" }));
-    expect(screen.getByTestId("global-settings-popover")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "English" }));
     await waitFor(() =>
@@ -248,7 +248,7 @@ describe("App shell", () => {
     });
   });
 
-  it("opens project settings modal and saves a validated worktree root", async () => {
+  it("opens the settings modal on the worktree tab from the sidebar shortcut", () => {
     useJustGitStore.setState({
       activeView: "workspace",
       repoPath: "/Users/mac/JustGit",
@@ -264,26 +264,7 @@ describe("App shell", () => {
     });
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "项目设置" }));
-    expect(screen.getByText("Worktree 默认目录")).toBeInTheDocument();
-
-    const input = screen.getByPlaceholderText(".worktrees");
-    fireEvent.change(input, { target: { value: "../outside" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    expect(
-      screen.getByText("请输入仓库内的相对路径（不能是绝对路径或包含 ..）。")
-    ).toBeInTheDocument();
-    expect(tauriApi.saveSettings).not.toHaveBeenCalled();
-
-    fireEvent.change(input, { target: { value: ".agents/worktree" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() =>
-      expect(tauriApi.saveSettings).toHaveBeenCalledWith({
-        version: 1,
-        global: { ...DEFAULT_SETTINGS.global, theme: "light", locale: "zh-CN" },
-        projects: {
-          "/Users/mac/JustGit/.git": { worktreeRoot: ".agents/worktree" },
-        },
-      })
-    );
+    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-pane")).toHaveTextContent("Worktree");
   });
 });

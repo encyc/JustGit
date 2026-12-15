@@ -220,7 +220,7 @@ describe("ProjectTabBar", () => {
         { path: "/repoB", name: "repoB", lastOpenedAt: "2026-12-15T10:00:00Z" },
       ],
     });
-    render(<ProjectTabBar />);
+    render(<ProjectTabBar onOpenSettings={() => {}} />);
 
     expect(screen.getByText("git 2.54.0")).toBeInTheDocument();
     expect(screen.getByText("repoA")).toBeInTheDocument();
@@ -254,7 +254,7 @@ describe("ProjectTabBar", () => {
       simulation: { ...readySimulation, canApply: false },
       planSidebarOpen: true,
     });
-    const { unmount } = render(<ProjectTabBar />);
+    const { unmount } = render(<ProjectTabBar onOpenSettings={() => {}} />);
     expect(screen.getByRole("button", { name: /Apply \(1\)/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /计划 \(1\)/ }));
     expect(useJustGitStore.getState().planSidebarOpen).toBe(false);
@@ -267,7 +267,7 @@ describe("ProjectTabBar", () => {
       planQueue: [op],
       simulation: { ...readySimulation, canApply: true },
     });
-    render(<ProjectTabBar />);
+    render(<ProjectTabBar onOpenSettings={() => {}} />);
     const applyBtn = screen.getByRole("button", { name: /Apply \(1\)/ });
     expect(applyBtn).toBeEnabled();
     fireEvent.click(applyBtn);
@@ -276,7 +276,7 @@ describe("ProjectTabBar", () => {
 
   it("hides Apply capsule when queue is empty", () => {
     useJustGitStore.setState({ planQueue: [], repoPath: "/repo" });
-    render(<ProjectTabBar />);
+    render(<ProjectTabBar onOpenSettings={() => {}} />);
     expect(screen.queryByRole("button", { name: /Apply/ })).not.toBeInTheDocument();
   });
 });

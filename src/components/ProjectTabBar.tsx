@@ -1,10 +1,13 @@
-import { FolderGit2, Home, ListChecks, Play, Plus, X } from "lucide-react";
+import { FolderGit2, Home, ListChecks, Play, Plus, Settings, X } from "lucide-react";
 import { pickRepositoryFolder } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
-import { GlobalSettingsPopover } from "./GlobalSettingsPopover";
 
-export function ProjectTabBar() {
+export function ProjectTabBar({
+  onOpenSettings,
+}: {
+  onOpenSettings: () => void;
+}) {
   const {
     activeView,
     openTabs,
@@ -130,7 +133,14 @@ export function ProjectTabBar() {
             <span>{t("top.applyCount", { count: planQueue.length })}</span>
           </button>
         )}
-        <GlobalSettingsPopover />
+        <button
+          onClick={onOpenSettings}
+          title={t("tabbar.settings")}
+          aria-label={t("tabbar.settings")}
+          className="h-7 w-7 rounded-md flex items-center justify-center text-ink-muted hover:text-ink hover:bg-surface transition cursor-pointer"
+        >
+          <Settings className="w-3.5 h-3.5" />
+        </button>
       </div>
     </div>
   );

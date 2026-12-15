@@ -13,7 +13,7 @@ import { DiffViewer } from "./components/DiffViewer";
 import { PlanSidebar } from "./components/PlanSidebar";
 import { CliLogDrawer } from "./components/CliLogDrawer";
 import { ConflictResolver } from "./components/ConflictResolver";
-import { ProjectSettingsModal } from "./components/ProjectSettingsModal";
+import { SettingsModal, type SettingsTab } from "./components/settings/SettingsModal";
 import {
   BranchCreateModal,
   MergeModal,
@@ -81,7 +81,8 @@ export default function App() {
   const [branchStartPoint, setBranchStartPoint] = useState<string | null>(null);
   const [worktreeOpen, setWorktreeOpen] = useState(false);
   const [worktreeBranch, setWorktreeBranch] = useState<string | null>(null);
-  const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("appearance");
   const [narrow, setNarrow] = useState(
     () => typeof window !== "undefined" && window.innerWidth < 1200
   );
@@ -152,7 +153,7 @@ export default function App() {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-canvas text-ink overflow-hidden">
-      <ProjectTabBar />
+      <ProjectTabBar onOpenSettings={() => setSettingsOpen(true)} />
 
       {gitVersionError && (
         <div className="px-3 py-1.5 bg-danger/10 border-b border-danger/40 text-xs text-danger flex items-center gap-2 shrink-0">
@@ -216,7 +217,10 @@ export default function App() {
                   setWorktreeBranch(branch ?? null);
                   setWorktreeOpen(true);
                 }}
-                onOpenProjectSettings={() => setProjectSettingsOpen(true)}
+                onOpenProjectSettings={() => {
+                  setSettingsTab("project.worktree");
+                  setSettingsOpen(true);
+                }}
               />
               <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas">
                 {isConflict ? (
@@ -287,9 +291,11 @@ export default function App() {
         }}
         initialBranch={worktreeBranch}
       />
-      <ProjectSettingsModal
-        isOpen={projectSettingsOpen}
-        onClose={() => setProjectSettingsOpen(false)}
+      <SettingsModal
+        isOpen={settingsOpen}
+        tab={settingsTab}
+        onTabChange={setSettingsTab}
+        onClose={() => setSettingsOpen(false)}
       />
     </div>
   );

@@ -1,0 +1,145 @@
+import "@testing-library/jest-dom/vitest";
+import { useState } from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { SettingsModal, type SettingsTab } from "../components/settings/SettingsModal";
+import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
+import * as tauriApi from "../api/tauri";
+import type { RepoSnapshot } from "../types/git";
+
+vi.mock("../api/tauri", () => ({
+  pickRepositoryFolder: vi.fn(),
+  checkGitVersion: vi.fn(),
+  getSettings: vi.fn(),
+  getSettingsPath: vi.fn(),
+  saveSettings: vi.fn(),
+  openRepository: vi.fn(),
+  getRepoSnapshot: vi.fn(),
+  getWorktreeStatus: vi.fn(),
+  fetchDiff: vi.fn(),
+  fetchFileContent: vi.fn(),
+  fetchCommitFiles: vi.fn(),
+  explainGitOperation: vi.fn(),
+  simulatePlan: vi.fn(),
+  applyPlan: vi.fn(),
+  getConflicts: vi.fn(),
+  getConflictStages: vi.fn(),
+  resolveConflictFile: vi.fn(),
+  continuePlan: vi.fn(),
+  abortCurrentStep: vi.fn(),
+  rollbackWholePlan: vi.fn(),
+  queryCliLogs: vi.fn(),
+}));
+
+function makeSnapshot(): RepoSnapshot {
+  return {
+    repoPath: "/repo",
+    commonDir: "/repo/.git",
+    worktrees: [
+      {
+        path: "/repo",
+        headOid: "aaa1111",
+        branch: "main",
+        isMain: true,
+        isBare: false,
+        isDirty: false,
+        dirtyCount: 0,
+      },
+    ],
+    branches: [],
+    commits: [],
+    activeStatus: {
+      branch: "main",
+      headOid: "aaa1111",
+      ahead: 0,
+      behind: 0,
+      files: [],
+      hasConflicts: false,
+      operationInProgress: "none",
+    },
+    recovery: null,
+  };
+}
+
+function Harness({ tab = "appearance" }: { tab?: SettingsTab }) {
+  const [open, setOpen] = useState(true);
+  const [current, setCurrent] = useState<SettingsTab>(tab);
+  if (!open) return null;
+  return (
+    <SettingsModal
+      isOpen={open}
+      tab={current}
+      onTabChange={setCurrent}
+      onClose={() => setOpen(false)}
+    />
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
+  useJustGitStore.setState({
+    activeView: "workspace",
+    repoPath: "/repo",
+    activeWorktreePath: "/repo",
+    snapshot: makeSnapshot(),
+    settings: DEFAULT_SETTINGS,
+    errorBanner: null,
+    cliLogExpanded: false,
+  });
+});
+
+describe("SettingsModal", () => {
+  it("shows the global tabs and the appearance params", () => {
+    render(<Harness />);
+    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-tab-appearance")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-tab-about")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "深色" })).toBeInTheDocument();
+  });
+
+  it("switches the pane when a rail tab is clicked", () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByTestId("settings-tab-about"));
+    expect(screen.getByTestId("settings-pane")).toHaveTextContent("关于");
+  });
+
+  it("changing the theme saves immediately", async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "深色" }));
+    await waitFor(() => expect(tauriApi.saveSettings).toHaveBeenCalled());
+    expect(useJustGitStore.getState().settings.global.theme).toBe("dark");
+  });
+
+  it("hides the current-project group when no repository is open", () => {
+    useJustGitStore.setState({ activeView: "projects" });
+    render(<Harness />);
+    expect(
+      screen.queryByTestId("settings-tab-project.worktree")
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the current-project group with the repo name in the workspace", () => {
+    render(<Harness />);
+    expect(
+      screen.getByTestId("settings-tab-project.worktree")
+    ).toBeInTheDocument();
+    expect(screen.getByText("当前项目 · repo")).toBeInTheDocument();
+  });
+
+  it("falls back to appearance when the retained tab is a project tab but no project is open", () => {
+    useJustGitStore.setState({ activeView: "projects" });
+    render(<Harness tab="project.worktree" />);
+    expect(screen.getByTestId("settings-pane")).toHaveTextContent("外观");
+  });
+
+  it("closes on Escape and on overlay click", () => {
+    render(<Harness />);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
+
+    render(<Harness />);
+    fireEvent.click(screen.getByTestId("settings-modal"));
+    expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
+  });
+});
