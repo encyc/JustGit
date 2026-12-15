@@ -38,9 +38,15 @@ export const getRepoSnapshot = (
 export const getFileDiff = (
   worktreePath: string,
   filePath: string,
-  staged = false
+  staged = false,
+  fullContext = false
 ): Promise<string> =>
-  invoke("get_file_diff", { worktreePath, filePath, staged });
+  invoke("get_file_diff", {
+    worktreePath,
+    filePath,
+    staged,
+    ...(fullContext ? { fullContext: true } : {}),
+  });
 
 export const getCommitFiles = (
   repoPath: string,
@@ -51,9 +57,15 @@ export const getCommitFiles = (
 export const getCommitDiff = (
   repoPath: string,
   commitHash: string,
-  filePath: string
+  filePath: string,
+  fullContext = false
 ): Promise<string> =>
-  invoke("get_commit_diff", { repoPath, commitHash, filePath });
+  invoke("get_commit_diff", {
+    repoPath,
+    commitHash,
+    filePath,
+    ...(fullContext ? { fullContext: true } : {}),
+  });
 
 export const explainGitOperation = (op: GitOperation): Promise<OperationExplanation> =>
   invoke("explain_git_operation", { op });

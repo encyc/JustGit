@@ -43,6 +43,7 @@ export function DiffViewer() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"inline" | "split">("inline");
+  const [fullFile, setFullFile] = useState(false);
 
   const selectedPath = selectedFile?.path ?? null;
 
@@ -68,17 +69,31 @@ export function DiffViewer() {
         entry.indexStatus !== "." &&
         entry.indexStatus !== "?" &&
         entry.worktreeStatus === ".";
-      request = getFileDiff(
-        activeWorktreePath ?? repoPath ?? "",
-        selectedFile.path,
-        stagedOnly
-      );
+      request = fullFile
+        ? getFileDiff(
+            activeWorktreePath ?? repoPath ?? "",
+            selectedFile.path,
+            stagedOnly,
+            true
+          )
+        : getFileDiff(
+            activeWorktreePath ?? repoPath ?? "",
+            selectedFile.path,
+            stagedOnly
+          );
     } else {
-      request = getCommitDiff(
-        repoPath ?? "",
-        selectedFile.hash,
-        selectedFile.path
-      );
+      request = fullFile
+        ? getCommitDiff(
+            repoPath ?? "",
+            selectedFile.hash,
+            selectedFile.path,
+            true
+          )
+        : getCommitDiff(
+            repoPath ?? "",
+            selectedFile.hash,
+            selectedFile.path
+          );
     }
 
     void request
@@ -105,6 +120,7 @@ export function DiffViewer() {
     activeWorktreePath,
     snapshot?.activeStatus.headOid,
     settings.global.locale,
+    fullFile,
   ]);
 
   const parsed = useMemo(() => parseUnifiedDiff(rawDiff), [rawDiff]);
@@ -152,27 +168,56 @@ export function DiffViewer() {
           )}
         </div>
         {selectedFile && (
-          <div className="flex items-center gap-0.5 shrink-0 text-[11px]">
-            <button
-              onClick={() => setViewMode("inline")}
-              className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
-                viewMode === "inline"
-                  ? "bg-accent text-white"
-                  : "text-ink-muted hover:text-ink hover:bg-elevated"
-              }`}
-            >
-              {t("diff.inline")}
-            </button>
-            <button
-              onClick={() => setViewMode("split")}
-              className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
-                viewMode === "split"
-                  ? "bg-accent text-white"
-                  : "text-ink-muted hover:text-ink hover:bg-elevated"
-              }`}
-            >
-              {t("diff.sideBySide")}
-            </button>
+          <div className="flex items-center gap-1 shrink-0 text-[11px]">
+            <div className="flex items-center gap-0.5">
+              <button
+                onClick={() => setFullFile(false)}
+                aria-pressed={!fullFile}
+                title={t("diff.scopeDiffTitle")}
+                className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
+                  !fullFile
+                    ? "bg-accent text-white"
+                    : "text-ink-muted hover:text-ink hover:bg-elevated"
+                }`}
+              >
+                {t("diff.scopeDiff")}
+              </button>
+              <button
+                onClick={() => setFullFile(true)}
+                aria-pressed={fullFile}
+                title={t("diff.scopeFullTitle")}
+                className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
+                  fullFile
+                    ? "bg-accent text-white"
+                    : "text-ink-muted hover:text-ink hover:bg-elevated"
+                }`}
+              >
+                {t("diff.scopeFull")}
+              </button>
+            </div>
+            <div className="w-px h-3 bg-subtle mx-0.5" />
+            <div className="flex items-center gap-0.5">
+              <button
+                onClick={() => setViewMode("inline")}
+                className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
+                  viewMode === "inline"
+                    ? "bg-accent text-white"
+                    : "text-ink-muted hover:text-ink hover:bg-elevated"
+                }`}
+              >
+                {t("diff.inline")}
+              </button>
+              <button
+                onClick={() => setViewMode("split")}
+                className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
+                  viewMode === "split"
+                    ? "bg-accent text-white"
+                    : "text-ink-muted hover:text-ink hover:bg-elevated"
+                }`}
+              >
+                {t("diff.sideBySide")}
+              </button>
+            </div>
           </div>
         )}
       </div>

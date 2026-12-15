@@ -164,6 +164,10 @@ const zhCN: Dict = {
   // Diff viewer
   "diff.title": "Diff 查看器",
   "diff.selectFile": "点击左侧文件查看 Diff",
+  "diff.scopeDiff": "仅 Diff 区域",
+  "diff.scopeDiffTitle": "只显示变更附近的代码片段",
+  "diff.scopeFull": "整个文件",
+  "diff.scopeFullTitle": "显示整个文件，并高亮变更行",
   "diff.inline": "Inline",
   "diff.sideBySide": "Side by Side",
   "diff.loading": "正在加载 Diff…",
@@ -679,6 +683,10 @@ const enUS: Dict = {
   // Diff viewer
   "diff.title": "Diff viewer",
   "diff.selectFile": "Select a file on the left to view its diff",
+  "diff.scopeDiff": "Diff only",
+  "diff.scopeDiffTitle": "Show only code around changed lines",
+  "diff.scopeFull": "Whole file",
+  "diff.scopeFullTitle": "Show the entire file with changed lines highlighted",
   "diff.inline": "Inline",
   "diff.sideBySide": "Side by Side",
   "diff.loading": "Loading diff…",

@@ -117,6 +117,58 @@ describe("DiffViewer", () => {
     expect(await screen.findByText("const a = 1;")).toBeInTheDocument();
   });
 
+  it("switches between diff-only and whole-file context for WIP and commit diffs", async () => {
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "a.ts" },
+    });
+    render(<DiffViewer />);
+
+    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+    const diffOnly = screen.getByRole("button", { name: "仅 Diff 区域" });
+    const whole = screen.getByRole("button", { name: "整个文件" });
+    expect(diffOnly).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(whole);
+    await waitFor(() =>
+      expect(tauriApi.getFileDiff).toHaveBeenLastCalledWith(
+        "/repo",
+        "a.ts",
+        false,
+        true
+      )
+    );
+    expect(whole).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(diffOnly);
+    await waitFor(() =>
+      expect(tauriApi.getFileDiff).toHaveBeenLastCalledWith(
+        "/repo",
+        "a.ts",
+        false
+      )
+    );
+
+    useJustGitStore.setState({
+      selectedFile: { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
+    });
+    await waitFor(() =>
+      expect(tauriApi.getCommitDiff).toHaveBeenLastCalledWith(
+        "/repo",
+        "bbb2222cccc",
+        "a.ts"
+      )
+    );
+    fireEvent.click(screen.getByRole("button", { name: "整个文件" }));
+    await waitFor(() =>
+      expect(tauriApi.getCommitDiff).toHaveBeenLastCalledWith(
+        "/repo",
+        "bbb2222cccc",
+        "a.ts",
+        true
+      )
+    );
+  });
+
   it("handles binary and empty diffs", async () => {
     vi.mocked(tauriApi.getFileDiff).mockResolvedValue(
       "Binary files a/x.png and b/x.png differ\n"
