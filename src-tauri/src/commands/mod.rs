@@ -164,6 +164,13 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<Settings, ApiError> {
 }
 
 #[tauri::command]
+pub fn get_settings_path() -> String {
+    crate::settings::default_settings_path()
+        .to_string_lossy()
+        .to_string()
+}
+
+#[tauri::command]
 pub fn save_settings(settings: Settings, state: State<'_, AppState>) -> Result<(), ApiError> {
     state.settings.save(&settings)
 }
@@ -472,4 +479,12 @@ pub fn query_cli_logs(
         .log_store
         .query(normalized.as_deref(), search.as_deref(), limit.unwrap_or(100))
         .map_err(ApiError::from)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn settings_path_is_under_home_dot_justgit() {
+        assert!(super::get_settings_path().ends_with(".justgit/settings.json"));
+    }
 }

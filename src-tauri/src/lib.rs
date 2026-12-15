@@ -27,6 +27,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::pick_repository_folder,
             commands::get_settings,
+            commands::get_settings_path,
             commands::save_settings,
             commands::check_git_version,
             commands::open_repository,
