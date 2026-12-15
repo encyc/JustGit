@@ -564,8 +564,9 @@ export function GitGraph() {
 
                 {expanded && (
                   <div
-                    style={{ height: EXPANDED_HEIGHT }}
-                    className="overflow-y-auto"
+                    data-testid="commit-inline-panel"
+                    style={{ height: EXPANDED_HEIGHT, marginLeft: graphWidth }}
+                    className="overflow-y-auto border-l border-subtle/60 bg-surface"
                   >
                     <CommitInlineDetails hash={row.hash} />
                   </div>
@@ -582,8 +583,11 @@ export function GitGraph() {
             aria-hidden="true"
           >
             {layout.passThroughs.map((pt, i) => {
-              const y = rowTops[pt.row];
-              const nextY = rowTops[pt.row] + ROW_HEIGHT;
+              const y = centerY(pt.row);
+              const nextY =
+                pt.row + 1 < rows.length
+                  ? centerY(pt.row + 1)
+                  : y + ROW_HEIGHT / 2;
               return (
                 <line
                   key={`pass-${i}`}
@@ -608,19 +612,12 @@ export function GitGraph() {
                 : laneColor(edge.fromLane);
               const dash = isVirtualEdge ? "4 3" : undefined;
               const fromExpanded = rows[edge.fromRow]?.key === expandedKey;
-              const rowBottom = rowTops[edge.fromRow] + ROW_HEIGHT;
               const toRow = edge.fromRow + (fromExpanded ? 2 : 1);
 
-              let toY: number;
-              if (fromExpanded) {
-                // Stop at the top edge of the expanded file tree panel; the
-                // commit graph must never draw across expanded details.
-                toY = rowBottom;
-              } else if (toRow >= rows.length) {
-                toY = fromY + ROW_HEIGHT / 2;
-              } else {
-                toY = centerY(toRow);
-              }
+              const toY =
+                toRow >= rows.length
+                  ? fromY + ROW_HEIGHT / 2
+                  : centerY(toRow);
               if (x1 === x2) {
                 return (
                   <line
