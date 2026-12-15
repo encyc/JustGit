@@ -1,0 +1,563 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum GitError {
+    #[error("无法执行 git 命令: {0}")]
+    SpawnFailed(#[from] std::io::Error),
+    #[error("Git 命令执行失败 ({code}): {stderr}")]
+    CommandFailed { code: i32, stderr: String, stdout: String },
+    #[error("当前 Git 版本 {found} 过低，JustGit 需要 Git >= 2.38.0 以支持无工作区合并预检，请先升级 Git。")]
+    UnsupportedVersion { found: String },
+    #[error("无法解析 Git 版本输出: {0}")]
+    InvalidVersionOutput(String),
+    #[error("无效的仓库路径或状态解析失败: {0}")]
+    ParseError(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitVersion {
+    pub major: u32,
+    pub minor: u32,
+    pub patch: u32,
+    pub raw: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct GitOutput {
+    pub code: i32,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileStatusEntry {
+    pub path: String,
+    pub index_status: char,
+    pub worktree_status: char,
+    pub untracked: bool,
+    pub unmerged: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeStatus {
+    pub branch: Option<String>,
+    pub head_oid: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+    pub files: Vec<FileStatusEntry>,
+    pub has_conflicts: bool,
+    pub operation_in_progress: OperationInProgress,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum OperationInProgress {
+    None,
+    Merge,
+    SquashMerge,
+    CherryPick,
+    Rebase,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchInfo {
+    pub name: String,
+    pub head_oid: String,
+    pub is_current: bool,
+    pub upstream: Option<String>,
+    pub checked_out_in: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeInfo {
+    pub path: PathBuf,
+    pub head_oid: String,
+    pub branch: Option<String>,
+    pub is_main: bool,
+    pub is_bare: bool,
+    pub is_dirty: bool,
+    pub dirty_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitNode {
+    pub hash: String,
+    pub short_hash: String,
+    pub parents: Vec<String>,
+    pub message: String,
+    pub author: String,
+    pub date: String,
+    pub refs: Vec<String>,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct RepoLockRegistry {
+    locks: Arc<Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>>,
+}
+
+impl RepoLockRegistry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn acquire(&self, common_dir: &Path) -> Arc<tokio::sync::Mutex<()>> {
+        let mut map = self.locks.lock().expect("lock registry poisoned");
+        let key = common_dir.to_path_buf();
+        map.entry(key)
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+            .clone()
+    }
+}
+
+pub fn parse_git_version(raw: &str) -> Result<(u32, u32, u32), GitError> {
+    let ver_part = raw
+        .split_whitespace()
+        .find(|tok| tok.chars().next().is_some_and(|c| c.is_ascii_digit()))
+        .ok_or_else(|| GitError::InvalidVersionOutput(raw.to_string()))?;
+    let mut nums = ver_part.split('.');
+    let major = nums
+        .next()
+        .and_then(|s| s.parse::<u32>().ok())
+        .ok_or_else(|| GitError::InvalidVersionOutput(raw.to_string()))?;
+    let minor = nums
+        .next()
+        .and_then(|s| s.parse::<u32>().ok())
+        .ok_or_else(|| GitError::InvalidVersionOutput(raw.to_string()))?;
+    let patch = nums
+        .next()
+        .and_then(|s| {
+            let digits: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
+            digits.parse::<u32>().ok()
+        })
+        .unwrap_or(0);
+    Ok((major, minor, patch))
+}
+
+pub fn validate_min_version(ver: (u32, u32, u32)) -> Result<(), GitError> {
+    if ver < (2, 38, 0) {
+        return Err(GitError::UnsupportedVersion {
+            found: format!("{}.{}.{}", ver.0, ver.1, ver.2),
+        });
+    }
+    Ok(())
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct GitAdapter;
+
+impl GitAdapter {
+    pub fn new() -> Self {
+        Self
+    }
+
+    pub fn run(&self, cwd: &Path, args: &[&str], envs: &[(&str, &str)]) -> Result<GitOutput, GitError> {
+        let out = self.run_allow_exit(cwd, args, envs)?;
+        if out.code != 0 {
+            return Err(GitError::CommandFailed {
+                code: out.code,
+                stderr: out.stderr,
+                stdout: out.stdout,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn run_allow_exit(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        envs: &[(&str, &str)],
+    ) -> Result<GitOutput, GitError> {
+        let mut cmd = Command::new("git");
+        cmd.current_dir(cwd)
+            .arg("-c")
+            .arg("core.quotepath=false")
+            .args(args);
+        for (k, v) in envs {
+            cmd.env(k, v);
+        }
+        let output = cmd.output()?;
+        let code = output.status.code().unwrap_or(-1);
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Ok(GitOutput { code, stdout, stderr })
+    }
+
+    pub fn check_version(&self) -> Result<GitVersion, GitError> {
+        let out = self.run(Path::new("."), &["--version"], &[])?;
+        let raw = out.stdout.trim().to_string();
+        let (major, minor, patch) = parse_git_version(&raw)?;
+        validate_min_version((major, minor, patch))?;
+        Ok(GitVersion { major, minor, patch, raw })
+    }
+
+    pub fn get_common_dir(&self, repo_path: &Path) -> Result<PathBuf, GitError> {
+        let out = self.run(repo_path, &["rev-parse", "--git-common-dir"], &[])?;
+        let raw = PathBuf::from(out.stdout.trim());
+        let resolved = if raw.is_absolute() {
+            raw
+        } else {
+            repo_path.join(raw)
+        };
+        Ok(std::fs::canonicalize(&resolved).unwrap_or(resolved))
+    }
+
+    pub fn get_git_dir(&self, worktree_path: &Path) -> Result<PathBuf, GitError> {
+        let out = self.run(worktree_path, &["rev-parse", "--git-dir"], &[])?;
+        let raw = PathBuf::from(out.stdout.trim());
+        let resolved = if raw.is_absolute() {
+            raw
+        } else {
+            worktree_path.join(raw)
+        };
+        Ok(std::fs::canonicalize(&resolved).unwrap_or(resolved))
+    }
+
+    pub fn detect_operation_in_progress(&self, worktree_path: &Path) -> Result<OperationInProgress, GitError> {
+        let git_dir = self.get_git_dir(worktree_path)?;
+        if git_dir.join("MERGE_HEAD").exists() {
+            Ok(OperationInProgress::Merge)
+        } else if git_dir.join("SQUASH_MSG").exists() {
+            Ok(OperationInProgress::SquashMerge)
+        } else if git_dir.join("CHERRY_PICK_HEAD").exists() {
+            Ok(OperationInProgress::CherryPick)
+        } else if git_dir.join("rebase-merge").exists() || git_dir.join("rebase-apply").exists() {
+            Ok(OperationInProgress::Rebase)
+        } else {
+            Ok(OperationInProgress::None)
+        }
+    }
+
+    pub fn status(&self, worktree_path: &Path) -> Result<WorktreeStatus, GitError> {
+        let out = self.run(
+            worktree_path,
+            &["status", "--porcelain=v2", "--branch", "-z", "-uall"],
+            &[],
+        )?;
+        let mut branch = None;
+        let mut head_oid = None;
+        let mut ahead = 0;
+        let mut behind = 0;
+        let mut files = Vec::new();
+        let mut has_conflicts = false;
+
+        let mut records = out.stdout.split('\0').filter(|s| !s.is_empty());
+        while let Some(rec) = records.next() {
+            if let Some(rest) = rec.strip_prefix("# branch.head ") {
+                if rest != "(detached)" {
+                    branch = Some(rest.to_string());
+                }
+            } else if let Some(rest) = rec.strip_prefix("# branch.oid ") {
+                if rest != "(initial)" {
+                    head_oid = Some(rest.to_string());
+                }
+            } else if let Some(rest) = rec.strip_prefix("# branch.ab ") {
+                for tok in rest.split_whitespace() {
+                    if let Some(a) = tok.strip_prefix('+') {
+                        ahead = a.parse::<u32>().unwrap_or(0);
+                    } else if let Some(b) = tok.strip_prefix('-') {
+                        behind = b.parse::<u32>().unwrap_or(0);
+                    }
+                }
+            } else if let Some(path) = rec.strip_prefix("? ") {
+                files.push(FileStatusEntry {
+                    path: path.to_string(),
+                    index_status: '?',
+                    worktree_status: '?',
+                    untracked: true,
+                    unmerged: false,
+                });
+            } else if rec.starts_with("1 ") {
+                let parts: Vec<&str> = rec.splitn(9, ' ').collect();
+                if parts.len() == 9 {
+                    let xy: Vec<char> = parts[1].chars().collect();
+                    files.push(FileStatusEntry {
+                        path: parts[8].to_string(),
+                        index_status: xy.first().copied().unwrap_or('.'),
+                        worktree_status: xy.get(1).copied().unwrap_or('.'),
+                        untracked: false,
+                        unmerged: false,
+                    });
+                }
+            } else if rec.starts_with("2 ") {
+                let parts: Vec<&str> = rec.splitn(10, ' ').collect();
+                if parts.len() == 10 {
+                    let xy: Vec<char> = parts[1].chars().collect();
+                    let _orig_path = records.next();
+                    files.push(FileStatusEntry {
+                        path: parts[9].to_string(),
+                        index_status: xy.first().copied().unwrap_or('.'),
+                        worktree_status: xy.get(1).copied().unwrap_or('.'),
+                        untracked: false,
+                        unmerged: false,
+                    });
+                }
+            } else if rec.starts_with("u ") {
+                let parts: Vec<&str> = rec.splitn(11, ' ').collect();
+                if parts.len() == 11 {
+                    let xy: Vec<char> = parts[1].chars().collect();
+                    has_conflicts = true;
+                    files.push(FileStatusEntry {
+                        path: parts[10].to_string(),
+                        index_status: xy.first().copied().unwrap_or('U'),
+                        worktree_status: xy.get(1).copied().unwrap_or('U'),
+                        untracked: false,
+                        unmerged: true,
+                    });
+                }
+            }
+        }
+
+        let operation_in_progress = self.detect_operation_in_progress(worktree_path)?;
+        Ok(WorktreeStatus {
+            branch,
+            head_oid,
+            ahead,
+            behind,
+            files,
+            has_conflicts,
+            operation_in_progress,
+        })
+    }
+
+    pub fn list_branches(&self, repo_path: &Path) -> Result<Vec<BranchInfo>, GitError> {
+        let worktrees = self.list_worktrees_raw(repo_path)?;
+        let out = self.run(
+            repo_path,
+            &[
+                "for-each-ref",
+                "--format=%(refname:short)\t%(objectname)\t%(HEAD)\t%(upstream:short)",
+                "refs/heads",
+            ],
+            &[],
+        )?;
+        let mut branches = Vec::new();
+        for line in out.stdout.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let cols: Vec<&str> = line.split('\t').collect();
+            let name = cols.first().copied().unwrap_or("").to_string();
+            let head_oid = cols.get(1).copied().unwrap_or("").to_string();
+            let is_current = cols.get(2).copied().unwrap_or("") == "*";
+            let upstream = cols
+                .get(3)
+                .copied()
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string);
+            let checked_out_in = worktrees
+                .iter()
+                .find(|w| w.branch.as_deref() == Some(name.as_str()))
+                .map(|w| w.path.clone());
+            branches.push(BranchInfo {
+                name,
+                head_oid,
+                is_current,
+                upstream,
+                checked_out_in,
+            });
+        }
+        Ok(branches)
+    }
+
+    fn list_worktrees_raw(&self, repo_path: &Path) -> Result<Vec<WorktreeInfo>, GitError> {
+        let out = self.run(repo_path, &["worktree", "list", "--porcelain"], &[])?;
+        let mut worktrees = Vec::new();
+        let mut cur_path: Option<PathBuf> = None;
+        let mut cur_head = String::new();
+        let mut cur_branch: Option<String> = None;
+        let mut cur_bare = false;
+
+        let flush = |worktrees: &mut Vec<WorktreeInfo>,
+                     cur_path: &mut Option<PathBuf>,
+                     cur_head: &mut String,
+                     cur_branch: &mut Option<String>,
+                     cur_bare: &mut bool| {
+            if let Some(path) = cur_path.take() {
+                let is_main = worktrees.is_empty();
+                worktrees.push(WorktreeInfo {
+                    path,
+                    head_oid: std::mem::take(cur_head),
+                    branch: cur_branch.take(),
+                    is_main,
+                    is_bare: *cur_bare,
+                    is_dirty: false,
+                    dirty_count: 0,
+                });
+                *cur_bare = false;
+            }
+        };
+
+        for line in out.stdout.lines() {
+            if line.trim().is_empty() {
+                flush(&mut worktrees, &mut cur_path, &mut cur_head, &mut cur_branch, &mut cur_bare);
+            } else if let Some(p) = line.strip_prefix("worktree ") {
+                let path = PathBuf::from(p);
+                cur_path = Some(std::fs::canonicalize(&path).unwrap_or(path));
+            } else if let Some(h) = line.strip_prefix("HEAD ") {
+                cur_head = h.to_string();
+            } else if let Some(b) = line.strip_prefix("branch ") {
+                cur_branch = Some(b.strip_prefix("refs/heads/").unwrap_or(b).to_string());
+            } else if line == "bare" {
+                cur_bare = true;
+            }
+        }
+        flush(&mut worktrees, &mut cur_path, &mut cur_head, &mut cur_branch, &mut cur_bare);
+        Ok(worktrees)
+    }
+
+    pub fn list_worktrees(&self, repo_path: &Path) -> Result<Vec<WorktreeInfo>, GitError> {
+        let mut wts = self.list_worktrees_raw(repo_path)?;
+        for wt in &mut wts {
+            if !wt.is_bare && wt.path.exists() {
+                if let Ok(st) = self.status(&wt.path) {
+                    wt.dirty_count = st.files.len();
+                    wt.is_dirty = !st.files.is_empty();
+                }
+            }
+        }
+        Ok(wts)
+    }
+
+    pub fn list_commits(&self, repo_path: &Path, limit: usize) -> Result<Vec<CommitNode>, GitError> {
+        let max_arg = format!("-n{}", limit);
+        let out = self.run_allow_exit(
+            repo_path,
+            &[
+                "log",
+                "--all",
+                &max_arg,
+                "--topo-order",
+                "--format=%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%aI%x1f%D%x1e",
+            ],
+            &[],
+        )?;
+        if out.code != 0 {
+            return Ok(Vec::new());
+        }
+        let mut commits = Vec::new();
+        for rec in out.stdout.split('\x1e') {
+            let rec = rec.trim();
+            if rec.is_empty() {
+                continue;
+            }
+            let fields: Vec<&str> = rec.split('\x1f').collect();
+            if fields.len() < 7 {
+                continue;
+            }
+            let parents = fields[2]
+                .split_whitespace()
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .collect();
+            let refs = fields[6]
+                .split(", ")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .collect();
+            commits.push(CommitNode {
+                hash: fields[0].to_string(),
+                short_hash: fields[1].to_string(),
+                parents,
+                message: fields[3].to_string(),
+                author: fields[4].to_string(),
+                date: fields[5].to_string(),
+                refs,
+            });
+        }
+        Ok(commits)
+    }
+
+    pub fn get_file_diff(&self, worktree_path: &Path, file_path: &str, staged: bool) -> Result<String, GitError> {
+        let mut args = vec!["diff"];
+        if staged {
+            args.push("--cached");
+        }
+        args.push("--");
+        args.push(file_path);
+        let out = self.run_allow_exit(worktree_path, &args, &[])?;
+        if !out.stdout.is_empty() {
+            return Ok(out.stdout);
+        }
+        // Check if untracked file -> render synthetic diff preview
+        let full = worktree_path.join(file_path);
+        if full.is_file() {
+            if let Ok(content) = std::fs::read_to_string(&full) {
+                let lines: Vec<String> = content.lines().map(|l| format!("+{}", l)).collect();
+                return Ok(format!("--- /dev/null\n+++ b/{}\n@@ -0,0 +1,{} @@\n{}", file_path, lines.len(), lines.join("\n")));
+            }
+        }
+        Ok(String::new())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn check_version_accepts_2_38_and_rejects_older() {
+        assert!(parse_git_version("git version 2.54.0 (Apple Git-157)").unwrap() >= (2, 38, 0));
+        assert!(validate_min_version((2, 37, 9)).is_err());
+        assert!(validate_min_version((2, 38, 0)).is_ok());
+    }
+
+    #[test]
+    fn status_parses_chinese_and_space_filenames_without_shell_splitting() {
+        let tmp = TempDir::new().unwrap();
+        let adapter = GitAdapter::new();
+        let dir = tmp.path();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("README.md"), "init\n").unwrap();
+        adapter.run(dir, &["add", "README.md"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        let sub = dir.join("中文 目录");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("file with space.txt"), "hello\n").unwrap();
+
+        let status = adapter.status(dir).unwrap();
+        assert_eq!(status.files.len(), 1);
+        assert_eq!(status.files[0].path, "中文 目录/file with space.txt");
+    }
+
+    #[test]
+    fn list_worktrees_and_branches_returns_main_and_linked_worktree() {
+        let tmp = TempDir::new().unwrap();
+        let adapter = GitAdapter::new();
+        let main_dir = tmp.path().join("main-repo");
+        let wt_dir = tmp.path().join("wt-feat-a");
+        std::fs::create_dir_all(&main_dir).unwrap();
+
+        adapter.run(&main_dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&main_dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&main_dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(main_dir.join("a.txt"), "1\n").unwrap();
+        adapter.run(&main_dir, &["add", "a.txt"], &[]).unwrap();
+        adapter.run(&main_dir, &["commit", "-m", "init"], &[]).unwrap();
+        adapter
+            .run(&main_dir, &["worktree", "add", "-b", "feat/a", wt_dir.to_str().unwrap()], &[])
+            .unwrap();
+
+        let branches = adapter.list_branches(&main_dir).unwrap();
+        let worktrees = adapter.list_worktrees(&main_dir).unwrap();
+        assert_eq!(branches.len(), 2);
+        assert_eq!(worktrees.len(), 2);
+        assert!(worktrees.iter().any(|w| w.branch.as_deref() == Some("feat/a")));
+    }
+}
