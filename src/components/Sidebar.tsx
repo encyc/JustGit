@@ -16,6 +16,12 @@ import { useI18n } from "../i18n/useI18n";
 import { ChangesSection } from "./ChangesSection";
 import { GitGraph } from "./GitGraph";
 import { RemoteStashPanel } from "./RemoteStashPanel";
+import {
+  ContextMenuHost,
+  useContextMenu,
+  type ContextMenuItem,
+} from "./ContextMenu";
+import { copyText } from "../utils/clipboard";
 
 const COLLAPSE_KEY = "justgit:sidebar-collapsed";
 
@@ -62,9 +68,9 @@ function baseName(path: string | null): string {
 }
 
 interface SidebarProps {
-  onOpenBranchCreate?: () => void;
-  onOpenMerge?: (sourceBranch?: string) => void;
-  onOpenWorktreeAdd?: () => void;
+  onOpenBranchCreate?: (startPoint?: string) => void;
+  onOpenMerge?: (sourceBranch?: string, targetBranch?: string) => void;
+  onOpenWorktreeAdd?: (branch?: string) => void;
   onOpenProjectSettings?: () => void;
 }
 
@@ -87,6 +93,11 @@ export function Sidebar({
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<CollapsedState>(loadCollapsed);
   const [confirmBranch, setConfirmBranch] = useState<string | null>(null);
+  const {
+    menu: contextMenu,
+    open: openContextMenu,
+    close: closeContextMenu,
+  } = useContextMenu();
 
   const worktrees = snapshot?.worktrees ?? [];
   const branches = snapshot?.branches ?? [];
@@ -154,7 +165,7 @@ export function Sidebar({
         </span>
         <div className="flex items-center gap-0.5 shrink-0">
           <button
-            onClick={onOpenBranchCreate}
+            onClick={() => onOpenBranchCreate?.()}
             title={t("top.newBranch")}
             aria-label={t("top.newBranch")}
             className={iconBtn}
@@ -171,7 +182,7 @@ export function Sidebar({
             <span>{t("top.mergeBranch")}</span>
           </button>
           <button
-            onClick={onOpenWorktreeAdd}
+            onClick={() => onOpenWorktreeAdd?.()}
             title={t("top.newWorktree")}
             aria-label={t("top.newWorktree")}
             className={iconBtn}
@@ -214,6 +225,50 @@ export function Sidebar({
                   <div
                     key={wt.path}
                     onClick={() => void setActiveWorktree(wt.path)}
+                    onContextMenu={(e) => {
+                      const items: ContextMenuItem[] = [
+                        {
+                          id: "switch",
+                          label: t("menu.worktree.switch"),
+                          onSelect: () => void setActiveWorktree(wt.path),
+                        },
+                      ];
+                      if (wt.branch) {
+                        items.push({
+                          id: "merge-into",
+                          label: t("menu.worktree.mergeInto", {
+                            branch: wt.branch,
+                          }),
+                          onSelect: () =>
+                            onOpenMerge?.(undefined, wt.branch ?? undefined),
+                        });
+                      }
+                      items.push(
+                        {
+                          id: "copy-path",
+                          label: t("menu.copyPath"),
+                          onSelect: () => copyText(wt.path),
+                        },
+                        {
+                          id: "remove",
+                          label: t("menu.worktree.remove"),
+                          danger: true,
+                          separatorBefore: true,
+                          disabled: wt.isMain || !activeWorktreePath,
+                          onSelect: () =>
+                            addOperation({
+                              id: crypto.randomUUID(),
+                              worktreePath: activeWorktreePath ?? wt.path,
+                              kind: {
+                                type: "worktreeRemove",
+                                path: wt.path,
+                                force: false,
+                              },
+                            }),
+                        }
+                      );
+                      openContextMenu(e, items);
+                    }}
                     title={wt.path}
                     className={`group flex items-center justify-between gap-2 px-2 py-1 rounded-[2px] cursor-pointer text-xs ${
                       active
@@ -310,6 +365,88 @@ export function Sidebar({
                   <div
                     key={b.name}
                     onClick={() => setFocusedBranch(focused ? null : b.name)}
+                    onContextMenu={(e) => {
+                      const targets = Array.from(
+                        new Set(
+                          [currentBranch, "main"].filter(
+                            (v): v is string => !!v
+                          )
+                        )
+                      );
+                      const items: ContextMenuItem[] = [
+                        {
+                          id: "focus",
+                          label: focused
+                            ? t("menu.branch.unfocus")
+                            : t("menu.branch.focus"),
+                          onSelect: () =>
+                            setFocusedBranch(focused ? null : b.name),
+                        },
+                      ];
+                      if (!isCurrent && !checkedOutElsewhere) {
+                        items.push({
+                          id: "switch",
+                          label: t("menu.branch.switch"),
+                          onSelect: () => setConfirmBranch(b.name),
+                        });
+                      }
+                      for (const target of targets) {
+                        if (target === b.name) {
+                          items.push({
+                            id: `merge-others-${target}`,
+                            label: t("menu.branch.mergeOthersInto", {
+                              target,
+                            }),
+                            onSelect: () => onOpenMerge?.(undefined, target),
+                          });
+                        } else {
+                          items.push({
+                            id: `merge-${target}`,
+                            label: t("menu.branch.mergeInto", { target }),
+                            onSelect: () => onOpenMerge?.(b.name, target),
+                          });
+                        }
+                      }
+                      items.push(
+                        {
+                          id: "new-worktree",
+                          label: t("menu.branch.newWorktree"),
+                          disabled: !!b.checkedOutIn || isCurrent,
+                          onSelect: () => onOpenWorktreeAdd?.(b.name),
+                        },
+                        {
+                          id: "new-from-branch",
+                          label: t("menu.branch.newFrom"),
+                          onSelect: () => onOpenBranchCreate?.(b.name),
+                        },
+                        {
+                          id: "copy-name",
+                          label: t("menu.copyBranchName"),
+                          onSelect: () => copyText(b.name),
+                        },
+                        {
+                          id: "delete",
+                          label: t("menu.branch.delete"),
+                          danger: true,
+                          separatorBefore: true,
+                          disabled:
+                            isCurrent ||
+                            checkedOutElsewhere ||
+                            !activeWorktreePath,
+                          onSelect: () =>
+                            addOperation({
+                              id: crypto.randomUUID(),
+                              worktreePath: activeWorktreePath as string,
+                              kind: {
+                                type: "branchDelete",
+                                branch: b.name,
+                                force: false,
+                              },
+                            }),
+                        }
+                      );
+                      openContextMenu(e, items);
+                    }}
                     title={
                       focused
                         ? t("sidebar.focusActiveTitle", { branch: b.name })
@@ -342,7 +479,10 @@ export function Sidebar({
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            onOpenMerge?.(b.name);
+                            onOpenMerge?.(
+                              b.name,
+                              currentBranch ?? undefined
+                            );
                           }}
                           title={t("top.mergeBranch")}
                           aria-label={`${t("top.mergeBranch")} ${b.name}`}
@@ -393,7 +533,7 @@ export function Sidebar({
         <ChangesSection />
 
         <section className="border-b border-subtle">
-          <GitGraph />
+          <GitGraph onOpenBranchCreate={onOpenBranchCreate} />
         </section>
 
         <section className="p-1.5">
@@ -402,9 +542,11 @@ export function Sidebar({
             <Cloud className="w-3.5 h-3.5 shrink-0" />,
             t("sidebar.remoteStash")
           )}
-          {!collapsed.remote && <RemoteStashPanel />}
+          {!collapsed.remote && <RemoteStashPanel onOpenBranchCreate={onOpenBranchCreate} />}
         </section>
       </div>
+
+      <ContextMenuHost menu={contextMenu} onClose={closeContextMenu} />
 
       {confirmBranch && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">

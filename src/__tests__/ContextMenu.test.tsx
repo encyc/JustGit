@@ -1,0 +1,268 @@
+import "@testing-library/jest-dom/vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { Sidebar } from "../components/Sidebar";
+import { GitGraph } from "../components/GitGraph";
+import { ChangesSection } from "../components/ChangesSection";
+import { useJustGitStore } from "../store/useJustGitStore";
+import * as tauriApi from "../api/tauri";
+import type { RepoSnapshot } from "../types/git";
+
+vi.mock("../api/tauri", () => ({
+  pickRepositoryFolder: vi.fn(),
+  checkGitVersion: vi.fn(),
+  openRepository: vi.fn(),
+  getRepoSnapshot: vi.fn(),
+  getFileDiff: vi.fn(),
+  getCommitFiles: vi.fn(),
+  getCommitDiff: vi.fn(),
+  explainGitOperation: vi.fn(),
+  simulatePlan: vi.fn(),
+  applyPlan: vi.fn(),
+  getConflicts: vi.fn(),
+  getConflictStages: vi.fn(),
+  resolveConflictFile: vi.fn(),
+  continuePlan: vi.fn(),
+  abortCurrentStep: vi.fn(),
+  rollbackWholePlan: vi.fn(),
+  queryCliLogs: vi.fn(),
+  getSettings: vi.fn(),
+  saveSettings: vi.fn(),
+}));
+
+function makeSnapshot(): RepoSnapshot {
+  return {
+    repoPath: "/repo",
+    commonDir: "/repo/.git",
+    worktrees: [
+      {
+        path: "/repo",
+        headOid: "aaa1111",
+        branch: "main",
+        isMain: true,
+        isBare: false,
+        isDirty: false,
+        dirtyCount: 0,
+      },
+      {
+        path: "/repo-wt",
+        headOid: "bbb2222",
+        branch: "feat/wt",
+        isMain: false,
+        isBare: false,
+        isDirty: false,
+        dirtyCount: 0,
+      },
+    ],
+    branches: [
+      { name: "main", headOid: "aaa1111", isCurrent: true, checkedOutIn: "/repo" },
+      { name: "feat/a", headOid: "ccc3333", isCurrent: false },
+    ],
+    commits: [
+      {
+        hash: "aaa1111",
+        shortHash: "aaa1111",
+        parents: [],
+        message: "init repo",
+        author: "dev",
+        date: "2026-12-15T10:00:00Z",
+        refs: ["HEAD -> main"],
+      },
+    ],
+    activeStatus: {
+      branch: "main",
+      headOid: "aaa1111",
+      ahead: 0,
+      behind: 0,
+      files: [
+        {
+          path: "src/a.ts",
+          indexStatus: ".",
+          worktreeStatus: "M",
+          untracked: false,
+          unmerged: false,
+        },
+      ],
+      hasConflicts: false,
+      operationInProgress: "none",
+    },
+    recovery: null,
+    remotes: ["origin"],
+    remoteBranches: [
+      {
+        name: "origin/main",
+        remote: "origin",
+        branch: "main",
+        headOid: "aaa1111",
+      },
+    ],
+    stashes: [
+      {
+        index: 0,
+        refname: "stash@{0}",
+        hash: "fff9999",
+        message: "WIP on main",
+        date: "2026-12-15T09:00:00Z",
+      },
+    ],
+  };
+}
+
+const readySimulation = {
+  fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+  steps: [],
+  virtualCommits: [],
+  virtualRefs: {},
+  canApply: true,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
+  vi.mocked(tauriApi.applyPlan).mockResolvedValue({
+    sessionId: "s",
+    state: "completed",
+    currentIndex: 0,
+    totalSteps: 1,
+    conflictedFiles: [],
+    warnings: [],
+  });
+  vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(makeSnapshot());
+  vi.mocked(tauriApi.getCommitFiles).mockResolvedValue([]);
+  vi.mocked(tauriApi.getFileDiff).mockResolvedValue("");
+  vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
+  useJustGitStore.setState({
+    repoPath: "/repo",
+    activeWorktreePath: "/repo",
+    snapshot: makeSnapshot(),
+    selectedTarget: { type: "wip" },
+    selectedFile: null,
+    planQueue: [],
+    simulation: null,
+    execution: null,
+    errorBanner: null,
+    settings: {
+      version: 1,
+      global: { theme: "system", locale: "zh-CN" },
+      projects: {},
+    },
+  });
+});
+
+describe("Right-click context menus", () => {
+  it("opens branch menu with merge, worktree, and delete actions", () => {
+    const onOpenMerge = vi.fn();
+    const onOpenWorktreeAdd = vi.fn();
+    const onOpenBranchCreate = vi.fn();
+    render(
+      <Sidebar
+        onOpenMerge={onOpenMerge}
+        onOpenWorktreeAdd={onOpenWorktreeAdd}
+        onOpenBranchCreate={onOpenBranchCreate}
+      />
+    );
+
+    fireEvent.contextMenu(screen.getByText("feat/a"), {
+      clientX: 100,
+      clientY: 120,
+    });
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "聚焦查看此分支" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "切换到此分支…" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "合并此分支到 main…" }));
+    expect(onOpenMerge).toHaveBeenCalledWith("feat/a", "main");
+
+    fireEvent.contextMenu(screen.getByText("feat/a"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "从此分支新建分支…" }));
+    expect(onOpenBranchCreate).toHaveBeenCalledWith("feat/a");
+
+    fireEvent.contextMenu(screen.getByText("feat/a"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "新建 Worktree 使用此分支…" }));
+    expect(onOpenWorktreeAdd).toHaveBeenCalledWith("feat/a");
+
+    fireEvent.contextMenu(screen.getByText("feat/a"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "删除分支（加入计划）" }));
+    expect(useJustGitStore.getState().planQueue[
+      useJustGitStore.getState().planQueue.length - 1
+    ]?.kind).toEqual({
+      type: "branchDelete",
+      branch: "feat/a",
+      force: false,
+    });
+  });
+
+  it("opens worktree menu with switch, merge target, and remove actions", () => {
+    const onOpenMerge = vi.fn();
+    render(<Sidebar onOpenMerge={onOpenMerge} />);
+
+    const row = screen.getByTitle("/repo-wt");
+    fireEvent.contextMenu(row);
+    expect(screen.getByRole("menuitem", { name: "切换查看此 Worktree" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "合并分支到 feat/wt…" }));
+    expect(onOpenMerge).toHaveBeenCalledWith(undefined, "feat/wt");
+
+    fireEvent.contextMenu(row);
+    fireEvent.click(screen.getByRole("menuitem", { name: "移除此 Worktree（加入计划）" }));
+    expect(useJustGitStore.getState().planQueue[
+      useJustGitStore.getState().planQueue.length - 1
+    ]?.kind).toEqual({
+      type: "worktreeRemove",
+      path: "/repo-wt",
+      force: false,
+    });
+
+    fireEvent.contextMenu(screen.getByTitle("/repo"));
+    expect(
+      screen.getByRole("menuitem", { name: "移除此 Worktree（加入计划）" })
+    ).toBeDisabled();
+  });
+
+  it("opens commit menu and starts a branch from the commit", () => {
+    const onOpenBranchCreate = vi.fn();
+    render(<GitGraph onOpenBranchCreate={onOpenBranchCreate} />);
+
+    fireEvent.contextMenu(screen.getByText("init repo"));
+    expect(screen.getByRole("menuitem", { name: "查看修改文件" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "从此提交新建分支…" }));
+    expect(onOpenBranchCreate).toHaveBeenCalledWith("aaa1111");
+  });
+
+  it("opens file menu to view diff and toggle commit selection", () => {
+    render(<ChangesSection />);
+    const row = screen.getByTestId("changes-file-row");
+
+    fireEvent.contextMenu(row);
+    expect(screen.getByRole("menuitem", { name: "查看 Diff" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "勾选此文件以提交" }));
+    expect(
+      screen.getByLabelText("选择 src/a.ts")
+    ).toBeChecked();
+
+    fireEvent.contextMenu(row);
+    fireEvent.click(screen.getByRole("menuitem", { name: "查看 Diff" }));
+    expect(useJustGitStore.getState().selectedFile).toEqual({
+      source: "wip",
+      path: "src/a.ts",
+    });
+  });
+
+  it("opens remote branch and stash menus", async () => {
+    const onOpenBranchCreate = vi.fn();
+    render(<Sidebar onOpenBranchCreate={onOpenBranchCreate} />);
+
+    fireEvent.contextMenu(screen.getByText("origin/main"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "基于此创建本地分支…" }));
+    expect(onOpenBranchCreate).toHaveBeenCalledWith("origin/main");
+
+    fireEvent.contextMenu(screen.getByText(/WIP on main/));
+    expect(screen.getByRole("menuitem", { name: "应用 Stash #0" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "弹出 Stash #0" }));
+    await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalled());
+    expect(vi.mocked(tauriApi.simulatePlan).mock.calls[0][1][0].kind).toEqual({
+      type: "stashPop",
+      index: 0,
+    });
+  });
+});
