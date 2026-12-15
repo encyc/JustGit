@@ -1,0 +1,74 @@
+import "@testing-library/jest-dom/vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { PrFilesPane } from "../components/github/PrFilesPane";
+import { useGithubStore } from "../store/useGithubStore";
+import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
+import { prDetail } from "./helpers";
+
+vi.mock("../api/github", () => ({
+  ghStatus: vi.fn(),
+  ghAuthStatus: vi.fn(),
+  ghAuthLogin: vi.fn(),
+  ghAuthCancel: vi.fn(),
+  ghAuthLogout: vi.fn(),
+  ghAuthSwitch: vi.fn(),
+  onGhAuthCode: vi.fn(),
+  openExternal: vi.fn(),
+  ghRepoInfo: vi.fn(),
+  ghPrList: vi.fn(),
+  ghPrForBranch: vi.fn(),
+  ghPrView: vi.fn(),
+  ghPrDiff: vi.fn(),
+  ghPrPrefill: vi.fn(),
+  ghPrCreate: vi.fn(),
+  ghPrComment: vi.fn(),
+  ghPrResolveThread: vi.fn(),
+  ghPrReview: vi.fn(),
+  ghPrMerge: vi.fn(),
+  ghPrClose: vi.fn(),
+  ghPrReopen: vi.fn(),
+  ghPrReady: vi.fn(),
+}));
+
+const PATCH_WITH_TWO_FILES =
+  "diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n-const b = 2;\n+const b = 3;\ndiff --git a/b.ts b/b.ts\n@@ -0,0 +1 @@\n+export const b = 1;\n";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useGithubStore.getState().reset();
+  useJustGitStore.setState({ settings: DEFAULT_SETTINGS });
+});
+
+describe("PrFilesPane", () => {
+  it("shows the selected file's diff lines and switches files", () => {
+    useGithubStore.setState({
+      activePrTab: 12,
+      detail: prDetail({
+        number: 12,
+        files: [
+          { path: "a.ts", additions: 1, deletions: 1 },
+          { path: "b.ts", additions: 1, deletions: 0 },
+        ],
+      }),
+      diffText: PATCH_WITH_TWO_FILES,
+    });
+    render(<PrFilesPane worktreePath="/repo" />);
+    expect(screen.getByText("const b = 3;")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByTestId("pr-file-item")[1]);
+    expect(screen.getByText("export const b = 1;")).toBeInTheDocument();
+  });
+
+  it("explains when a file has no diff text in the patch", () => {
+    useGithubStore.setState({
+      activePrTab: 12,
+      detail: prDetail({
+        number: 12,
+        files: [{ path: "image.png", additions: 0, deletions: 0 }],
+      }),
+      diffText: "",
+    });
+    render(<PrFilesPane worktreePath="/repo" />);
+    expect(screen.getByText(/没有可显示的 diff/)).toBeInTheDocument();
+  });
+});

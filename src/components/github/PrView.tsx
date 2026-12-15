@@ -4,6 +4,7 @@ import * as ghApi from "../../api/github";
 import { useI18n } from "../../i18n/useI18n";
 import type { DictKey } from "../../i18n";
 import { MarkdownView } from "../MarkdownView";
+import { PrFilesPane } from "./PrFilesPane";
 import type { PrDetail } from "../../types/github";
 
 type PrTab = "conversation" | "files" | "commits";
@@ -205,6 +206,7 @@ export function PrView({ worktreePath }: { worktreePath: string }) {
 
       <div className="flex-1 min-h-0 overflow-auto">
         {tab === "conversation" && <Conversation detail={detail} />}
+        {tab === "files" && <PrFilesPane worktreePath={worktreePath} />}
         {tab === "commits" && <Commits detail={detail} />}
       </div>
     </section>
