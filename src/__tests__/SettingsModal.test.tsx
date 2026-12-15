@@ -5,6 +5,8 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { SettingsModal, type SettingsTab } from "../components/settings/SettingsModal";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
+import * as ghApi from "../api/github";
+import { useGithubStore } from "../store/useGithubStore";
 import type { RepoSnapshot } from "../types/git";
 
 vi.mock("../api/tauri", () => ({
@@ -29,6 +31,31 @@ vi.mock("../api/tauri", () => ({
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
+}));
+
+vi.mock("../api/github", () => ({
+  ghStatus: vi.fn(),
+  ghAuthStatus: vi.fn(),
+  ghAuthLogin: vi.fn(),
+  ghAuthCancel: vi.fn(),
+  ghAuthLogout: vi.fn(),
+  ghAuthSwitch: vi.fn(),
+  onGhAuthCode: vi.fn(),
+  openExternal: vi.fn(),
+  ghRepoInfo: vi.fn(),
+  ghPrList: vi.fn(),
+  ghPrForBranch: vi.fn(),
+  ghPrView: vi.fn(),
+  ghPrDiff: vi.fn(),
+  ghPrPrefill: vi.fn(),
+  ghPrCreate: vi.fn(),
+  ghPrComment: vi.fn(),
+  ghPrResolveThread: vi.fn(),
+  ghPrReview: vi.fn(),
+  ghPrMerge: vi.fn(),
+  ghPrClose: vi.fn(),
+  ghPrReopen: vi.fn(),
+  ghPrReady: vi.fn(),
 }));
 
 function makeSnapshot(): RepoSnapshot {
@@ -78,6 +105,14 @@ function Harness({ tab = "appearance" }: { tab?: SettingsTab }) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
+  useGithubStore.getState().reset();
+  vi.mocked(ghApi.onGhAuthCode).mockResolvedValue(() => {});
+  vi.mocked(ghApi.ghStatus).mockResolvedValue({
+    installed: true,
+    version: "2.73.0",
+    tooOld: false,
+    auth: { hosts: [] },
+  });
   vi.mocked(tauriApi.getSettingsPath).mockResolvedValue(
     "/home/me/.justgit/settings.json"
   );
@@ -253,6 +288,12 @@ describe("SettingsModal", () => {
   it("moves focus into the dialog when it opens", () => {
     render(<Harness />);
     expect(document.activeElement).toBe(screen.getByRole("dialog"));
+  });
+
+  it("shows the GitHub auth tab from the rail", async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "GitHub" }));
+    expect(await screen.findByTestId("gh-auth-panel")).toBeInTheDocument();
   });
 
   it("closes on Escape and on overlay click", () => {

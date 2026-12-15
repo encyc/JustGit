@@ -29,6 +29,7 @@ const zhCN = {
   "settings.tab.git": "Git 行为",
   "settings.tab.logs": "命令日志",
   "settings.tab.about": "关于",
+  "settings.tab.github": "GitHub",
   "settings.tab.worktree": "Worktree",
   "settings.diff.view": "默认 Diff 视图",
   "settings.diff.view.inline": "行内",
@@ -602,6 +603,48 @@ const zhCN = {
   "exec.log.unstage": "取消暂存文件",
   "exec.log.discard": "放弃文件更改",
 
+  // GitHub
+  "github.loading": "正在检查 gh…",
+  "github.versionLabel": "gh 版本",
+  "github.installTitle": "未安装 gh",
+  "github.installGuide":
+    "JustGit 通过 GitHub CLI（gh）访问 PR。请先安装并登录，然后点刷新：brew install gh && gh auth login",
+  "github.tooOld": "gh 版本过低，需要 {{required}} 或更高版本，请运行 brew upgrade gh 后点刷新。",
+  "github.copy": "复制",
+  "github.copied": "已复制",
+  "github.refresh": "刷新",
+  "github.notLoggedIn": "还没有登录任何 GitHub 账号。",
+  "github.login": "登录 GitHub 账号",
+  "github.loggingIn": "等待浏览器完成登录…",
+  "github.cancel": "取消",
+  "github.logout": "登出",
+  "github.logoutConfirmTitle": "登出 {{login}}？",
+  "github.logoutConfirmBody":
+    "只会删除本机 gh 保存的凭据，不会在 GitHub 上吊销该 token。",
+  "github.switchAccount": "切换",
+  "github.active": "活跃",
+  "github.source.keyring": "系统钥匙串",
+  "github.source.plainText": "明文文件",
+  "github.source.environment": "环境变量",
+  "github.source.unknown": "未知来源",
+  "github.missingScope":
+    "缺少 repo scope，无法访问 PR；运行 gh auth refresh -h {{host}} -s repo 重新授权后点刷新。",
+  "github.loginCodeHint":
+    "在浏览器里输入一次性码完成登录（已尝试为你打开 github.com/login/device）：",
+  "github.loginFallback": "如果浏览器没有打开，请在终端运行 gh auth login 后点刷新。",
+  "github.scopesLabel": "scopes",
+  "github.confirm": "确认",
+  "errors.gh_not_installed": "未安装或找不到 gh（GitHub CLI）。",
+  "errors.gh_too_old": "gh 版本过低，需要 {{required}} 或更高版本。",
+  "errors.gh_not_authenticated": "还没有登录 GitHub 账号，请先在设置 → GitHub 登录。",
+  "errors.gh_not_github_repo": "当前仓库没有 GitHub 远端。",
+  "errors.gh_command_failed": "gh 命令执行失败",
+  "errors.gh_timeout": "gh 命令超时。",
+  "errors.gh_cancelled": "已取消。",
+  "errors.gh_parse_failed": "无法解析 gh 的输出。",
+  "errors.gh_invalid_url": "链接无效（只允许 http/https）。",
+  "errors.gh_no_pr": "当前分支没有 Pull Request。",
+
 } satisfies Dict;
 
 const enUS = {
@@ -631,6 +674,7 @@ const enUS = {
   "settings.tab.git": "Git behavior",
   "settings.tab.logs": "Command log",
   "settings.tab.about": "About",
+  "settings.tab.github": "GitHub",
   "settings.tab.worktree": "Worktree",
   "settings.diff.view": "Default diff view",
   "settings.diff.view.inline": "Inline",
@@ -1243,6 +1287,50 @@ const enUS = {
   "exec.log.stage": "Stage files",
   "exec.log.unstage": "Unstage files",
   "exec.log.discard": "Discard file changes",
+
+  // GitHub
+  "github.loading": "Checking gh…",
+  "github.versionLabel": "gh version",
+  "github.installTitle": "gh is not installed",
+  "github.installGuide":
+    "JustGit uses the GitHub CLI (gh) to access pull requests. Install and sign in, then refresh: brew install gh && gh auth login",
+  "github.tooOld": "gh is too old; {{required}} or newer is required. Run brew upgrade gh, then refresh.",
+  "github.copy": "Copy",
+  "github.copied": "Copied",
+  "github.refresh": "Refresh",
+  "github.notLoggedIn": "No GitHub account is signed in yet.",
+  "github.login": "Sign in to GitHub",
+  "github.loggingIn": "Waiting for the browser to finish…",
+  "github.cancel": "Cancel",
+  "github.logout": "Sign out",
+  "github.logoutConfirmTitle": "Sign out {{login}}?",
+  "github.logoutConfirmBody":
+    "This only removes the local gh credential; the token is not revoked on GitHub.",
+  "github.switchAccount": "Switch",
+  "github.active": "Active",
+  "github.source.keyring": "Keychain",
+  "github.source.plainText": "Plain text file",
+  "github.source.environment": "Environment",
+  "github.source.unknown": "Unknown",
+  "github.missingScope":
+    "Missing the repo scope, so pull requests are unavailable; run gh auth refresh -h {{host}} -s repo, then refresh.",
+  "github.loginCodeHint":
+    "Enter this one-time code in the browser to finish signing in (we tried to open github.com/login/device):",
+  "github.loginFallback":
+    "If the browser did not open, run gh auth login in a terminal, then refresh.",
+  "github.scopesLabel": "scopes",
+  "github.confirm": "Confirm",
+  "errors.gh_not_installed": "gh (GitHub CLI) is not installed or could not be found.",
+  "errors.gh_too_old": "gh is too old; {{required}} or newer is required.",
+  "errors.gh_not_authenticated":
+    "No GitHub account is signed in. Sign in from Settings → GitHub first.",
+  "errors.gh_not_github_repo": "This repository has no GitHub remote.",
+  "errors.gh_command_failed": "gh command failed",
+  "errors.gh_timeout": "gh command timed out.",
+  "errors.gh_cancelled": "Cancelled.",
+  "errors.gh_parse_failed": "Could not parse the gh output.",
+  "errors.gh_invalid_url": "Invalid URL (only http/https are allowed).",
+  "errors.gh_no_pr": "There is no pull request for this branch.",
 
 } satisfies Dict;
 

@@ -1,4 +1,5 @@
 import type { ExecutionSnapshot, PlanOutcome, RepoSnapshot } from "../types/git";
+import type { PrDetail, PrPrefill, PrSummary } from "../types/github";
 
 /** Smallest RepoSnapshot a write outcome can carry in tests. */
 export function emptySnapshot(repoPath = "/repo"): RepoSnapshot {
@@ -44,5 +45,51 @@ export function planOutcome(
     execution: executionSnapshot(execution),
     snapshot,
     logs: [],
+  };
+}
+
+export function prSummary(overrides: Partial<PrSummary> = {}): PrSummary {
+  return {
+    number: 12,
+    title: "Add login",
+    state: "OPEN",
+    isDraft: false,
+    author: "encyc",
+    headRefName: "feat/login",
+    baseRefName: "main",
+    url: "https://github.com/o/r/pull/12",
+    createdAt: "2026-12-14T10:00:00Z",
+    updatedAt: "2026-12-15T10:00:00Z",
+    reviewDecision: null,
+    mergeable: "MERGEABLE",
+    checksSummary: { passing: 0, failing: 0, pending: 0, total: 0 },
+    ...overrides,
+  };
+}
+
+export function prDetail(overrides: Partial<PrDetail> = {}): PrDetail {
+  return {
+    ...prSummary(),
+    body: "",
+    headRefOid: "sha",
+    mergeStateStatus: "CLEAN",
+    commits: [],
+    files: [],
+    comments: [],
+    reviews: [],
+    threads: [],
+    checks: [],
+    ...overrides,
+  };
+}
+
+export function prPrefill(overrides: Partial<PrPrefill> = {}): PrPrefill {
+  return {
+    title: "feat: add login",
+    body: "- feat: add login",
+    base: "main",
+    baseOptions: ["main", "develop"],
+    headPushed: true,
+    ...overrides,
   };
 }

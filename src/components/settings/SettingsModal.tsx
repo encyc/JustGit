@@ -3,6 +3,7 @@ import {
   FileDiff,
   FolderGit2,
   GitBranch,
+  Github,
   Info,
   Palette,
   Terminal,
@@ -19,11 +20,13 @@ import { GitTab } from "./GitTab";
 import { LogsTab } from "./LogsTab";
 import { WorktreeTab } from "./WorktreeTab";
 import { AboutTab } from "./AboutTab";
+import { GithubAuthPanel } from "../github/GithubAuthPanel";
 
 export type SettingsTab =
   | "appearance"
   | "diff"
   | "git"
+  | "github"
   | "logs"
   | "about"
   | "project.worktree";
@@ -38,6 +41,7 @@ const GLOBAL_TABS: TabDef[] = [
   { key: "appearance", labelKey: "settings.tab.appearance", icon: Palette },
   { key: "diff", labelKey: "settings.tab.diff", icon: FileDiff },
   { key: "git", labelKey: "settings.tab.git", icon: GitBranch },
+  { key: "github", labelKey: "settings.tab.github", icon: Github },
   { key: "logs", labelKey: "settings.tab.logs", icon: Terminal },
   { key: "about", labelKey: "settings.tab.about", icon: Info },
 ];
@@ -168,6 +172,7 @@ export function SettingsModal({
               {effectiveTab === "appearance" && <AppearanceTab />}
               {effectiveTab === "diff" && <DiffTab />}
               {effectiveTab === "git" && <GitTab />}
+              {effectiveTab === "github" && <GithubAuthPanel />}
               {effectiveTab === "logs" && <LogsTab />}
               {effectiveTab === "about" && <AboutTab />}
               {effectiveTab === "project.worktree" && hasProject && (
