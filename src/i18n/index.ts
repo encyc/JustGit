@@ -50,6 +50,7 @@ const zhCN = {
   "settings.logs.openOnApply": "执行完成后自动展开日志抽屉",
   "settings.logs.openOnApplyHint":
     "Apply、立即执行或冲突续做完成后自动展开底部日志抽屉。",
+  "settings.worktree.saved": "已保存",
   "global.theme": "主题",
   "global.theme.system": "跟随系统",
   "global.theme.light": "浅色",
@@ -648,6 +649,7 @@ const enUS = {
     "Auto-expand the log drawer after a completed execution",
   "settings.logs.openOnApplyHint":
     "Expand the bottom log drawer when an Apply, immediate run or conflict continuation completes.",
+  "settings.worktree.saved": "Saved",
   "global.theme": "Theme",
   "global.theme.system": "System",
   "global.theme.light": "Light",

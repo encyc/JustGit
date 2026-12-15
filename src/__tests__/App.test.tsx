@@ -248,7 +248,7 @@ describe("App shell", () => {
     });
   });
 
-  it("opens the settings modal on the worktree tab from the sidebar shortcut", () => {
+  it("opens settings on the worktree tab from the sidebar shortcut and saves a validated root", async () => {
     useJustGitStore.setState({
       activeView: "workspace",
       repoPath: "/Users/mac/JustGit",
@@ -266,5 +266,26 @@ describe("App shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "项目设置" }));
     expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
     expect(screen.getByTestId("settings-pane")).toHaveTextContent("Worktree");
+    expect(screen.getByText("Worktree 默认目录")).toBeInTheDocument();
+
+    const input = screen.getByPlaceholderText(".worktrees");
+    fireEvent.change(input, { target: { value: "../outside" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(
+      screen.getByText("请输入仓库内的相对路径（不能是绝对路径或包含 ..）。")
+    ).toBeInTheDocument();
+    expect(tauriApi.saveSettings).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: ".agents/worktree" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(tauriApi.saveSettings).toHaveBeenCalledWith({
+        version: 1,
+        global: { ...DEFAULT_SETTINGS.global, theme: "light", locale: "zh-CN" },
+        projects: {
+          "/Users/mac/JustGit/.git": { worktreeRoot: ".agents/worktree" },
+        },
+      })
+    );
   });
 });

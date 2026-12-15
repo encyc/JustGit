@@ -179,6 +179,42 @@ describe("SettingsModal", () => {
     );
   });
 
+  it("rejects a '.' worktree root and saves a valid one", async () => {
+    render(<Harness tab="project.worktree" />);
+    const input = screen.getByPlaceholderText(".worktrees");
+    fireEvent.change(input, { target: { value: "." } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(
+      screen.getByText("请输入仓库内的相对路径（不能是绝对路径或包含 ..）。")
+    ).toBeInTheDocument();
+    expect(tauriApi.saveSettings).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: ".wt" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("worktree-saved")).toBeInTheDocument()
+    );
+    expect(useJustGitStore.getState().settings.projects["/repo/.git"]).toEqual({
+      worktreeRoot: ".wt",
+    });
+  });
+
+  it("shows the inline error and no saved marker when the backend rejects the save", async () => {
+    vi.mocked(tauriApi.saveSettings).mockRejectedValue({
+      code: "settings_root_parent",
+      params: {},
+    });
+    render(<Harness tab="project.worktree" />);
+    fireEvent.change(screen.getByPlaceholderText(".worktrees"), {
+      target: { value: ".wt" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("settings-error")).toBeInTheDocument()
+    );
+    expect(screen.queryByTestId("worktree-saved")).not.toBeInTheDocument();
+  });
+
   it("closes on Escape and on overlay click", () => {
     render(<Harness />);
     fireEvent.keyDown(window, { key: "Escape" });
