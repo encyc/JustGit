@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import App from "../App";
-import { useJustGitStore } from "../store/useJustGitStore";
+import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
 
@@ -30,6 +30,7 @@ vi.mock("../api/tauri", () => ({
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
   getSettings: vi.fn(),
+  getSettingsPath: vi.fn(),
   saveSettings: vi.fn(),
 }));
 
@@ -143,7 +144,7 @@ beforeEach(() => {
     planSidebarOpen: true,
     settings: {
       version: 1,
-      global: { theme: "light", locale: "zh-CN" },
+      global: { ...DEFAULT_SETTINGS.global, theme: "light", locale: "zh-CN" },
       projects: {},
     },
   });
@@ -242,7 +243,7 @@ describe("App shell", () => {
     );
     expect(tauriApi.saveSettings).toHaveBeenLastCalledWith({
       version: 1,
-      global: { theme: "dark", locale: "en-US" },
+      global: { ...DEFAULT_SETTINGS.global, theme: "dark", locale: "en-US" },
       projects: {},
     });
   });
@@ -278,7 +279,7 @@ describe("App shell", () => {
     await waitFor(() =>
       expect(tauriApi.saveSettings).toHaveBeenCalledWith({
         version: 1,
-        global: { theme: "light", locale: "zh-CN" },
+        global: { ...DEFAULT_SETTINGS.global, theme: "light", locale: "zh-CN" },
         projects: {
           "/Users/mac/JustGit/.git": { worktreeRoot: ".agents/worktree" },
         },

@@ -4,9 +4,14 @@ import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 
 export function CliLogDrawer() {
-  const { simulation, cliLogs, loadCliLogs } = useJustGitStore();
+  const {
+    simulation,
+    cliLogs,
+    loadCliLogs,
+    cliLogExpanded: expanded,
+    setCliLogExpanded,
+  } = useJustGitStore();
   const { t, pick } = useI18n();
-  const [expanded, setExpanded] = useState(false);
   const [tab, setTab] = useState<"upcoming" | "history">("upcoming");
   const [search, setSearch] = useState("");
 
@@ -69,7 +74,7 @@ export function CliLogDrawer() {
           )}
         </div>
         <button
-          onClick={() => setExpanded((v) => !v)}
+          onClick={() => setCliLogExpanded(!expanded)}
           className="flex items-center gap-1 text-[11px] text-ink-muted hover:text-ink shrink-0 px-1.5 py-0.5 rounded hover:bg-elevated transition cursor-pointer"
         >
           <span>{expanded ? t("cli.collapse") : t("cli.expand")}</span>

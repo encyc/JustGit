@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { DiffViewer } from "../components/DiffViewer";
-import { useJustGitStore } from "../store/useJustGitStore";
+import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
 
@@ -26,6 +26,7 @@ vi.mock("../api/tauri", () => ({
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
   getSettings: vi.fn(),
+  getSettingsPath: vi.fn(),
   saveSettings: vi.fn(),
 }));
 
@@ -72,7 +73,7 @@ beforeEach(() => {
     selectedFile: null,
     settings: {
       version: 1,
-      global: { theme: "light", locale: "zh-CN" },
+      global: { ...DEFAULT_SETTINGS.global, theme: "light", locale: "zh-CN" },
       projects: {},
     },
   });

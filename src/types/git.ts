@@ -12,9 +12,19 @@ export interface ApiError {
 export type ThemeMode = "system" | "light" | "dark";
 export type Locale = "zh-CN" | "en-US";
 
+export type DiffViewMode = "inline" | "split";
+export type DiffScope = "diff" | "full";
+
 export interface GlobalSettings {
   theme: ThemeMode;
   locale: Locale;
+  diffViewMode: DiffViewMode;
+  diffScope: DiffScope;
+  fetchPrune: boolean;
+  pushSetUpstream: boolean;
+  stashIncludeUntracked: boolean;
+  cliLogLimit: number;
+  openLogOnApply: boolean;
 }
 
 export interface ProjectSettings {

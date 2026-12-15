@@ -27,6 +27,7 @@ vi.mock("../api/tauri", () => ({
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
   getSettings: vi.fn(),
+  getSettingsPath: vi.fn(),
   saveSettings: vi.fn(),
 }));
 

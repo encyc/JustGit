@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { EditorTabs } from "../components/EditorTabs";
-import { useJustGitStore } from "../store/useJustGitStore";
+import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 
 beforeEach(() => {
   useJustGitStore.setState({
@@ -10,7 +10,7 @@ beforeEach(() => {
     diffTabs: [],
     settings: {
       version: 1,
-      global: { theme: "dark", locale: "zh-CN" },
+      global: { ...DEFAULT_SETTINGS.global, theme: "dark", locale: "zh-CN" },
       projects: {},
     },
   });

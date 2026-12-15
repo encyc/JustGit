@@ -4,7 +4,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { Sidebar } from "../components/Sidebar";
 import { GitGraph } from "../components/GitGraph";
 import { ChangesSection } from "../components/ChangesSection";
-import { useJustGitStore } from "../store/useJustGitStore";
+import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
 import { planOutcome } from "./helpers";
@@ -29,6 +29,7 @@ vi.mock("../api/tauri", () => ({
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
   getSettings: vi.fn(),
+  getSettingsPath: vi.fn(),
   saveSettings: vi.fn(),
 }));
 
@@ -140,7 +141,7 @@ beforeEach(() => {
     errorBanner: null,
     settings: {
       version: 1,
-      global: { theme: "system", locale: "zh-CN" },
+      global: { ...DEFAULT_SETTINGS.global, theme: "system", locale: "zh-CN" },
       projects: {},
     },
   });

@@ -24,7 +24,17 @@ export type AppView = "projects" | "workspace";
 
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
-  global: { theme: "system", locale: "zh-CN" },
+  global: {
+    theme: "system",
+    locale: "zh-CN",
+    diffViewMode: "inline",
+    diffScope: "diff",
+    fetchPrune: false,
+    pushSetUpstream: true,
+    stashIncludeUntracked: true,
+    cliLogLimit: 100,
+    openLogOnApply: false,
+  },
   projects: {},
 };
 
@@ -85,17 +95,20 @@ interface JustGitState {
   simulating: boolean;
   execution: ExecutionSnapshot | null;
   cliLogs: CommandLogEntry[];
+  cliLogExpanded: boolean;
+  setCliLogExpanded: (expanded: boolean) => void;
   staleWarning: string | null;
   errorBanner: string | null;
   toast: Message | null;
 
   checkVersion: () => Promise<void>;
   loadSettings: () => Promise<void>;
-  updateGlobalSettings: (patch: Partial<GlobalSettings>) => Promise<void>;
+  updateGlobalSettings: (patch: Partial<GlobalSettings>) => Promise<boolean>;
   updateProjectSettings: (
     projectKey: string,
     patch: Partial<ProjectSettings>
-  ) => Promise<void>;
+  ) => Promise<boolean>;
+  resetGlobalSettings: () => Promise<boolean>;
   goHomeProjects: () => void;
   openRepo: (repoPath: string) => Promise<void>;
   switchProjectTab: (repoPath: string) => Promise<void>;
@@ -143,11 +156,15 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     outcome: PlanOutcome,
     extra: Partial<JustGitState> = {}
   ) => {
+    const openLog =
+      get().settings.global.openLogOnApply &&
+      outcome.execution.state === "completed";
     set({
       execution: outcome.execution,
       snapshot: outcome.snapshot,
       cliLogs: outcome.logs ?? [],
       errorBanner: null,
+      ...(openLog ? { cliLogExpanded: true } : {}),
       ...extra,
     });
     if (get().planQueue.length > 0) {
@@ -175,6 +192,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     simulating: false,
     execution: null,
     cliLogs: [],
+    cliLogExpanded: false,
     staleWarning: null,
     errorBanner: null,
     toast: null,
@@ -195,7 +213,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           set({
             settings: {
               version: loaded.version ?? 1,
-              global: loaded.global,
+              global: { ...DEFAULT_SETTINGS.global, ...loaded.global },
               projects: loaded.projects ?? {},
             },
           });
@@ -214,8 +232,14 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       set({ settings: next });
       try {
         await api.saveSettings(next);
+        set({ errorBanner: null });
+        if (patch.cliLogLimit !== undefined) {
+          await get().loadCliLogs();
+        }
+        return true;
       } catch (e) {
         set({ errorBanner: formatApiError(e, next.global.locale) });
+        return false;
       }
     },
 
@@ -232,10 +256,32 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       set({ settings: next });
       try {
         await api.saveSettings(next);
+        set({ errorBanner: null });
+        return true;
       } catch (e) {
         set({ errorBanner: formatApiError(e, next.global.locale) });
+        return false;
       }
     },
+
+    resetGlobalSettings: async () => {
+      const prev = get().settings;
+      const next: Settings = {
+        ...prev,
+        global: { ...DEFAULT_SETTINGS.global },
+      };
+      set({ settings: next });
+      try {
+        await api.saveSettings(next);
+        set({ errorBanner: null });
+        return true;
+      } catch (e) {
+        set({ errorBanner: formatApiError(e, next.global.locale) });
+        return false;
+      }
+    },
+
+    setCliLogExpanded: (expanded) => set({ cliLogExpanded: expanded }),
 
     goHomeProjects: () => set({ activeView: "projects" }),
 
@@ -590,9 +636,13 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     loadCliLogs: async (search) => {
-      const { repoPath } = get();
+      const { repoPath, settings } = get();
       try {
-        const cliLogs = await api.queryCliLogs(repoPath, search ?? null, 100);
+        const cliLogs = await api.queryCliLogs(
+          repoPath,
+          search ?? null,
+          settings.global.cliLogLimit
+        );
         set({ cliLogs: cliLogs ?? [] });
       } catch {
         // ignore initial load error

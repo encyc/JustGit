@@ -31,6 +31,9 @@ export const getSettings = (): Promise<Settings> => invoke("get_settings");
 export const saveSettings = (settings: Settings): Promise<void> =>
   invoke("save_settings", { settings });
 
+export const getSettingsPath = (): Promise<string> =>
+  invoke("get_settings_path");
+
 export const openRepository = (repoPath: string): Promise<RepoSnapshot> =>
   invoke("open_repository", { repoPath });
 
