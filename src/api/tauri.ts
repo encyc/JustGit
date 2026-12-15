@@ -1,0 +1,85 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  CommandLogEntry,
+  ConflictFileSummary,
+  ConflictResolution,
+  ConflictStages,
+  ExecutionSnapshot,
+  GitOperation,
+  GitVersion,
+  OperationExplanation,
+  RepoFingerprint,
+  RepoSnapshot,
+  SimulationResult,
+} from "../types/git";
+
+export const checkGitVersion = (): Promise<GitVersion> =>
+  invoke("check_git_version");
+
+export const openRepository = (repoPath: string): Promise<RepoSnapshot> =>
+  invoke("open_repository", { repoPath });
+
+export const getRepoSnapshot = (
+  repoPath: string,
+  activeWorktree?: string | null
+): Promise<RepoSnapshot> =>
+  invoke("get_repo_snapshot", { repoPath, activeWorktree: activeWorktree ?? null });
+
+export const getFileDiff = (
+  worktreePath: string,
+  filePath: string,
+  staged = false
+): Promise<string> =>
+  invoke("get_file_diff", { worktreePath, filePath, staged });
+
+export const explainGitOperation = (op: GitOperation): Promise<OperationExplanation> =>
+  invoke("explain_git_operation", { op });
+
+export const simulatePlan = (
+  repoPath: string,
+  ops: GitOperation[]
+): Promise<SimulationResult> =>
+  invoke("simulate_plan", { repoPath, ops });
+
+export const applyPlan = (
+  repoPath: string,
+  expectedFingerprint: RepoFingerprint,
+  ops: GitOperation[]
+): Promise<ExecutionSnapshot> =>
+  invoke("apply_plan", { repoPath, expectedFingerprint, ops });
+
+export const getConflicts = (worktreePath: string): Promise<ConflictFileSummary[]> =>
+  invoke("get_conflicts", { worktreePath });
+
+export const getConflictStages = (
+  worktreePath: string,
+  filePath: string
+): Promise<ConflictStages> =>
+  invoke("get_conflict_stages", { worktreePath, filePath });
+
+export const resolveConflictFile = (
+  worktreePath: string,
+  filePath: string,
+  resolution: ConflictResolution
+): Promise<void> =>
+  invoke("resolve_conflict_file", { worktreePath, filePath, resolution });
+
+export const continuePlan = (repoPath: string): Promise<ExecutionSnapshot> =>
+  invoke("continue_plan", { repoPath });
+
+export const abortCurrentStep = (repoPath: string): Promise<ExecutionSnapshot> =>
+  invoke("abort_current_step", { repoPath });
+
+export const rollbackWholePlan = (repoPath: string): Promise<ExecutionSnapshot> =>
+  invoke("rollback_whole_plan", { repoPath });
+
+export const queryCliLogs = (
+  repoPath?: string | null,
+  search?: string | null,
+  limit = 100
+): Promise<CommandLogEntry[]> =>
+  invoke("query_cli_logs", {
+    repoPath: repoPath ?? null,
+    search: search ?? null,
+    limit,
+  });
