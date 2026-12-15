@@ -81,8 +81,11 @@ export default function App() {
 
   const [mergeOpen, setMergeOpen] = useState(false);
   const [mergeSource, setMergeSource] = useState<string | null>(null);
+  const [mergeTarget, setMergeTarget] = useState<string | null>(null);
   const [branchOpen, setBranchOpen] = useState(false);
+  const [branchStartPoint, setBranchStartPoint] = useState<string | null>(null);
   const [worktreeOpen, setWorktreeOpen] = useState(false);
+  const [worktreeBranch, setWorktreeBranch] = useState<string | null>(null);
   const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
   const [narrow, setNarrow] = useState(
     () => typeof window !== "undefined" && window.innerWidth < 1200
@@ -202,12 +205,19 @@ export default function App() {
           <div className="flex-1 min-h-0 flex flex-col">
             <div className="flex-1 min-h-0 flex relative">
               <Sidebar
-                onOpenBranchCreate={() => setBranchOpen(true)}
-                onOpenMerge={(sourceBranch) => {
+                onOpenBranchCreate={(startPoint) => {
+                  setBranchStartPoint(startPoint ?? null);
+                  setBranchOpen(true);
+                }}
+                onOpenMerge={(sourceBranch, targetBranch) => {
                   setMergeSource(sourceBranch ?? null);
+                  setMergeTarget(targetBranch ?? null);
                   setMergeOpen(true);
                 }}
-                onOpenWorktreeAdd={() => setWorktreeOpen(true)}
+                onOpenWorktreeAdd={(branch) => {
+                  setWorktreeBranch(branch ?? null);
+                  setWorktreeOpen(true);
+                }}
                 onOpenProjectSettings={() => setProjectSettingsOpen(true)}
               />
               <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas">
@@ -258,11 +268,27 @@ export default function App() {
         onClose={() => {
           setMergeOpen(false);
           setMergeSource(null);
+          setMergeTarget(null);
         }}
         initialSourceBranch={mergeSource}
+        initialTargetBranch={mergeTarget}
       />
-      <BranchCreateModal isOpen={branchOpen} onClose={() => setBranchOpen(false)} />
-      <WorktreeAddModal isOpen={worktreeOpen} onClose={() => setWorktreeOpen(false)} />
+      <BranchCreateModal
+        isOpen={branchOpen}
+        onClose={() => {
+          setBranchOpen(false);
+          setBranchStartPoint(null);
+        }}
+        initialStartPoint={branchStartPoint}
+      />
+      <WorktreeAddModal
+        isOpen={worktreeOpen}
+        onClose={() => {
+          setWorktreeOpen(false);
+          setWorktreeBranch(null);
+        }}
+        initialBranch={worktreeBranch}
+      />
       <ProjectSettingsModal
         isOpen={projectSettingsOpen}
         onClose={() => setProjectSettingsOpen(false)}

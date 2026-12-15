@@ -11,6 +11,12 @@ import {
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import { buildFileTree, flattenTree } from "../utils/fileTree";
+import { copyText } from "../utils/clipboard";
+import {
+  ContextMenuHost,
+  useContextMenu,
+  type ContextMenuItem,
+} from "./ContextMenu";
 import type { FileStatusEntry } from "../types/git";
 
 function isExternallyStaged(entry: {
@@ -61,6 +67,11 @@ export function ChangesSection() {
   const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
+  const {
+    menu: contextMenu,
+    open: openContextMenu,
+    close: closeContextMenu,
+  } = useContextMenu();
 
   useEffect(() => {
     setSelectedFiles(files.filter(isExternallyStaged).map((f) => f.path));
@@ -238,6 +249,30 @@ export function ChangesSection() {
                       onClick={() =>
                         selectFile({ source: "wip", path: file.path })
                       }
+                      onContextMenu={(e) => {
+                        const items: ContextMenuItem[] = [
+                          {
+                            id: "view-diff",
+                            label: t("menu.file.viewDiff"),
+                            onSelect: () =>
+                              selectFile({ source: "wip", path: file.path }),
+                          },
+                          {
+                            id: "toggle-select",
+                            label: checked
+                              ? t("menu.file.unselect")
+                              : t("menu.file.select"),
+                            onSelect: () => toggleFile(file.path),
+                          },
+                          {
+                            id: "copy-path",
+                            label: t("menu.copyFilePath"),
+                            separatorBefore: true,
+                            onSelect: () => copyText(file.path),
+                          },
+                        ];
+                        openContextMenu(e, items);
+                      }}
                       style={{ paddingLeft: 8 + depth * 12 }}
                       className={`h-[22px] pr-2 flex items-center gap-1.5 text-[12px] cursor-pointer select-none ${
                         active
@@ -275,6 +310,7 @@ export function ChangesSection() {
           )}
         </div>
       )}
+      <ContextMenuHost menu={contextMenu} onClose={closeContextMenu} />
     </section>
   );
 }

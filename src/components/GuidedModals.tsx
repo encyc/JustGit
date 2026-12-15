@@ -116,7 +116,11 @@ export function MergeModal({
   isOpen,
   onClose,
   initialSourceBranch,
-}: ModalProps & { initialSourceBranch?: string | null }) {
+  initialTargetBranch,
+}: ModalProps & {
+  initialSourceBranch?: string | null;
+  initialTargetBranch?: string | null;
+}) {
   const {
     snapshot,
     activeWorktreePath,
@@ -134,27 +138,38 @@ export function MergeModal({
     "";
   const defaultSource =
     branches.find((b) => b.name !== defaultTarget)?.name ?? "";
+  const resolvedTarget =
+    initialTargetBranch &&
+    branches.some((b) => b.name === initialTargetBranch)
+      ? initialTargetBranch
+      : defaultTarget;
+  const resolvedSource =
+    initialSourceBranch &&
+    initialSourceBranch !== resolvedTarget &&
+    branches.some((b) => b.name === initialSourceBranch)
+      ? initialSourceBranch
+      : (branches.find((b) => b.name !== resolvedTarget)?.name ?? "");
 
-  const [sourceBranch, setSourceBranch] = useState(defaultSource);
-  const [targetBranch, setTargetBranch] = useState(defaultTarget);
+  const [sourceBranch, setSourceBranch] = useState(resolvedSource);
+  const [targetBranch, setTargetBranch] = useState(resolvedTarget);
   const [strategy, setStrategy] = useState<MergeStrategy>("noFf");
   const [squashMessage, setSquashMessage] = useState("");
 
   useEffect(() => {
     if (isOpen) {
-      setTargetBranch(defaultTarget);
-      setSourceBranch(
-        initialSourceBranch &&
-          initialSourceBranch !== defaultTarget &&
-          branches.some((b) => b.name === initialSourceBranch)
-          ? initialSourceBranch
-          : defaultSource
-      );
+      setTargetBranch(resolvedTarget);
+      setSourceBranch(resolvedSource);
       setStrategy("noFf");
       setSquashMessage("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, defaultTarget, defaultSource, initialSourceBranch]);
+  }, [
+    isOpen,
+    defaultTarget,
+    defaultSource,
+    initialSourceBranch,
+    initialTargetBranch,
+  ]);
 
   if (!isOpen) return null;
 
@@ -333,7 +348,11 @@ export function MergeModal({
   );
 }
 
-export function BranchCreateModal({ isOpen, onClose }: ModalProps) {
+export function BranchCreateModal({
+  isOpen,
+  onClose,
+  initialStartPoint,
+}: ModalProps & { initialStartPoint?: string | null }) {
   const { snapshot, activeWorktreePath, addOperation, executeNow } =
     useJustGitStore();
   const { t } = useI18n();
@@ -348,9 +367,14 @@ export function BranchCreateModal({ isOpen, onClose }: ModalProps) {
   useEffect(() => {
     if (isOpen) {
       setName("");
-      setStartPoint(defaultStart);
+      setStartPoint(
+        initialStartPoint && initialStartPoint.trim().length > 0
+          ? initialStartPoint
+          : defaultStart
+      );
     }
-  }, [isOpen, defaultStart]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, defaultStart, initialStartPoint]);
 
   if (!isOpen) return null;
 
@@ -410,7 +434,11 @@ export function BranchCreateModal({ isOpen, onClose }: ModalProps) {
   );
 }
 
-export function WorktreeAddModal({ isOpen, onClose }: ModalProps) {
+export function WorktreeAddModal({
+  isOpen,
+  onClose,
+  initialBranch,
+}: ModalProps & { initialBranch?: string | null }) {
   const {
     repoPath,
     snapshot,
@@ -436,11 +464,12 @@ export function WorktreeAddModal({ isOpen, onClose }: ModalProps) {
 
   useEffect(() => {
     if (isOpen) {
-      setBranch("");
-      setCreateBranch(true);
+      setBranch(initialBranch ?? "");
+      setCreateBranch(!initialBranch);
       setPathTouched(false);
     }
-  }, [isOpen, repoPath]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, repoPath, initialBranch]);
 
   useEffect(() => {
     if (isOpen && !pathTouched) {

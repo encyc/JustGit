@@ -2,9 +2,19 @@ import { useEffect, useState } from "react";
 import { Archive, Download, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
+import { copyText } from "../utils/clipboard";
+import {
+  ContextMenuHost,
+  useContextMenu,
+  type ContextMenuItem,
+} from "./ContextMenu";
 import type { OperationKind } from "../types/git";
 
-export function RemoteStashPanel() {
+export function RemoteStashPanel({
+  onOpenBranchCreate,
+}: {
+  onOpenBranchCreate?: (startPoint?: string) => void;
+} = {}) {
   const { snapshot, activeWorktreePath, executeNow } = useJustGitStore();
   const { t } = useI18n();
   const remotes = snapshot?.remotes ?? [];
@@ -20,6 +30,11 @@ export function RemoteStashPanel() {
   const [prune, setPrune] = useState(false);
   const [stashMessage, setStashMessage] = useState("");
   const [includeUntracked, setIncludeUntracked] = useState(true);
+  const {
+    menu: contextMenu,
+    open: openContextMenu,
+    close: closeContextMenu,
+  } = useContextMenu();
 
   useEffect(() => {
     if (remotes.length === 0) {
@@ -135,6 +150,27 @@ export function RemoteStashPanel() {
               <div
                 key={rb.name}
                 title={`${rb.name} · ${rb.headOid.slice(0, 7)}`}
+                onContextMenu={(e) => {
+                  const items: ContextMenuItem[] = [
+                    {
+                      id: "create-local",
+                      label: t("menu.remoteBranch.createLocal"),
+                      onSelect: () => onOpenBranchCreate?.(rb.name),
+                    },
+                    {
+                      id: "copy-name",
+                      label: t("menu.copyRemoteBranchName"),
+                      separatorBefore: true,
+                      onSelect: () => copyText(rb.name),
+                    },
+                    {
+                      id: "copy-hash",
+                      label: t("menu.copyHash"),
+                      onSelect: () => copyText(rb.headOid),
+                    },
+                  ];
+                  openContextMenu(e, items);
+                }}
                 className="flex items-center justify-between gap-2 px-1.5 h-[20px] rounded-[2px] hover:bg-elevated"
               >
                 <span className="truncate font-mono text-[11px] text-ink-muted">
@@ -194,6 +230,39 @@ export function RemoteStashPanel() {
             {stashes.map((entry) => (
               <div
                 key={entry.refname}
+                onContextMenu={(e) => {
+                  const items: ContextMenuItem[] = [
+                    {
+                      id: "apply",
+                      label: t("menu.stash.apply", { index: entry.index }),
+                      disabled: !worktreePath,
+                      onSelect: () =>
+                        void run({ type: "stashApply", index: entry.index }),
+                    },
+                    {
+                      id: "pop",
+                      label: t("menu.stash.pop", { index: entry.index }),
+                      disabled: !worktreePath,
+                      onSelect: () =>
+                        void run({ type: "stashPop", index: entry.index }),
+                    },
+                    {
+                      id: "copy-message",
+                      label: t("menu.copyStashMessage"),
+                      onSelect: () => copyText(entry.message),
+                    },
+                    {
+                      id: "drop",
+                      label: t("menu.stash.drop", { index: entry.index }),
+                      danger: true,
+                      separatorBefore: true,
+                      disabled: !worktreePath,
+                      onSelect: () =>
+                        void run({ type: "stashDrop", index: entry.index }),
+                    },
+                  ];
+                  openContextMenu(e, items);
+                }}
                 className="group flex items-center justify-between gap-1.5 px-1.5 py-0.5 rounded-[2px] hover:bg-elevated"
               >
                 <div className="min-w-0 flex-1">
@@ -238,6 +307,7 @@ export function RemoteStashPanel() {
           </div>
         )}
       </div>
+      <ContextMenuHost menu={contextMenu} onClose={closeContextMenu} />
     </div>
   );
 }

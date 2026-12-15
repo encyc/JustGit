@@ -11,6 +11,12 @@ import { getCommitFiles } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import { buildFileTree, flattenTree } from "../utils/fileTree";
+import { copyText } from "../utils/clipboard";
+import {
+  ContextMenuHost,
+  useContextMenu,
+  type ContextMenuItem,
+} from "./ContextMenu";
 import type { CommitFileEntry } from "../types/git";
 
 export const LANE_COLORS = [
@@ -297,7 +303,11 @@ interface DisplayRow {
   layoutIndex?: number;
 }
 
-export function GitGraph() {
+export function GitGraph({
+  onOpenBranchCreate,
+}: {
+  onOpenBranchCreate?: (startPoint?: string) => void;
+} = {}) {
   const {
     snapshot,
     simulation,
@@ -311,6 +321,11 @@ export function GitGraph() {
   const [expandedKey, setExpandedKey] = useState<string | null>(
     selectedTarget.type === "commit" ? selectedTarget.hash : null
   );
+  const {
+    menu: contextMenu,
+    open: openContextMenu,
+    close: closeContextMenu,
+  } = useContextMenu();
 
   useEffect(() => {
     setExpandedKey(
@@ -491,6 +506,35 @@ export function GitGraph() {
                   }
                   title={`${row.message}\n${row.shortHash} · ${row.author} · ${row.date}`}
                   onClick={() => handleRowClick(row)}
+                  onContextMenu={(e) => {
+                    if (row.kind !== "commit") return;
+                    const items: ContextMenuItem[] = [
+                      {
+                        id: "toggle",
+                        label: expanded
+                          ? t("menu.commit.collapse")
+                          : t("menu.commit.view"),
+                        onSelect: () => handleRowClick(row),
+                      },
+                      {
+                        id: "new-branch",
+                        label: t("menu.commit.newBranch"),
+                        onSelect: () => onOpenBranchCreate?.(row.hash),
+                      },
+                      {
+                        id: "copy-hash",
+                        label: t("menu.copyCommitHash"),
+                        separatorBefore: true,
+                        onSelect: () => copyText(row.hash),
+                      },
+                      {
+                        id: "copy-message",
+                        label: t("menu.copyCommitMessage"),
+                        onSelect: () => copyText(row.message),
+                      },
+                    ];
+                    openContextMenu(e, items);
+                  }}
                   className={`flex items-center h-[26px] overflow-hidden select-none ${
                     row.kind === "virtual"
                       ? "cursor-default"
@@ -677,6 +721,7 @@ export function GitGraph() {
           })}
         </div>
       )}
+      <ContextMenuHost menu={contextMenu} onClose={closeContextMenu} />
     </div>
   );
 }
