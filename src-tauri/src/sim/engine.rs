@@ -685,6 +685,163 @@ impl SimulationEngine {
                     explanation,
                 })
             }
+
+            OperationKind::Fetch { remote, prune } => {
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if !remotes.iter().any(|r| r == remote) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.unknown").param("remote", remote),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.remote.fetch")
+                        .param("remote", remote)
+                        .param("prune", if *prune { "true" } else { "false" }),
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+
+            OperationKind::Pull { remote } => {
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if !remotes.iter().any(|r| r == remote) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.unknown").param("remote", remote),
+                    ));
+                }
+                if !state.worktrees.contains_key(&wt_key) {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.remote.pull").param("remote", remote),
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+
+            OperationKind::Push {
+                remote,
+                branch,
+                set_upstream,
+            } => {
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if !remotes.iter().any(|r| r == remote) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.unknown").param("remote", remote),
+                    ));
+                }
+                if !state.refs.contains_key(branch) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.push.branchMissing").param("branch", branch),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.remote.push")
+                        .param("remote", remote)
+                        .param("branch", branch)
+                        .param("setUpstream", if *set_upstream { "true" } else { "false" }),
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+
+            OperationKind::StashPush {
+                message,
+                include_untracked,
+            } => {
+                let Some(wt) = state.worktrees.get(&wt_key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                if wt.dirty_files.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.stash.nothing")));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.stash.push")
+                        .param("count", wt.dirty_files.len())
+                        .param(
+                            "message",
+                            message.clone().unwrap_or_default(),
+                        )
+                        .param(
+                            "includeUntracked",
+                            if *include_untracked { "true" } else { "false" },
+                        ),
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+
+            OperationKind::StashApply { index } | OperationKind::StashPop { index } => {
+                if !state.worktrees.contains_key(&wt_key) {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                let stashes = self.adapter.list_stashes(repo_path)?;
+                if !stashes.iter().any(|s| s.index == *index) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.stash.missing").param("index", index),
+                    ));
+                }
+                let code = if matches!(op.kind, OperationKind::StashPop { .. }) {
+                    "sim.stash.pop"
+                } else {
+                    "sim.stash.apply"
+                };
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg(code).param("index", index),
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+
+            OperationKind::StashDrop { index } => {
+                let stashes = self.adapter.list_stashes(repo_path)?;
+                if !stashes.iter().any(|s| s.index == *index) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.stash.missing").param("index", index),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.stash.drop").param("index", index),
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
         }
     }
 

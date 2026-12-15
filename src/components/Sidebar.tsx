@@ -15,6 +15,7 @@ import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import { ChangesSection } from "./ChangesSection";
 import { GitGraph } from "./GitGraph";
+import { RemoteStashPanel } from "./RemoteStashPanel";
 
 const COLLAPSE_KEY = "justgit:sidebar-collapsed";
 
@@ -24,7 +25,7 @@ type CollapsedState = Record<SectionKey, boolean>;
 const DEFAULT_COLLAPSED: CollapsedState = {
   worktrees: false,
   branches: false,
-  remote: true,
+  remote: false,
 };
 
 function loadCollapsed(): CollapsedState {
@@ -401,12 +402,7 @@ export function Sidebar({
             <Cloud className="w-3.5 h-3.5 shrink-0" />,
             t("sidebar.remoteStash")
           )}
-          {!collapsed.remote && (
-            <div className="px-2 py-1.5 mt-0.5 rounded-[2px] border border-dashed border-subtle text-[11px] text-ink-dim space-y-1">
-              <p>{t("sidebar.m3Placeholder")}</p>
-              <p className="font-mono text-[10px]">{t("sidebar.m3Hint")}</p>
-            </div>
-          )}
+          {!collapsed.remote && <RemoteStashPanel />}
         </section>
       </div>
 

@@ -108,6 +108,25 @@ pub struct CommitNode {
     pub refs: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteBranchInfo {
+    pub name: String,
+    pub remote: String,
+    pub branch: String,
+    pub head_oid: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashEntry {
+    pub index: u32,
+    pub refname: String,
+    pub hash: String,
+    pub message: String,
+    pub date: String,
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct RepoLockRegistry {
     locks: Arc<Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>>,
@@ -556,6 +575,102 @@ impl GitAdapter {
             &[],
         )?;
         Ok(out.stdout)
+    }
+
+    pub fn list_remotes(&self, repo_path: &Path) -> Result<Vec<String>, GitError> {
+        let out = self.run_allow_exit(repo_path, &["remote"], &[])?;
+        if out.code != 0 {
+            return Ok(Vec::new());
+        }
+        Ok(out
+            .stdout
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .collect())
+    }
+
+    pub fn list_remote_branches(
+        &self,
+        repo_path: &Path,
+    ) -> Result<Vec<RemoteBranchInfo>, GitError> {
+        let out = self.run_allow_exit(
+            repo_path,
+            &[
+                "for-each-ref",
+                "--format=%(refname:short)\t%(objectname)\t%(symref)",
+                "refs/remotes",
+            ],
+            &[],
+        )?;
+        if out.code != 0 {
+            return Ok(Vec::new());
+        }
+        let mut branches = Vec::new();
+        for line in out.stdout.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let cols: Vec<&str> = line.split('\t').collect();
+            let name = cols.first().copied().unwrap_or("").to_string();
+            let head_oid = cols.get(1).copied().unwrap_or("").to_string();
+            let symref = cols.get(2).copied().unwrap_or("");
+            if name.is_empty() || name.ends_with("/HEAD") || !symref.is_empty() {
+                continue;
+            }
+            let Some((remote, branch)) = name.split_once('/') else {
+                continue;
+            };
+            let remote = remote.to_string();
+            let branch = branch.to_string();
+            branches.push(RemoteBranchInfo {
+                name,
+                remote,
+                branch,
+                head_oid,
+            });
+        }
+        Ok(branches)
+    }
+
+    pub fn list_stashes(&self, repo_path: &Path) -> Result<Vec<StashEntry>, GitError> {
+        let out = self.run_allow_exit(
+            repo_path,
+            &[
+                "stash",
+                "list",
+                "--format=%gd%x1f%H%x1f%gs%x1f%aI",
+            ],
+            &[],
+        )?;
+        if out.code != 0 {
+            return Ok(Vec::new());
+        }
+        let mut stashes = Vec::new();
+        for line in out.stdout.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let cols: Vec<&str> = line.split('\x1f').collect();
+            if cols.len() < 4 {
+                continue;
+            }
+            let refname = cols[0].to_string();
+            let index = refname
+                .trim_start_matches("stash@{")
+                .trim_end_matches('}')
+                .parse::<u32>()
+                .unwrap_or(0);
+            stashes.push(StashEntry {
+                index,
+                refname,
+                hash: cols[1].to_string(),
+                message: cols[2].to_string(),
+                date: cols[3].to_string(),
+            });
+        }
+        Ok(stashes)
     }
 }
 

@@ -87,6 +87,19 @@ function makeSnapshot(repoPath = "/repo"): RepoSnapshot {
       operationInProgress: "none",
     },
     recovery: null,
+    remotes: ["origin"],
+    remoteBranches: [
+      { name: "origin/main", remote: "origin", branch: "main", headOid: "aaa1111" },
+    ],
+    stashes: [
+      {
+        index: 0,
+        refname: "stash@{0}",
+        hash: "fff9999",
+        message: "WIP on main",
+        date: "2026-12-15T09:00:00Z",
+      },
+    ],
   };
 }
 
@@ -332,10 +345,74 @@ describe("Sidebar (Source Control)", () => {
     fireEvent.click(screen.getByText("feat/a"));
     expect(useJustGitStore.getState().focusedBranch).toBeNull();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /展开 远端 \/ Stash/ })
+    expect(screen.getByRole("button", { name: "Fetch" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Pull" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Push" })).toBeEnabled();
+    expect(screen.getByText("origin/main")).toBeInTheDocument();
+    expect(screen.getByText(/WIP on main/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "折叠 远端 / Stash" }));
+    expect(screen.queryByRole("button", { name: "Fetch" })).not.toBeInTheDocument();
+  });
+
+  it("runs remote sync and stash operations through the plan pipeline", async () => {
+    useJustGitStore.setState({
+      repoPath: "/repo",
+      activeWorktreePath: "/repo",
+      snapshot: makeSnapshot("/repo"),
+      planQueue: [],
+    });
+    render(<Sidebar />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Fetch" }));
+    await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalled());
+    expect(vi.mocked(tauriApi.simulatePlan).mock.calls[0][1][0].kind).toEqual({
+      type: "fetch",
+      remote: "origin",
+      prune: false,
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Pull" })).toBeEnabled()
     );
-    expect(screen.getByText(/远端分支与 Stash 将在 M3 接入/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+    await waitFor(() =>
+      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(1)
+    );
+    expect(vi.mocked(tauriApi.simulatePlan).mock.calls[1][1][0].kind).toEqual({
+      type: "pull",
+      remote: "origin",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Push" }));
+    await waitFor(() =>
+      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(2)
+    );
+    expect(vi.mocked(tauriApi.simulatePlan).mock.calls[2][1][0].kind).toEqual({
+      type: "push",
+      remote: "origin",
+      branch: "main",
+      setUpstream: true,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Stash 改动" }));
+    await waitFor(() =>
+      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(3)
+    );
+    expect(vi.mocked(tauriApi.simulatePlan).mock.calls[3][1][0].kind).toEqual({
+      type: "stashPush",
+      message: null,
+      includeUntracked: true,
+    });
+
+    fireEvent.click(screen.getByLabelText("弹出 Stash #0"));
+    await waitFor(() =>
+      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(4)
+    );
+    expect(vi.mocked(tauriApi.simulatePlan).mock.calls[4][1][0].kind).toEqual({
+      type: "stashPop",
+      index: 0,
+    });
   });
 
   it("collapses and expands sidebar sections and persists to localStorage", () => {
