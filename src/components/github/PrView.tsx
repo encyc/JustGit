@@ -1,0 +1,212 @@
+import { useEffect, useMemo, useState } from "react";
+import { useGithubStore } from "../../store/useGithubStore";
+import * as ghApi from "../../api/github";
+import { useI18n } from "../../i18n/useI18n";
+import type { DictKey } from "../../i18n";
+import { MarkdownView } from "../MarkdownView";
+import type { PrDetail } from "../../types/github";
+
+type PrTab = "conversation" | "files" | "commits";
+
+const STATE_KEY: Record<string, DictKey> = {
+  OPEN: "github.state.open",
+  CLOSED: "github.state.closed",
+  MERGED: "github.state.merged",
+};
+
+function Conversation({ detail }: { detail: PrDetail }) {
+  const { t } = useI18n();
+  const entries = useMemo(() => {
+    const comments = detail.comments.map((comment, i) => ({
+      key: `c-${i}`,
+      author: comment.author,
+      time: comment.createdAt,
+      state: null as string | null,
+      body: comment.body,
+    }));
+    const reviews = detail.reviews.map((review, i) => ({
+      key: `r-${i}`,
+      author: review.author,
+      time: review.submittedAt ?? "",
+      state: review.state,
+      body: review.body,
+    }));
+    return [...comments, ...reviews].sort((a, b) =>
+      a.time < b.time ? -1 : a.time > b.time ? 1 : 0
+    );
+  }, [detail.comments, detail.reviews]);
+
+  return (
+    <div className="p-3 space-y-3">
+      {detail.body.trim() && (
+        <div data-testid="pr-description" className="text-xs text-ink-muted">
+          <MarkdownView content={detail.body} />
+        </div>
+      )}
+      {entries.length > 0 && (
+        <ul data-testid="pr-timeline" className="space-y-2">
+          {entries.map((entry) => (
+            <li
+              key={entry.key}
+              className="rounded border border-subtle bg-surface/60 px-2 py-1.5 space-y-1"
+            >
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <span className="font-medium text-ink">{entry.author}</span>
+                {entry.state && (
+                  <span className="rounded bg-elevated px-1 text-[10px] text-ink-dim">
+                    {entry.state.toLowerCase()}
+                  </span>
+                )}
+                <span className="text-[10px] text-ink-dim">
+                  {entry.time.slice(0, 10)}
+                </span>
+              </div>
+              {entry.body.trim() && (
+                <div className="text-xs text-ink-muted">
+                  <MarkdownView content={entry.body} />
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!detail.body.trim() && entries.length === 0 && (
+        <p className="text-xs text-ink-dim">{t("github.noConversation")}</p>
+      )}
+    </div>
+  );
+}
+
+function Commits({ detail }: { detail: PrDetail }) {
+  return (
+    <ul data-testid="pr-commits" className="p-2 space-y-1">
+      {detail.commits.map((commit) => (
+        <li
+          key={commit.oid}
+          data-testid="pr-commit"
+          className="flex items-center gap-2 text-[11px] text-ink-muted px-1.5 py-1 rounded hover:bg-surface"
+        >
+          <span className="font-mono text-ink-dim shrink-0">
+            {commit.oid.slice(0, 7)}
+          </span>
+          <span className="truncate text-ink">{commit.headline}</span>
+          {commit.author && (
+            <span className="ml-auto shrink-0 text-[10px] text-ink-dim">
+              {commit.author}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function PrView({ worktreePath }: { worktreePath: string }) {
+  const { t, errorText } = useI18n();
+  const {
+    activePrTab,
+    detail,
+    detailLoading,
+    detailError,
+    openPr,
+  } = useGithubStore();
+  const [tab, setTab] = useState<PrTab>("conversation");
+
+  useEffect(() => {
+    if (
+      activePrTab != null &&
+      worktreePath &&
+      detail?.number !== activePrTab &&
+      !detailLoading &&
+      !detailError
+    ) {
+      void openPr(worktreePath, activePrTab);
+    }
+  }, [activePrTab, worktreePath, detail, detailLoading, detailError, openPr]);
+
+  if (!detail) {
+    return (
+      <div data-testid="pr-view" className="flex-1 min-h-0 flex flex-col bg-canvas">
+        <div className="px-3 py-2 text-xs text-ink-dim">
+          {detailLoading
+            ? t("github.listLoading")
+            : detailError
+              ? errorText(detailError)
+              : null}
+        </div>
+      </div>
+    );
+  }
+
+  const stateKey = STATE_KEY[detail.state] ?? "github.state.open";
+  const tabs: { key: PrTab; label: string }[] = [
+    { key: "conversation", label: t("github.tab.conversation") },
+    { key: "files", label: `${t("github.tab.files")} (${detail.files.length})` },
+    { key: "commits", label: `${t("github.tab.commits")} (${detail.commits.length})` },
+  ];
+
+  return (
+    <section
+      data-testid="pr-view"
+      className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas"
+    >
+      <div className="px-3 py-2 border-b border-subtle space-y-1 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="text-[13px] font-semibold text-ink truncate">
+            {`#${detail.number} ${detail.title}`}
+          </h2>
+          <span
+            data-testid="pr-state"
+            className="shrink-0 rounded bg-elevated px-1.5 py-0.5 text-[10px] text-ink-muted"
+          >
+            {t(stateKey)}
+          </span>
+          {detail.isDraft && (
+            <span className="shrink-0 rounded bg-elevated px-1.5 py-0.5 text-[10px] text-ink-dim">
+              {t("github.draft")}
+            </span>
+          )}
+          <button
+            type="button"
+            className="ml-auto shrink-0 px-2 py-1 rounded-[3px] text-[11px] bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
+            onClick={() => {
+              void ghApi.openExternal(detail.url).catch(() => {});
+            }}
+          >
+            {t("github.openOnGithub")}
+          </button>
+        </div>
+        <div className="text-[11px] text-ink-dim truncate">
+          {`${detail.author} · ${detail.headRefName} → ${detail.baseRefName}`}
+        </div>
+      </div>
+
+      <div
+        role="tablist"
+        aria-label={t("github.tabsAria")}
+        className="h-[30px] shrink-0 bg-tabbar border-b border-subtle flex items-stretch select-none"
+      >
+        {tabs.map((item) => (
+          <button
+            key={item.key}
+            role="tab"
+            aria-selected={tab === item.key}
+            onClick={() => setTab(item.key)}
+            className={`px-3 text-[12px] cursor-pointer border-r border-subtle transition ${
+              tab === item.key
+                ? "bg-canvas text-ink border-t-2 border-t-accent"
+                : "bg-transparent text-ink-muted hover:text-ink"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-auto">
+        {tab === "conversation" && <Conversation detail={detail} />}
+        {tab === "commits" && <Commits detail={detail} />}
+      </div>
+    </section>
+  );
+}

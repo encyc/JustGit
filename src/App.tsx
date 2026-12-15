@@ -10,6 +10,7 @@ import { ProjectTabBar } from "./components/ProjectTabBar";
 import { ProjectHub } from "./components/ProjectHub";
 import { Sidebar } from "./components/Sidebar";
 import { EditorTabs } from "./components/EditorTabs";
+import { WorkspaceTabs } from "./components/WorkspaceTabs";
 import { DiffViewer } from "./components/DiffViewer";
 import { PlanSidebar } from "./components/PlanSidebar";
 import { CliLogDrawer } from "./components/CliLogDrawer";
@@ -260,12 +261,12 @@ export default function App() {
                     <ConflictResolver />
                   </div>
                 ) : (
-                  <>
+                  <WorkspaceTabs worktreePath={worktreePathForPr ?? repoPathForPr ?? ""}>
                     <EditorTabs />
                     <div className="flex-1 min-h-0 min-w-0 flex flex-col">
                       <DiffViewer />
                     </div>
-                  </>
+                  </WorkspaceTabs>
                 )}
               </main>
 
