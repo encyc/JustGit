@@ -1,0 +1,111 @@
+# JustGit
+
+[![CI](https://github.com/encyc/JustGit/actions/workflows/ci.yml/badge.svg)](https://github.com/encyc/JustGit/actions/workflows/ci.yml)
+[![release](https://github.com/encyc/JustGit/actions/workflows/release.yml/badge.svg)](https://github.com/encyc/JustGit/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8db)](https://tauri.app)
+
+简体中文 · [English](README.md)
+
+一个**会解释自己将要做什么**的桌面 Git 客户端。在你看过计划之前，不会往仓库里写任何东西：
+提交图预览、文件变更、冲突预警，以及即将执行的真实 `git` 命令全部先给你看。日常 Git 全流程
+（文件、提交、分支、合并、worktree、远端、stash、冲突）都覆盖，并在你已有的 `gh` 登录态上
+接入 GitHub PR 生命周期——不做一堆没有解释的按钮。
+
+![JustGit 工作台：提交图谱、文件变更、带 overview minimap 的行内 Diff、PR 列表与操作计划队列](assets/screenshot-workspace.png)
+
+![JustGit 的 GitHub PR 视图：改动行上的行内审阅线程，底部是合并操作框](assets/screenshot-pr.png)
+
+## 功能
+
+**先预演，再 Apply。** 把操作放进计划队列（提交、新建/切换/删除分支、`--ff-only` / `--no-ff` /
+`--squash` 合并、添加/移除 worktree、fetch、pull、push、暂存/取消暂存/丢弃、stash 推送/应用/弹出/删除），
+JustGit 不碰工作区就把整条队列模拟出来，展示执行后的图谱和文件变化，确认后才逐步落地；每一步有
+journal，失败可回滚。
+
+**每个操作都有解释。** 每个选项都说明后果与可逆性（安全 / 可经 reflog 恢复 / 破坏性）；每一步
+展示真实 `git` argv 和逐 flag 解释，每条真正执行的命令写入持久化的命令日志抽屉（退出码、耗时、输出）。
+
+**完整工作台。** 多项目标签；带 swimlane 的提交图谱与行内文件列表；常驻 Diff 查看器（Inline / Split、
+diff / 整个文件、像素级对齐的 overview minimap）；Markdown 文件预览、图片与二进制兜底；三方冲突解决器
+（base / ours / theirs / result）与 continue、abort、整计划回滚。
+
+**Worktree 优先。** 在可配置的项目级根目录（默认 `.worktrees/`，自动加入 `.git/info/exclude`）下创建
+worktree，按 worktree 并行开发，切换查看目标不丢上下文。
+
+**远端与 Stash。** fetch（可 prune）、pull、push（可设置 upstream）、远端分支列表，以及遵循设置默认值的
+stash 面板；所有远端写操作都走计划预览。
+
+**GitHub PR。** 依赖本机已登录的 `gh` CLI（需要 2.40+）：按状态筛选 PR 列表、当前分支 PR 在侧栏与状态栏
+显示徽章、查看讨论 / 检查 / 提交 / 逐文件 diff；用预填标题和正文（含 PR 模板与 commit 列表、未推送拦截）
+创建 PR；批准 / 请求修改 / 评论；贴行内评论并回复或 resolve 线程；合并（merge / squash / rebase，可只删
+远端分支，fork PR 有保护）、关闭、重开、标记可审阅。设置 → GitHub 管理 `gh` 账号：应用内设备码登录、
+多账号切换、带确认的登出、凭据来源与缺失 scope 提示。
+
+**设置与国际化。** 设置弹窗（外观、Diff 与预览、Git 行为、GitHub、命令日志、关于、当前项目 / Worktree）
+持久化到 `~/.justgit/settings.json`；深色 / 浅色 / 跟随系统主题；中英文完整双语，后端返回结构化消息码
+保证两种语言同步。
+
+**安全规则。** 不做隐式 stash、不自动 push、不 force push；所有 git 与 `gh` 调用都走 argv（不经 shell）；
+破坏性操作二次确认；写入失败会把界面状态回滚到已保存的值。
+
+## 环境要求
+
+- **Git ≥ 2.38**（启动时检查）
+- **`gh` ≥ 2.40**（仅 GitHub 区域需要；其余功能不依赖）
+- 预构建安装包：macOS（Apple 芯片 / Intel 的 `.dmg`）、Linux（AppImage / `.deb`，x64 / arm64）、
+  Windows（NSIS `.exe`，x64 / arm64）
+
+## 安装
+
+从 [Releases](https://github.com/encyc/JustGit/releases) 下载对应平台的安装包。
+macOS 构建尚未签名：首次打开请右键 App 选「打开」。
+
+从源码构建：
+
+```bash
+pnpm install
+pnpm tauri build        # 产物在 src-tauri/target/release/bundle/
+```
+
+Tauri 2 的前置依赖：Node 24 + pnpm 10、稳定版 Rust，以及各平台工具链（macOS 需 Xcode 命令行工具；
+Linux 需 `libwebkit2gtk-4.1-dev`、`libayatana-appindicator3-dev`、`librsvg2-dev`、`libxdo-dev`、`patchelf`；
+Windows 需 WebView2，Windows 11 已预装）。
+
+## 开发
+
+```bash
+pnpm tauri dev                                        # 桌面端热更新
+pnpm test                                             # vitest（单元 + 组件测试）
+pnpm exec tsc --noEmit                                # TypeScript 检查
+pnpm build                                            # 只构建前端
+cargo test --manifest-path src-tauri/Cargo.toml       # Rust 测试（假 gh runner + 临时仓库）
+```
+
+开发模式下 GitHub 区域需要本机有 `gh auth login` 的登录态，或在 设置 → GitHub 里登录。
+
+## 发版
+
+推送 `v*` 标签，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会为六个目标构建并发布
+安装包；手动触发该工作流是 dry run，只把安装包上传到运行页面。标签必须与 `package.json`、
+`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 中的版本号一致。
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+## 项目结构
+
+| 路径 | 内容 |
+|---|---|
+| `src/` | React 19 + Zustand 界面：store、i18n 词典、diff / 图谱组件、设置、GitHub PR 视图 |
+| `src-tauri/src/git/` | Git CLI 适配器、纯 argv 调用、版本门禁 |
+| `src-tauri/src/ops/` `sim/` | 操作模型、解释、零拷贝模拟与预检 |
+| `src-tauri/src/exec/` | 计划执行器、journal、回滚、冲突状态机 |
+| `src-tauri/src/github/` | `gh` 客户端、二进制查找、auth 解析、PR 读写 argv 构造 |
+| `src-tauri/src/commands/` | Tauri IPC 命令（git、设置、日志、gh） |
+| `docs/superpowers/` | 设计文档与实现计划 |
+
+## 许可
+
+[MIT](LICENSE)
