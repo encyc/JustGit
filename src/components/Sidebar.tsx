@@ -62,7 +62,7 @@ function baseName(path: string | null): string {
 
 interface SidebarProps {
   onOpenBranchCreate?: () => void;
-  onOpenMerge?: () => void;
+  onOpenMerge?: (sourceBranch?: string) => void;
   onOpenWorktreeAdd?: () => void;
   onOpenProjectSettings?: () => void;
 }
@@ -161,12 +161,13 @@ export function Sidebar({
             <GitBranch className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={onOpenMerge}
+            onClick={() => onOpenMerge?.()}
             title={t("top.mergeBranch")}
             aria-label={t("top.mergeBranch")}
-            className={iconBtn}
+            className="h-[22px] px-1.5 rounded-[2px] flex items-center gap-1 text-[11px] text-ink-muted hover:text-ink hover:bg-elevated transition cursor-pointer shrink-0"
           >
             <GitMerge className="w-3.5 h-3.5" />
+            <span>{t("top.mergeBranch")}</span>
           </button>
           <button
             onClick={onOpenWorktreeAdd}
@@ -337,6 +338,17 @@ export function Sidebar({
                     </div>
                     {!isCurrent && !checkedOutElsewhere && activeWorktreePath && (
                       <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenMerge?.(b.name);
+                          }}
+                          title={t("top.mergeBranch")}
+                          aria-label={`${t("top.mergeBranch")} ${b.name}`}
+                          className="p-0.5 rounded-[2px] text-ink-dim hover:text-ink cursor-pointer"
+                        >
+                          <GitMerge className="w-3 h-3" />
+                        </button>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();

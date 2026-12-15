@@ -80,6 +80,7 @@ export default function App() {
   const { t, pick } = useI18n();
 
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeSource, setMergeSource] = useState<string | null>(null);
   const [branchOpen, setBranchOpen] = useState(false);
   const [worktreeOpen, setWorktreeOpen] = useState(false);
   const [projectSettingsOpen, setProjectSettingsOpen] = useState(false);
@@ -202,7 +203,10 @@ export default function App() {
             <div className="flex-1 min-h-0 flex relative">
               <Sidebar
                 onOpenBranchCreate={() => setBranchOpen(true)}
-                onOpenMerge={() => setMergeOpen(true)}
+                onOpenMerge={(sourceBranch) => {
+                  setMergeSource(sourceBranch ?? null);
+                  setMergeOpen(true);
+                }}
                 onOpenWorktreeAdd={() => setWorktreeOpen(true)}
                 onOpenProjectSettings={() => setProjectSettingsOpen(true)}
               />
@@ -249,7 +253,14 @@ export default function App() {
         </div>
       )}
 
-      <MergeModal isOpen={mergeOpen} onClose={() => setMergeOpen(false)} />
+      <MergeModal
+        isOpen={mergeOpen}
+        onClose={() => {
+          setMergeOpen(false);
+          setMergeSource(null);
+        }}
+        initialSourceBranch={mergeSource}
+      />
       <BranchCreateModal isOpen={branchOpen} onClose={() => setBranchOpen(false)} />
       <WorktreeAddModal isOpen={worktreeOpen} onClose={() => setWorktreeOpen(false)} />
       <ProjectSettingsModal

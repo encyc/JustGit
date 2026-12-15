@@ -112,7 +112,11 @@ function ModalFooter({
   );
 }
 
-export function MergeModal({ isOpen, onClose }: ModalProps) {
+export function MergeModal({
+  isOpen,
+  onClose,
+  initialSourceBranch,
+}: ModalProps & { initialSourceBranch?: string | null }) {
   const {
     snapshot,
     activeWorktreePath,
@@ -139,11 +143,18 @@ export function MergeModal({ isOpen, onClose }: ModalProps) {
   useEffect(() => {
     if (isOpen) {
       setTargetBranch(defaultTarget);
-      setSourceBranch(defaultSource);
+      setSourceBranch(
+        initialSourceBranch &&
+          initialSourceBranch !== defaultTarget &&
+          branches.some((b) => b.name === initialSourceBranch)
+          ? initialSourceBranch
+          : defaultSource
+      );
       setStrategy("noFf");
       setSquashMessage("");
     }
-  }, [isOpen, defaultTarget, defaultSource]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, defaultTarget, defaultSource, initialSourceBranch]);
 
   if (!isOpen) return null;
 
