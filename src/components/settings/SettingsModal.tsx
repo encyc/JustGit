@@ -16,6 +16,7 @@ import { baseName } from "../../utils/paths";
 import { AppearanceTab } from "./AppearanceTab";
 import { DiffTab } from "./DiffTab";
 import { GitTab } from "./GitTab";
+import { LogsTab } from "./LogsTab";
 
 export type SettingsTab =
   | "appearance"
@@ -160,6 +161,7 @@ export function SettingsModal({
               {effectiveTab === "appearance" && <AppearanceTab />}
               {effectiveTab === "diff" && <DiffTab />}
               {effectiveTab === "git" && <GitTab />}
+              {effectiveTab === "logs" && <LogsTab />}
             </div>
             {errorBanner && (
               <p

@@ -133,6 +133,24 @@ describe("SettingsModal", () => {
     expect(screen.getByTestId("settings-pane")).toHaveTextContent("外观");
   });
 
+  it("changes the history limit and the auto-expand switch", async () => {
+    vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
+    render(<Harness tab="logs" />);
+    fireEvent.click(screen.getByRole("button", { name: "200" }));
+    await waitFor(() =>
+      expect(useJustGitStore.getState().settings.global.cliLogLimit).toBe(200)
+    );
+    expect(tauriApi.queryCliLogs).toHaveBeenCalledWith("/repo", null, 200);
+    fireEvent.click(
+      screen.getByRole("switch", { name: "执行完成后自动展开日志抽屉" })
+    );
+    await waitFor(() =>
+      expect(useJustGitStore.getState().settings.global.openLogOnApply).toBe(
+        true
+      )
+    );
+  });
+
   it("toggles git behavior defaults and saves", async () => {
     render(<Harness tab="git" />);
     fireEvent.click(screen.getByRole("switch", { name: "Fetch 默认 --prune" }));

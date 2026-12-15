@@ -44,6 +44,12 @@ const zhCN = {
   "settings.git.stashIncludeUntracked": "Stash 面板默认包含未跟踪文件",
   "settings.git.stashIncludeUntrackedHint":
     "在 Stash 面板暂存改动时默认勾选包含未跟踪文件。",
+  "settings.logs.limit": "历史加载条数上限",
+  "settings.logs.limitHint":
+    "每次读取命令历史时最多加载多少条（只影响查询，不清理日志文件）。",
+  "settings.logs.openOnApply": "执行完成后自动展开日志抽屉",
+  "settings.logs.openOnApplyHint":
+    "Apply、立即执行或冲突续做完成后自动展开底部日志抽屉。",
   "global.theme": "主题",
   "global.theme.system": "跟随系统",
   "global.theme.light": "浅色",
@@ -635,6 +641,13 @@ const enUS = {
     "Stash panel includes untracked files by default",
   "settings.git.stashIncludeUntrackedHint":
     "Pre-check including untracked files in the stash panel.",
+  "settings.logs.limit": "History load limit",
+  "settings.logs.limitHint":
+    "How many command log entries to load at a time (a query cap only; the log file is never trimmed).",
+  "settings.logs.openOnApply":
+    "Auto-expand the log drawer after a completed execution",
+  "settings.logs.openOnApplyHint":
+    "Expand the bottom log drawer when an Apply, immediate run or conflict continuation completes.",
   "global.theme": "Theme",
   "global.theme.system": "System",
   "global.theme.light": "Light",
