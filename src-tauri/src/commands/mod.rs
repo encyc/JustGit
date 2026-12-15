@@ -14,9 +14,12 @@ use crate::watcher::RepoWatcher;
 use chrono::Utc;
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tauri::State;
 use uuid::Uuid;
+
+pub mod github;
 
 pub struct AppState {
     pub adapter: GitAdapter,
@@ -25,6 +28,8 @@ pub struct AppState {
     pub executor: PlanExecutor,
     pub watcher: RepoWatcher,
     pub settings: SettingsStore,
+    pub gh: crate::github::GhClient,
+    pub auth_cancel: Arc<AtomicBool>,
 }
 
 impl AppState {
@@ -64,6 +69,8 @@ impl AppState {
             executor,
             watcher: RepoWatcher::new(),
             settings: SettingsStore::default_store(),
+            gh: crate::github::GhClient::new(Arc::new(crate::github::DefaultGhRunner)),
+            auth_cancel: Arc::new(AtomicBool::new(false)),
         }
     }
 }

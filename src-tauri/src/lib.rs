@@ -49,6 +49,13 @@ pub fn run() {
             commands::abort_current_step,
             commands::rollback_whole_plan,
             commands::query_cli_logs,
+            commands::github::gh_status,
+            commands::github::gh_auth_status,
+            commands::github::gh_auth_login,
+            commands::github::gh_auth_cancel,
+            commands::github::gh_auth_logout,
+            commands::github::gh_auth_switch,
+            commands::github::open_external,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
