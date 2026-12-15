@@ -191,6 +191,45 @@ describe("GitGraph", () => {
     ]);
   });
 
+  it("collapses and expands the graph section", () => {
+    render(<GitGraph />);
+    expect(screen.getAllByTestId("real-commit-node")).toHaveLength(4);
+    fireEvent.click(screen.getByRole("button", { name: "折叠 图谱" }));
+    expect(screen.queryAllByTestId("real-commit-node")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "展开 图谱" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "展开 图谱" }));
+    expect(screen.getAllByTestId("real-commit-node")).toHaveLength(4);
+  });
+
+  it("does not draw graph lines across the expanded file panel", async () => {
+    const { container } = render(<GitGraph />);
+    fireEvent.click(screen.getByText("feat: login"));
+    await waitFor(() =>
+      expect(screen.getByText("修改文件（1）")).toBeInTheDocument()
+    );
+
+    const lines = Array.from(container.querySelectorAll('[data-testid="graph-svg"] line'));
+    for (const line of lines) {
+      const y1 = Number(line.getAttribute("y1"));
+      const y2 = Number(line.getAttribute("y2"));
+      if (Number.isFinite(y1) && Number.isFinite(y2)) {
+        expect(Math.abs(y2 - y1)).toBeLessThanOrEqual(26.01);
+      }
+    }
+    const paths = Array.from(container.querySelectorAll('[data-testid="graph-svg"] path'));
+    for (const path of paths) {
+      const nums = (path.getAttribute("d") ?? "").match(/-?\d+(?:\.\d+)?/g) ?? [];
+      const ys: number[] = [];
+      for (let i = 0; i < nums.length; i += 2) ys.push(Number(nums[i + 1]));
+      if (ys.length > 0) {
+        expect(Math.max(...ys) - Math.min(...ys)).toBeLessThanOrEqual(26.01);
+      }
+    }
+  });
+
   it("only keeps one inline details panel open at a time", async () => {
     render(<GitGraph />);
     fireEvent.click(screen.getByText("feat: login"));

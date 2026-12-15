@@ -291,12 +291,6 @@ export function Sidebar({
           )}
         </section>
 
-        <ChangesSection />
-
-        <section className="border-b border-subtle">
-          <GitGraph />
-        </section>
-
         <section className="border-b border-subtle pb-1">
           {renderSectionHeader(
             "branches",
@@ -381,6 +375,12 @@ export function Sidebar({
               })}
             </div>
           )}
+        </section>
+
+        <ChangesSection />
+
+        <section className="border-b border-subtle">
+          <GitGraph />
         </section>
 
         <section className="p-1.5">

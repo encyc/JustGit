@@ -310,6 +310,12 @@ describe("Sidebar (Source Control)", () => {
     expect(screen.getByTestId("changes-section")).toBeInTheDocument();
     expect(screen.getByTestId("graph-section")).toBeInTheDocument();
     expect(screen.getByText("本地分支")).toBeInTheDocument();
+    const branchesHeader = screen.getByText("本地分支");
+    const changesHeader = screen.getByText("更改 (1)");
+    expect(
+      branchesHeader.compareDocumentPosition(changesHeader) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(screen.getByText("远端 / Stash")).toBeInTheDocument();
     expect(screen.getByText("feat/wt")).toBeInTheDocument();
     expect(screen.getByText("feat/a")).toBeInTheDocument();

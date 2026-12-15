@@ -130,9 +130,10 @@ v1 GUI 实现了多项目标签与五区工作台，但实际使用中暴露出�
 - 移除独立 `TopActionBar`；`ProjectTabBar` 右侧提供计划侧栏开关与 Apply 按钮；侧栏头部内嵌图标工具栏（新建分支 / 合并 / 新建 Worktree / 刷新 / 项目设置）。
 - 左侧 380px 源代码管理侧栏：
   - 可折叠工作区（Worktrees）列表，点击仅切换查看；移除按钮加入计划；
+  - 本地分支（只读聚焦、切换确认、删除进计划）位于工作区与 Changes 之间；
   - `ChangesSection`：单行 commit message 输入（⌘/Ctrl+Enter 提交）、主按钮「提交到 <branch>」（预检后立即执行）、次按钮「加入计划」、按目录分组的可折叠文件树（复选框、文件图标与 M/A/D/U 状态色，点击文件打开 Diff 标签）；
-  - `GitGraph`：紧凑 26px 行高、左侧竖向泳道、选中 commit 蓝色高亮、分支/预览徽标、行下内联展开按目录分组的修改文件树（点击文件打开 Diff）；分支聚焦淡化不可达提交；
-  - 可折叠本地分支（只读聚焦、切换确认、删除进计划）与远端/Stash 占位。
+  - `GitGraph`：可折叠（状态存 `localStorage` `justgit:graph-collapsed`）；紧凑 26px 行高、左侧竖向泳道、选中 commit 蓝色高亮、分支/预览徽标、行下内联展开按目录分组的修改文件树（点击文件打开 Diff）；分支聚焦淡化不可达提交；展开文件面板时泳道线在行底部截止，不跨越/遮挡展开的文件列表；
+  - 可折叠远端/Stash 占位。
 - 中央编辑器区：`EditorTabs` 文件标签栏（打开多个 Diff 标签，可切换/关闭）、`DiffViewer` 面包屑 + Inline / Side by Side 切换 + VSCode 风格行号/红绿行；未选中文件显示居中的编辑器空态提示。
 - 右侧 320px 计划队列侧栏保持可收起/窄屏浮层；底部 22px 状态栏显示当前分支、worktree、计划数量、语言与主题；CLI 日志抽屉保留。
 - 主题色板切换为 VSCode Dark Modern / Light Modern（中性灰底 + 蓝色 accent `#0078d4` / `#005fb8`，选中行、Diff 行与滚动条颜色随主题适配）。

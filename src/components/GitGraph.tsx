@@ -25,6 +25,23 @@ export const LANE_COLORS = [
 export const ROW_HEIGHT = 26;
 export const LANE_SPACING = 13;
 export const EXPANDED_HEIGHT = 220;
+const GRAPH_COLLAPSE_KEY = "justgit:graph-collapsed";
+
+function loadGraphCollapsed(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(GRAPH_COLLAPSE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveGraphCollapsed(collapsed: boolean) {
+  try {
+    globalThis.localStorage?.setItem(GRAPH_COLLAPSE_KEY, String(collapsed));
+  } catch {
+    // ignore storage errors in test environments
+  }
+}
 
 export interface LayoutInput {
   hash: string;
@@ -175,7 +192,7 @@ function CommitInlineDetails({ hash }: { hash: string }) {
   return (
     <div
       data-testid="commit-inline-details"
-      className="border-t border-subtle/60 bg-surface/40"
+      className="border-t border-subtle/60 bg-surface"
     >
       <div className="px-2 py-1 flex items-center gap-2 text-[10px] text-ink-dim border-b border-subtle/40">
         <span className="font-mono">{hash.slice(0, 7)}</span>
@@ -291,6 +308,7 @@ export function GitGraph() {
   } = useJustGitStore();
   const { t } = useI18n();
   const [showPreview, setShowPreview] = useState(true);
+  const [collapsed, setCollapsed] = useState(loadGraphCollapsed);
   const [expandedKey, setExpandedKey] = useState<string | null>(
     selectedTarget.type === "commit" ? selectedTarget.hash : null
   );
@@ -396,17 +414,38 @@ export function GitGraph() {
   return (
     <div data-testid="graph-section" className="bg-surface">
       <div className="h-[24px] px-2 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted">
-        <div className="flex items-center gap-1 min-w-0">
+        <button
+          onClick={() => {
+            setCollapsed((prev) => {
+              const next = !prev;
+              saveGraphCollapsed(next);
+              return next;
+            });
+          }}
+          aria-expanded={!collapsed}
+          aria-label={
+            collapsed
+              ? t("sidebar.expandSection", { name: t("graph.title") })
+              : t("sidebar.collapseSection", { name: t("graph.title") })
+          }
+          className="flex items-center gap-1 min-w-0 cursor-pointer text-inherit"
+        >
+          {collapsed ? (
+            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+          )}
           <GitCommitHorizontal className="w-3.5 h-3.5 text-lane-0 shrink-0" />
           <span className="truncate normal-case">
             {t("graph.title")} ({rows.length})
           </span>
-          {focusedBranch && (
+          {!collapsed && focusedBranch && (
             <span className="px-1 py-0.5 rounded-[2px] bg-wip/15 text-wip text-[10px] border border-wip/40 normal-case font-normal truncate">
               {t("graph.focusChip", { branch: focusedBranch })}
             </span>
           )}
-        </div>
+        </button>
+        {!collapsed && (
         <div className="flex items-center gap-0.5 bg-canvas px-0.5 rounded-[2px] border border-subtle text-[10px] shrink-0 normal-case font-normal">
           <button
             onClick={() => setShowPreview(false)}
@@ -429,9 +468,10 @@ export function GitGraph() {
             {t("graph.after")}
           </button>
         </div>
+        )}
       </div>
 
-      {rows.length === 0 ? (
+      {collapsed ? null : rows.length === 0 ? (
         <div className="text-[11px] text-ink-dim px-3 py-3">
           {t("graph.empty")}
         </div>
@@ -535,17 +575,15 @@ export function GitGraph() {
           })}
 
           <svg
+            data-testid="graph-svg"
             className="absolute left-0 top-0 pointer-events-none"
             width={graphWidth}
             height={totalHeight}
             aria-hidden="true"
           >
             {layout.passThroughs.map((pt, i) => {
-              const y = centerY(pt.row);
-              const nextY =
-                pt.row + 1 < rows.length
-                  ? centerY(pt.row + 1)
-                  : y + ROW_HEIGHT / 2;
+              const y = rowTops[pt.row];
+              const nextY = rowTops[pt.row] + ROW_HEIGHT;
               return (
                 <line
                   key={`pass-${i}`}
@@ -570,25 +608,19 @@ export function GitGraph() {
                 : laneColor(edge.fromLane);
               const dash = isVirtualEdge ? "4 3" : undefined;
               const fromExpanded = rows[edge.fromRow]?.key === expandedKey;
+              const rowBottom = rowTops[edge.fromRow] + ROW_HEIGHT;
               const toRow = edge.fromRow + (fromExpanded ? 2 : 1);
 
-              if (toRow >= rows.length) {
-                return (
-                  <line
-                    key={`edge-${i}`}
-                    x1={x1}
-                    y1={fromY}
-                    x2={x1}
-                    y2={fromY + ROW_HEIGHT / 2}
-                    stroke={stroke}
-                    strokeWidth={1.5}
-                    strokeDasharray={dash}
-                    strokeLinecap="round"
-                  />
-                );
+              let toY: number;
+              if (fromExpanded) {
+                // Stop at the top edge of the expanded file tree panel; the
+                // commit graph must never draw across expanded details.
+                toY = rowBottom;
+              } else if (toRow >= rows.length) {
+                toY = fromY + ROW_HEIGHT / 2;
+              } else {
+                toY = centerY(toRow);
               }
-
-              const toY = centerY(toRow);
               if (x1 === x2) {
                 return (
                   <line
