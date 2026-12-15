@@ -5,6 +5,7 @@ import { useI18n } from "../../i18n/useI18n";
 import type { DictKey } from "../../i18n";
 import { MarkdownView } from "../MarkdownView";
 import { PrFilesPane } from "./PrFilesPane";
+import { PrMergeBox } from "./PrMergeBox";
 import type { PrDetail, ReviewVerdict } from "../../types/github";
 import { PrReviewModal } from "./PrReviewModal";
 
@@ -227,6 +228,7 @@ export function PrView({ worktreePath }: { worktreePath: string }) {
         {tab === "files" && <PrFilesPane worktreePath={worktreePath} />}
         {tab === "commits" && <Commits detail={detail} />}
       </div>
+      <PrMergeBox worktreePath={worktreePath} />
       {reviewVerdict && (
         <PrReviewModal
           worktreePath={worktreePath}
