@@ -4,7 +4,35 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import App from "../App";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
+import * as ghApi from "../api/github";
+import { useGithubStore } from "../store/useGithubStore";
+import { prSummary } from "./helpers";
 import type { RepoSnapshot } from "../types/git";
+
+vi.mock("../api/github", () => ({
+  ghStatus: vi.fn(),
+  ghAuthStatus: vi.fn(),
+  ghAuthLogin: vi.fn(),
+  ghAuthCancel: vi.fn(),
+  ghAuthLogout: vi.fn(),
+  ghAuthSwitch: vi.fn(),
+  onGhAuthCode: vi.fn(),
+  openExternal: vi.fn(),
+  ghRepoInfo: vi.fn(),
+  ghPrList: vi.fn(),
+  ghPrForBranch: vi.fn(),
+  ghPrView: vi.fn(),
+  ghPrDiff: vi.fn(),
+  ghPrPrefill: vi.fn(),
+  ghPrCreate: vi.fn(),
+  ghPrComment: vi.fn(),
+  ghPrResolveThread: vi.fn(),
+  ghPrReview: vi.fn(),
+  ghPrMerge: vi.fn(),
+  ghPrClose: vi.fn(),
+  ghPrReopen: vi.fn(),
+  ghPrReady: vi.fn(),
+}));
 
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockResolvedValue(() => {}),
@@ -97,6 +125,9 @@ beforeEach(() => {
   });
   vi.mocked(tauriApi.fetchDiff).mockResolvedValue("+hello");
   vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
+  useGithubStore.getState().reset();
+  vi.mocked(ghApi.ghRepoInfo).mockRejectedValue({ code: "gh_not_github_repo" });
+  vi.mocked(ghApi.ghPrForBranch).mockResolvedValue(null);
   vi.mocked(tauriApi.getConflicts).mockResolvedValue([]);
   vi.mocked(tauriApi.fetchCommitFiles).mockResolvedValue([]);
   vi.mocked(tauriApi.getSettings).mockImplementation(async () => {
@@ -286,6 +317,20 @@ describe("App shell", () => {
           "/Users/mac/JustGit/.git": { worktreeRoot: ".agents/worktree" },
         },
       })
+    );
+  });
+
+  it("shows the current branch PR summary in the status bar", async () => {
+    vi.mocked(ghApi.ghPrForBranch).mockResolvedValue(prSummary({ number: 12 }));
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      activeWorktreePath: "/Users/mac/JustGit",
+      snapshot,
+    });
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByTestId("status-pr")).toHaveTextContent("#12")
     );
   });
 });

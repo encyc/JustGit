@@ -10,11 +10,13 @@ import {
   RefreshCw,
   Settings2,
   Trash2,
+  Github,
 } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { baseName } from "../utils/paths";
 import { useI18n } from "../i18n/useI18n";
 import { ChangesSection } from "./ChangesSection";
+import { PrListSection } from "./github/PrListSection";
 import { GitGraph } from "./GitGraph";
 import { RemoteStashPanel } from "./RemoteStashPanel";
 import {
@@ -26,12 +28,13 @@ import { copyText } from "../utils/clipboard";
 
 const COLLAPSE_KEY = "justgit:sidebar-collapsed";
 
-type SectionKey = "worktrees" | "branches" | "remote";
+type SectionKey = "worktrees" | "branches" | "prs" | "remote";
 type CollapsedState = Record<SectionKey, boolean>;
 
 const DEFAULT_COLLAPSED: CollapsedState = {
   worktrees: false,
   branches: false,
+  prs: false,
   remote: false,
 };
 
@@ -66,6 +69,7 @@ interface SidebarProps {
   onOpenMerge?: (sourceBranch?: string, targetBranch?: string) => void;
   onOpenWorktreeAdd?: (branch?: string) => void;
   onOpenProjectSettings?: () => void;
+  onOpenGithubSettings?: () => void;
 }
 
 export function Sidebar({
@@ -73,6 +77,7 @@ export function Sidebar({
   onOpenMerge,
   onOpenWorktreeAdd,
   onOpenProjectSettings,
+  onOpenGithubSettings,
 }: SidebarProps = {}) {
   const {
     snapshot,
@@ -521,6 +526,20 @@ export function Sidebar({
                 );
               })}
             </div>
+          )}
+        </section>
+
+        <section className="border-b border-subtle pb-1">
+          {renderSectionHeader(
+            "prs",
+            <Github className="w-3.5 h-3.5 text-lane-0 shrink-0" />,
+            t("sidebar.prs")
+          )}
+          {!collapsed.prs && (
+            <PrListSection
+              worktreePath={activeWorktreePath ?? snapshot?.repoPath ?? ""}
+              onOpenGithubSettings={onOpenGithubSettings}
+            />
           )}
         </section>
 

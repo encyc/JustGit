@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { AlertOctagon, CheckCircle2, GitBranch } from "lucide-react";
 import { useJustGitStore } from "./store/useJustGitStore";
+import { useGithubStore } from "./store/useGithubStore";
 import type { RepoChangedEvent } from "./types/git";
 import { baseName } from "./utils/paths";
 import { useI18n } from "./i18n/useI18n";
@@ -23,7 +24,16 @@ import {
 function StatusBar() {
   const { snapshot, activeWorktreePath, planQueue, settings } =
     useJustGitStore();
+  const branchPr = useGithubStore((s) => s.branchPr);
   const { t } = useI18n();
+  const prChecks = branchPr?.checksSummary;
+  const prChecksMark = !prChecks || prChecks.total === 0
+    ? ""
+    : prChecks.failing > 0
+      ? ` · ✗${prChecks.failing}`
+      : prChecks.pending > 0
+        ? " · …"
+        : " · ✓";
   return (
     <footer
       data-testid="status-bar"
@@ -48,6 +58,11 @@ function StatusBar() {
         )}
       </div>
       <div className="flex items-center gap-3 shrink-0 text-ink-dim">
+        {branchPr && (
+          <span data-testid="status-pr" className="text-ink-muted">
+            {`${t("github.statusPr", { number: branchPr.number })}${prChecksMark}`}
+          </span>
+        )}
         <span>{settings.global.locale === "zh-CN" ? "中文" : "English"}</span>
         <span>{settings.global.theme}</span>
       </div>
@@ -118,6 +133,19 @@ export default function App() {
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  const repoPathForPr = useJustGitStore((s) => s.repoPath);
+  const worktreePathForPr = useJustGitStore((s) => s.activeWorktreePath);
+  const branchForPr = useJustGitStore((s) => s.snapshot?.activeStatus.branch ?? null);
+  const headForPr = useJustGitStore((s) => s.snapshot?.activeStatus.headOid ?? null);
+  useEffect(() => {
+    const worktreePath = worktreePathForPr ?? repoPathForPr;
+    if (!worktreePath || activeView !== "workspace") {
+      void useGithubStore.getState().loadBranchPr("", null);
+      return;
+    }
+    void useGithubStore.getState().loadBranchPr(worktreePath, branchForPr);
+  }, [worktreePathForPr, repoPathForPr, activeView, branchForPr, headForPr]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -219,6 +247,10 @@ export default function App() {
                 }}
                 onOpenProjectSettings={() => {
                   setSettingsTab("project.worktree");
+                  setSettingsOpen(true);
+                }}
+                onOpenGithubSettings={() => {
+                  setSettingsTab("github");
                   setSettingsOpen(true);
                 }}
               />

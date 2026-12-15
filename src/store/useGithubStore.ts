@@ -93,7 +93,7 @@ export const useGithubStore = create<GithubState>((set, get) => ({
       return;
     }
     try {
-      const prs = await ghApi.ghPrList(worktreePath, get().prFilter);
+      const prs = (await ghApi.ghPrList(worktreePath, get().prFilter)) ?? [];
       set({ prs, prsLoading: false });
     } catch (error) {
       set({ listError: toApiError(error), prs: [], prsLoading: false });
@@ -111,7 +111,7 @@ export const useGithubStore = create<GithubState>((set, get) => ({
       return;
     }
     try {
-      const pr = await ghApi.ghPrForBranch(worktreePath, branch);
+      const pr = (await ghApi.ghPrForBranch(worktreePath, branch)) ?? null;
       set({ branchPr: pr, branchPrBranch: branch });
     } catch {
       set({ branchPr: null, branchPrBranch: branch });
