@@ -2,7 +2,8 @@ use crate::cli_explain::explain_operation;
 use crate::conflict::{ConflictFileSummary, ConflictManager, ConflictResolution, ConflictStages};
 use crate::exec::{ExecutionSnapshot, PlanExecutor};
 use crate::git::{
-    BranchInfo, CommitNode, GitAdapter, GitVersion, RepoLockRegistry, WorktreeInfo, WorktreeStatus,
+    BranchInfo, CommitFileEntry, CommitNode, GitAdapter, GitVersion, RepoLockRegistry,
+    WorktreeInfo, WorktreeStatus,
 };
 use crate::log::{CliLogStore, CommandLogEntry};
 use crate::models::{GitOperation, OperationExplanation};
@@ -193,6 +194,31 @@ pub fn get_file_diff(
     state
         .adapter
         .get_file_diff(&PathBuf::from(worktree_path), &file_path, staged)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_commit_files(
+    repo_path: String,
+    commit_hash: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<CommitFileEntry>, String> {
+    state
+        .adapter
+        .get_commit_files(&PathBuf::from(repo_path), &commit_hash)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_commit_diff(
+    repo_path: String,
+    commit_hash: String,
+    file_path: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    state
+        .adapter
+        .get_commit_diff(&PathBuf::from(repo_path), &commit_hash, &file_path)
         .map_err(|e| e.to_string())
 }
 

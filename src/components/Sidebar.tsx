@@ -1,126 +1,79 @@
-import { useEffect, useState } from "react";
-import { FolderGit2, FolderOpen, GitBranch, Layers, Plus, Trash2 } from "lucide-react";
-import { pickRepositoryFolder } from "../api/tauri";
+import {
+  ChevronRight,
+  Cloud,
+  GitBranch,
+  Layers,
+  Trash2,
+} from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 
-interface SidebarProps {
-  onOpenMerge: () => void;
-  onOpenBranchCreate: () => void;
-  onOpenWorktreeAdd: () => void;
+function abbreviatePath(path: string): string {
+  const cleaned = path.replace(/[\\/]+$/, "");
+  const parts = cleaned.split(/[\\/]/).filter(Boolean);
+  if (parts.length <= 2) return cleaned;
+  return `…/${parts.slice(-2).join("/")}`;
 }
 
-export function Sidebar({ onOpenMerge, onOpenBranchCreate, onOpenWorktreeAdd }: SidebarProps) {
+export function Sidebar() {
   const {
-    repoPath,
     snapshot,
     activeWorktreePath,
-    openRepo,
     setActiveWorktree,
     addOperation,
   } = useJustGitStore();
-  const [inputPath, setInputPath] = useState(repoPath ?? "");
 
-  useEffect(() => {
-    if (repoPath) setInputPath(repoPath);
-  }, [repoPath]);
-
-  const handleOpenOrPick = async () => {
-    const trimmed = inputPath.trim();
-    if (trimmed) {
-      await openRepo(trimmed);
-      return;
-    }
-    try {
-      const picked = await pickRepositoryFolder();
-      if (picked) {
-        setInputPath(picked);
-        await openRepo(picked);
-      }
-    } catch (e) {
-      useJustGitStore.setState({ errorBanner: `打开文件夹选择器失败（请确认通过 pnpm tauri dev 启动桌面端）: ${String(e)}` });
-    }
-  };
+  const worktrees = snapshot?.worktrees ?? [];
+  const branches = snapshot?.branches ?? [];
+  const currentBranch = snapshot?.activeStatus.branch ?? null;
 
   return (
-    <aside className="w-64 border-r border-slate-800 bg-slate-900/70 flex flex-col h-full overflow-y-auto">
-      <div className="p-3 border-b border-slate-800 space-y-2">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-          <FolderGit2 className="w-4 h-4 text-blue-400" />
-          <span>仓库路径</span>
+    <aside className="w-[232px] shrink-0 border-r border-subtle bg-surface flex flex-col h-full overflow-y-auto">
+      <section className="p-2.5 border-b border-subtle">
+        <div className="flex items-center gap-1.5 px-1 pb-1.5 text-[11px] font-medium text-ink-muted">
+          <Layers className="w-3.5 h-3.5 text-lane-2" />
+          <span>工作区（Worktrees）</span>
+          <span className="text-ink-dim">({worktrees.length})</span>
         </div>
-        <div className="flex gap-1">
-          <input
-            value={inputPath}
-            onChange={(e) => setInputPath(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void handleOpenOrPick();
-            }}
-            placeholder="输入路径或留空点打开"
-            className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100"
-          />
-          <button
-            onClick={async () => {
-              try {
-                const picked = await pickRepositoryFolder();
-                if (picked) {
-                  setInputPath(picked);
-                  await openRepo(picked);
-                }
-              } catch (e) {
-                useJustGitStore.setState({ errorBanner: `打开文件夹选择器失败（请确认通过 pnpm tauri dev 启动桌面端）: ${String(e)}` });
-              }
-            }}
-            title="浏览本地文件夹"
-            className="px-1.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded text-slate-200"
-          >
-            <FolderOpen className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => void handleOpenOrPick()}
-            className="px-2 py-1 text-xs bg-blue-600 hover:bg-blue-500 rounded text-white font-medium shrink-0"
-          >
-            打开
-          </button>
-        </div>
-      </div>
-
-      <div className="p-3 border-b border-slate-800 space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            <Layers className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Worktrees ({snapshot?.worktrees.length ?? 0})</span>
-          </div>
-          <button
-            onClick={onOpenWorktreeAdd}
-            title="新建 Worktree（平行工作区）"
-            className="p-1 rounded hover:bg-slate-800 text-slate-300"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-        </div>
-        <div className="space-y-1">
-          {snapshot?.worktrees.map((wt) => {
+        <div className="space-y-0.5">
+          {worktrees.map((wt) => {
             const active = wt.path === activeWorktreePath;
             return (
               <div
                 key={wt.path}
                 onClick={() => void setActiveWorktree(wt.path)}
-                className={`group flex items-center justify-between p-2 rounded cursor-pointer text-xs border ${
+                title={wt.path}
+                className={`group flex items-center justify-between gap-2 px-2 py-1.5 rounded-md cursor-pointer text-xs border ${
                   active
-                    ? "bg-blue-950/60 border-blue-600/60 text-blue-100"
-                    : "bg-slate-950/40 border-transparent hover:border-slate-700 text-slate-300"
+                    ? "bg-elevated border-subtle text-ink"
+                    : "border-transparent text-ink-muted hover:bg-elevated/60 hover:text-ink"
                 }`}
               >
-                <div className="min-w-0">
-                  <div className="font-medium truncate">
-                    {wt.branch ?? "(detached)"}{" "}
-                    {wt.isMain && <span className="text-[10px] text-slate-400">[主]</span>}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        active ? "bg-lane-0" : "bg-ink-dim/60"
+                      }`}
+                    />
+                    <span className="truncate font-medium">
+                      {wt.branch ?? "(detached)"}
+                    </span>
+                    {wt.isMain && (
+                      <span className="text-[10px] px-1 rounded bg-elevated border border-subtle text-ink-dim shrink-0">
+                        主
+                      </span>
+                    )}
                   </div>
-                  <div className="text-[10px] text-slate-500 truncate">{wt.path}</div>
+                  <div className="pl-3 text-[10px] font-mono text-ink-dim truncate">
+                    {abbreviatePath(wt.path)}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   {wt.isDirty && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">
+                    <span
+                      title={`${wt.dirtyCount} 个未提交改动`}
+                      className="min-w-[18px] h-[18px] px-1 rounded-full bg-wip/20 text-wip text-[10px] flex items-center justify-center font-medium"
+                    >
                       {wt.dirtyCount}
                     </span>
                   )}
@@ -135,7 +88,8 @@ export function Sidebar({ onOpenMerge, onOpenBranchCreate, onOpenWorktreeAdd }: 
                         });
                       }}
                       title="加入移除 Worktree 计划"
-                      className="opacity-0 group-hover:opacity-100 p-1 hover:text-rose-400"
+                      aria-label={`移除 Worktree ${wt.branch ?? wt.path}`}
+                      className="opacity-0 group-hover:opacity-100 p-1 rounded text-ink-dim hover:text-danger hover:bg-surface"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -145,75 +99,84 @@ export function Sidebar({ onOpenMerge, onOpenBranchCreate, onOpenWorktreeAdd }: 
             );
           })}
         </div>
-      </div>
+      </section>
 
-      <div className="p-3 space-y-2 flex-1">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            <GitBranch className="w-3.5 h-3.5 text-purple-400" />
-            <span>Branches ({snapshot?.branches.length ?? 0})</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={onOpenMerge}
-              className="px-1.5 py-0.5 text-[11px] bg-purple-600/20 text-purple-300 hover:bg-purple-600/40 rounded border border-purple-500/40"
-            >
-              Merge 向导
-            </button>
-            <button
-              onClick={onOpenBranchCreate}
-              title="新建 Branch"
-              className="p-1 rounded hover:bg-slate-800 text-slate-300"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          </div>
+      <section className="p-2.5 border-b border-subtle">
+        <div className="flex items-center gap-1.5 px-1 pb-1.5 text-[11px] font-medium text-ink-muted">
+          <GitBranch className="w-3.5 h-3.5 text-lane-1" />
+          <span>本地分支</span>
+          <span className="text-ink-dim">({branches.length})</span>
         </div>
-        <div className="space-y-1">
-          {snapshot?.branches.map((b) => (
-            <div
-              key={b.name}
-              className="group flex items-center justify-between px-2 py-1.5 rounded text-xs hover:bg-slate-800/70 text-slate-300"
-            >
-              <span className="truncate font-mono text-[11px]">
-                {b.isCurrent ? "* " : ""}
-                {b.name}
-              </span>
-              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100">
-                {!b.checkedOutIn && activeWorktreePath && (
-                  <button
-                    onClick={() =>
-                      addOperation({
-                        id: crypto.randomUUID(),
-                        worktreePath: activeWorktreePath,
-                        kind: { type: "branchSwitch", branch: b.name },
-                      })
-                    }
-                    className="text-[10px] px-1.5 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-100"
-                  >
-                    切换
-                  </button>
-                )}
-                {!b.checkedOutIn && activeWorktreePath && (
-                  <button
-                    onClick={() =>
-                      addOperation({
-                        id: crypto.randomUUID(),
-                        worktreePath: activeWorktreePath,
-                        kind: { type: "branchDelete", branch: b.name, force: false },
-                      })
-                    }
-                    title="加入删除分支计划"
-                    className="p-0.5 hover:text-rose-400"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
+        <div className="space-y-0.5">
+          {branches.map((b) => {
+            const isCurrent = b.isCurrent || b.name === currentBranch;
+            const checkedOutElsewhere = !!b.checkedOutIn && !isCurrent;
+            return (
+              <div
+                key={b.name}
+                className={`group flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-xs ${
+                  isCurrent
+                    ? "bg-elevated/70 text-ink"
+                    : "text-ink-muted hover:bg-elevated/60 hover:text-ink"
+                }`}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      isCurrent
+                        ? "bg-lane-0"
+                        : "border border-ink-dim/70 bg-transparent"
+                    }`}
+                  />
+                  <span className="truncate font-mono text-[11px]">{b.name}</span>
+                </div>
+                {!isCurrent && !checkedOutElsewhere && activeWorktreePath && (
+                  <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100">
+                    <button
+                      onClick={() =>
+                        addOperation({
+                          id: crypto.randomUUID(),
+                          worktreePath: activeWorktreePath,
+                          kind: { type: "branchSwitch", branch: b.name },
+                        })
+                      }
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-elevated hover:bg-subtle text-ink"
+                    >
+                      切换
+                    </button>
+                    <button
+                      onClick={() =>
+                        addOperation({
+                          id: crypto.randomUUID(),
+                          worktreePath: activeWorktreePath,
+                          kind: { type: "branchDelete", branch: b.name, force: false },
+                        })
+                      }
+                      title="加入删除分支计划"
+                      aria-label={`删除分支 ${b.name}`}
+                      className="p-0.5 rounded text-ink-dim hover:text-danger"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
                 )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
-      </div>
+      </section>
+
+      <section className="p-2.5 flex-1">
+        <div className="flex items-center gap-1.5 px-1 pb-1.5 text-[11px] font-medium text-ink-dim">
+          <Cloud className="w-3.5 h-3.5" />
+          <span>远端 / Stash</span>
+          <ChevronRight className="w-3 h-3" />
+        </div>
+        <div className="px-2 py-2 rounded-md border border-dashed border-subtle text-[11px] text-ink-dim space-y-1.5">
+          <p>远端分支与 Stash 将在 M3 接入，此处为结构预留。</p>
+          <p className="font-mono text-[10px]">remote sync · stash (coming in M3)</p>
+        </div>
+      </section>
     </aside>
   );
 }

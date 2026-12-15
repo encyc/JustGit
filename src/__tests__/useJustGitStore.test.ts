@@ -1,12 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useJustGitStore } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
+import type { RepoSnapshot } from "../types/git";
 
 vi.mock("../api/tauri", () => ({
+  pickRepositoryFolder: vi.fn(),
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
   getFileDiff: vi.fn(),
+  getCommitFiles: vi.fn(),
+  getCommitDiff: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -19,26 +23,120 @@ vi.mock("../api/tauri", () => ({
   queryCliLogs: vi.fn(),
 }));
 
+function makeSnapshot(repoPath = "/repo", dirty = true): RepoSnapshot {
+  return {
+    repoPath,
+    commonDir: `${repoPath}/.git`,
+    worktrees: [
+      {
+        path: repoPath,
+        headOid: "aaa1111",
+        branch: "main",
+        isMain: true,
+        isBare: false,
+        isDirty: dirty,
+        dirtyCount: dirty ? 1 : 0,
+      },
+    ],
+    branches: [
+      { name: "main", headOid: "aaa1111", isCurrent: true, checkedOutIn: repoPath },
+    ],
+    commits: [
+      {
+        hash: "aaa1111",
+        shortHash: "aaa1111",
+        parents: [],
+        message: "init repo",
+        author: "dev",
+        date: "2026-12-15T10:00:00Z",
+        refs: ["HEAD -> main"],
+      },
+    ],
+    activeStatus: {
+      branch: "main",
+      headOid: "aaa1111",
+      ahead: 0,
+      behind: 0,
+      files: dirty
+        ? [
+            {
+              path: "a.ts",
+              indexStatus: ".",
+              worktreeStatus: "M",
+              untracked: false,
+              unmerged: false,
+            },
+          ]
+        : [],
+      hasConflicts: false,
+      operationInProgress: "none",
+    },
+    recovery: null,
+  };
+}
+
+const fingerprint = { branchHeads: { main: "aaa1111" }, worktreeStatuses: {} };
+
+const readySimulation = {
+  fingerprint,
+  steps: [
+    {
+      opId: "op-1",
+      status: "ready" as const,
+      messageZh: "预计创建新提交（1 个文件）",
+      predictedConflicts: [],
+      diffSummary: [],
+      explanation: {
+        titleZh: "提交变更",
+        consequenceZh: "在 main 上生成新提交",
+        reversibility: "safe" as const,
+        commands: [],
+      },
+    },
+  ],
+  virtualCommits: [],
+  virtualRefs: {},
+  canApply: true,
+};
+
 describe("useJustGitStore", () => {
+  const storageMap = new Map<string, string>();
   beforeEach(() => {
     vi.clearAllMocks();
+    storageMap.clear();
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (k: string) => storageMap.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          storageMap.set(k, v);
+        },
+        removeItem: (k: string) => {
+          storageMap.delete(k);
+        },
+        clear: () => storageMap.clear(),
+      },
+    });
+    vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
     useJustGitStore.setState({
+      activeView: "projects",
+      recentProjects: [],
+      openTabs: [],
       repoPath: "/repo",
       activeWorktreePath: "/repo",
+      selectedTarget: { type: "wip" },
+      inspectorTab: "details",
       planQueue: [],
       simulation: null,
       execution: null,
+      errorBanner: null,
+      staleWarning: null,
+      toastMessage: null,
     });
   });
 
   it("queues operations and triggers debounced simulatePlan", async () => {
-    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
-      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
-      steps: [],
-      virtualCommits: [],
-      virtualRefs: {},
-      canApply: true,
-    });
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
 
     useJustGitStore.getState().addOperation({
       id: "op-1",
@@ -47,7 +145,147 @@ describe("useJustGitStore", () => {
     });
 
     expect(useJustGitStore.getState().planQueue).toHaveLength(1);
+    expect(useJustGitStore.getState().inspectorTab).toBe("plan");
     await new Promise((r) => setTimeout(r, 200));
     expect(tauriApi.simulatePlan).toHaveBeenCalledTimes(1);
+  });
+
+  it("openRepo records recent project, opens tab, and selects WIP when dirty", async () => {
+    vi.mocked(tauriApi.openRepository).mockResolvedValue(makeSnapshot("/repo"));
+
+    await useJustGitStore.getState().openRepo("/repo");
+
+    const state = useJustGitStore.getState();
+    expect(state.activeView).toBe("workspace");
+    expect(state.repoPath).toBe("/repo");
+    expect(state.activeWorktreePath).toBe("/repo");
+    expect(state.openTabs).toHaveLength(1);
+    expect(state.openTabs[0].name).toBe("repo");
+    expect(state.recentProjects).toHaveLength(1);
+    expect(state.selectedTarget).toEqual({ type: "wip" });
+    const saved = JSON.parse(localStorage.getItem("justgit:recent-projects") ?? "[]");
+    expect(saved[0].path).toBe("/repo");
+  });
+
+  it("keeps up to 12 recent projects without duplicates", async () => {
+    vi.mocked(tauriApi.openRepository).mockImplementation(async (p: string) =>
+      makeSnapshot(p)
+    );
+    for (let i = 0; i < 14; i++) {
+      await useJustGitStore.getState().openRepo(`/repo-${i}`);
+    }
+    const { recentProjects } = useJustGitStore.getState();
+    expect(recentProjects).toHaveLength(12);
+    expect(recentProjects[0].path).toBe("/repo-13");
+  });
+
+  it("switches and closes project tabs, returning to Project Hub when last closes", async () => {
+    vi.mocked(tauriApi.openRepository).mockImplementation(async (p: string) =>
+      makeSnapshot(p)
+    );
+
+    await useJustGitStore.getState().openRepo("/repoA");
+    await useJustGitStore.getState().openRepo("/repoB");
+    expect(useJustGitStore.getState().openTabs).toHaveLength(2);
+    expect(useJustGitStore.getState().repoPath).toBe("/repoB");
+
+    await useJustGitStore.getState().closeProjectTab("/repoB");
+    expect(useJustGitStore.getState().repoPath).toBe("/repoA");
+    expect(useJustGitStore.getState().openTabs).toHaveLength(1);
+
+    await useJustGitStore.getState().closeProjectTab("/repoA");
+    const state = useJustGitStore.getState();
+    expect(state.openTabs).toHaveLength(0);
+    expect(state.activeView).toBe("projects");
+    expect(state.repoPath).toBeNull();
+  });
+
+  it("executeNow simulates first, applies, toasts success, and refreshes repo", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
+    vi.mocked(tauriApi.applyPlan).mockResolvedValue({
+      sessionId: "s1",
+      state: "completed",
+      currentIndex: 0,
+      totalSteps: 1,
+      conflictedFiles: [],
+      warnings: [],
+    });
+    vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(makeSnapshot("/repo", false));
+
+    const op = {
+      id: "op-1",
+      worktreePath: "/repo",
+      kind: { type: "commit" as const, files: ["a.ts"], message: "feat: a" },
+    };
+    await useJustGitStore.getState().executeNow(op);
+
+    expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [op]);
+    expect(tauriApi.applyPlan).toHaveBeenCalledWith("/repo", fingerprint, [op]);
+    expect(tauriApi.getRepoSnapshot).toHaveBeenCalled();
+    expect(useJustGitStore.getState().toastMessage).toContain("已完成：提交变更");
+    expect(useJustGitStore.getState().errorBanner).toBeNull();
+  });
+
+  it("executeNow blocks apply and surfaces the Chinese reason when cannot apply", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      ...readySimulation,
+      canApply: false,
+      steps: [
+        {
+          ...readySimulation.steps[0],
+          status: "invalid",
+          messageZh: "目标分支正被其他 Worktree 占用",
+        },
+      ],
+    });
+
+    await useJustGitStore.getState().executeNow({
+      id: "op-1",
+      worktreePath: "/repo",
+      kind: { type: "branchSwitch", branch: "feat/a" },
+    });
+
+    expect(tauriApi.applyPlan).not.toHaveBeenCalled();
+    expect(useJustGitStore.getState().errorBanner).toContain(
+      "目标分支正被其他 Worktree 占用"
+    );
+  });
+
+  it("setActiveWorktree refreshes snapshot and defaults selection to latest commit when clean", async () => {
+    const clean = makeSnapshot("/repo", false);
+    clean.activeStatus.headOid = "bbb2222";
+    clean.commits = [
+      {
+        hash: "bbb2222",
+        shortHash: "bbb2222",
+        parents: ["aaa1111"],
+        message: "latest",
+        author: "dev",
+        date: "2026-12-15T11:00:00Z",
+        refs: ["HEAD -> main"],
+      },
+    ];
+    vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(clean);
+
+    await useJustGitStore.getState().setActiveWorktree("/repo-wt");
+
+    expect(tauriApi.getRepoSnapshot).toHaveBeenCalledWith("/repo", "/repo-wt");
+    expect(useJustGitStore.getState().activeWorktreePath).toBe("/repo-wt");
+    expect(useJustGitStore.getState().selectedTarget).toEqual({
+      type: "commit",
+      hash: "bbb2222",
+    });
+  });
+
+  it("removeRecentProject updates localStorage", () => {
+    useJustGitStore.setState({
+      recentProjects: [
+        { path: "/a", name: "a", lastOpenedAt: "2026-12-15T00:00:00Z" },
+        { path: "/b", name: "b", lastOpenedAt: "2026-12-15T00:00:00Z" },
+      ],
+    });
+    useJustGitStore.getState().removeRecentProject("/a");
+    expect(useJustGitStore.getState().recentProjects.map((p) => p.path)).toEqual(["/b"]);
+    expect(localStorage.getItem("justgit:recent-projects")).toContain("/b");
   });
 });

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   CommandLogEntry,
+  CommitFileEntry,
   ConflictFileSummary,
   ConflictResolution,
   ConflictStages,
@@ -34,6 +35,19 @@ export const getFileDiff = (
   staged = false
 ): Promise<string> =>
   invoke("get_file_diff", { worktreePath, filePath, staged });
+
+export const getCommitFiles = (
+  repoPath: string,
+  commitHash: string
+): Promise<CommitFileEntry[]> =>
+  invoke("get_commit_files", { repoPath, commitHash });
+
+export const getCommitDiff = (
+  repoPath: string,
+  commitHash: string,
+  filePath: string
+): Promise<string> =>
+  invoke("get_commit_diff", { repoPath, commitHash, filePath });
 
 export const explainGitOperation = (op: GitOperation): Promise<OperationExplanation> =>
   invoke("explain_git_operation", { op });

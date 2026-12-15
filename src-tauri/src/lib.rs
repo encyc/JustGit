@@ -27,6 +27,8 @@ pub fn run() {
             commands::open_repository,
             commands::get_repo_snapshot,
             commands::get_file_diff,
+            commands::get_commit_files,
+            commands::get_commit_diff,
             commands::explain_git_operation,
             commands::simulate_plan,
             commands::apply_plan,

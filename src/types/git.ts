@@ -92,6 +92,21 @@ export interface WorktreeInfo {
   dirtyCount: number;
 }
 
+export interface CommitFileEntry {
+  path: string;
+  status: string;
+}
+
+export interface ProjectRecord {
+  path: string;
+  name: string;
+  lastOpenedAt: string;
+}
+
+export type InspectorTarget =
+  | { type: "wip" }
+  | { type: "commit"; hash: string };
+
 export interface CommitNode {
   hash: string;
   shortHash: string;

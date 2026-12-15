@@ -1,0 +1,311 @@
+import "@testing-library/jest-dom/vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  BranchCreateModal,
+  MergeModal,
+  WorktreeAddModal,
+} from "../components/GuidedModals";
+import { useJustGitStore } from "../store/useJustGitStore";
+import * as tauriApi from "../api/tauri";
+import type { RepoSnapshot } from "../types/git";
+
+vi.mock("../api/tauri", () => ({
+  pickRepositoryFolder: vi.fn(),
+  checkGitVersion: vi.fn(),
+  openRepository: vi.fn(),
+  getRepoSnapshot: vi.fn(),
+  getFileDiff: vi.fn(),
+  getCommitFiles: vi.fn(),
+  getCommitDiff: vi.fn(),
+  explainGitOperation: vi.fn(),
+  simulatePlan: vi.fn(),
+  applyPlan: vi.fn(),
+  getConflicts: vi.fn(),
+  getConflictStages: vi.fn(),
+  resolveConflictFile: vi.fn(),
+  continuePlan: vi.fn(),
+  abortCurrentStep: vi.fn(),
+  rollbackWholePlan: vi.fn(),
+  queryCliLogs: vi.fn(),
+}));
+
+function makeSnapshot(overrides?: {
+  branch?: string;
+  checkedOutIn?: string | null;
+}): RepoSnapshot {
+  const branch = overrides?.branch ?? "master";
+  const checkedOutIn =
+    overrides?.checkedOutIn === undefined ? "/repo" : overrides.checkedOutIn;
+  return {
+    repoPath: "/repo",
+    commonDir: "/repo/.git",
+    worktrees: [],
+    branches: [
+      {
+        name: branch,
+        headOid: "1111111",
+        isCurrent: true,
+        checkedOutIn,
+      },
+      { name: "feat/x", headOid: "2222222", isCurrent: false },
+    ],
+    commits: [],
+    activeStatus: {
+      branch,
+      headOid: "1111111",
+      ahead: 0,
+      behind: 0,
+      files: [],
+      hasConflicts: false,
+      operationInProgress: "none",
+    },
+    recovery: null,
+  };
+}
+
+const fingerprint = { branchHeads: { master: "1111111" }, worktreeStatuses: {} };
+
+const readySimulation = {
+  fingerprint,
+  steps: [
+    {
+      opId: "any",
+      status: "ready" as const,
+      messageZh: "预计执行成功",
+      predictedConflicts: [],
+      diffSummary: [],
+      explanation: {
+        titleZh: "合并分支",
+        consequenceZh: "生成合并提交",
+        reversibility: "safe" as const,
+        commands: [],
+      },
+    },
+  ],
+  virtualCommits: [],
+  virtualRefs: {},
+  canApply: true,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
+  vi.mocked(tauriApi.applyPlan).mockResolvedValue({
+    sessionId: "s",
+    state: "completed",
+    currentIndex: 0,
+    totalSteps: 1,
+    conflictedFiles: [],
+    warnings: [],
+  });
+  vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(makeSnapshot());
+  vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
+  useJustGitStore.setState({
+    repoPath: "/repo",
+    activeWorktreePath: "/repo",
+    snapshot: makeSnapshot(),
+    planQueue: [],
+    simulation: null,
+    execution: null,
+    errorBanner: null,
+    staleWarning: null,
+    toastMessage: null,
+    inspectorTab: "details",
+  });
+});
+
+describe("MergeModal", () => {
+  it("shows 3 comparison cards with scenario/graph/reversibility labels and queues squash", async () => {
+    const onClose = vi.fn();
+    render(<MergeModal isOpen={true} onClose={onClose} />);
+
+    expect(screen.getByText(/Fast-Forward/)).toBeInTheDocument();
+    expect(screen.getByText(/No-FF/)).toBeInTheDocument();
+    expect(screen.getByText(/Squash/)).toBeInTheDocument();
+    expect(screen.getAllByText(/适用场景/)).toHaveLength(3);
+    expect(screen.getAllByText(/历史图影响/)).toHaveLength(3);
+    expect(screen.getAllByText(/可逆性提示/)).toHaveLength(3);
+
+    fireEvent.click(screen.getByText(/Squash（压缩为单提交）/));
+    const queueBtn = screen.getByRole("button", { name: "加入计划队列" });
+    expect(queueBtn).toBeDisabled();
+
+    fireEvent.change(
+      screen.getByPlaceholderText("填写 Squash 合并后的单一提交说明..."),
+      { target: { value: "feat: squash feat/x" } }
+    );
+    expect(queueBtn).toBeEnabled();
+    fireEvent.click(queueBtn);
+
+    const queue = useJustGitStore.getState().planQueue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].kind).toMatchObject({
+      type: "merge",
+      strategy: "squash",
+      sourceBranch: "feat/x",
+      targetBranch: "master",
+      squashMessage: "feat: squash feat/x",
+    });
+    expect(onClose).toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 180));
+  });
+
+  it("立即 Apply runs simulate then apply immediately", async () => {
+    const onClose = vi.fn();
+    render(<MergeModal isOpen={true} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
+        "/repo",
+        expect.arrayContaining([
+          expect.objectContaining({
+            worktreePath: "/repo",
+            kind: expect.objectContaining({
+              type: "merge",
+              sourceBranch: "feat/x",
+              targetBranch: "master",
+              strategy: "noFf",
+            }),
+          }),
+        ])
+      )
+    );
+    await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("warns when target branch is not checked out and prepends a branch switch step", async () => {
+    useJustGitStore.setState({
+      repoPath: "/repo",
+      activeWorktreePath: "/repo",
+      snapshot: makeSnapshot({ branch: "master", checkedOutIn: null }),
+      planQueue: [],
+    });
+    render(<MergeModal isOpen={true} onClose={vi.fn()} />);
+
+    expect(
+      screen.getByText(/尚未在任何 Worktree 中检出/)
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "前置切分支步骤" }));
+    let queue = useJustGitStore.getState().planQueue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].kind).toEqual({ type: "branchSwitch", branch: "master" });
+
+    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
+    queue = useJustGitStore.getState().planQueue;
+    expect(queue).toHaveLength(2);
+    expect(queue[1].kind).toMatchObject({ type: "merge" });
+    await new Promise((r) => setTimeout(r, 180));
+  });
+
+  it("initializes defaults from the latest snapshot when opened", () => {
+    useJustGitStore.setState({ snapshot: null });
+    const { rerender } = render(<MergeModal isOpen={false} onClose={vi.fn()} />);
+
+    useJustGitStore.setState({ snapshot: makeSnapshot() });
+    rerender(<MergeModal isOpen={true} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
+
+    expect(useJustGitStore.getState().planQueue).toHaveLength(1);
+    expect(useJustGitStore.getState().planQueue[0].kind).toMatchObject({
+      type: "merge",
+      sourceBranch: "feat/x",
+      targetBranch: "master",
+    });
+  });
+});
+
+describe("BranchCreateModal", () => {
+  it("queues branch creation and supports 立即 Apply", async () => {
+    const onClose = vi.fn();
+    render(<BranchCreateModal isOpen={true} onClose={onClose} />);
+
+    const nameInput = screen.getByPlaceholderText("例如: feat/login");
+    const startInput = screen.getByPlaceholderText("起点分支，例如: main");
+    expect(startInput).toHaveValue("master");
+    expect(screen.getByRole("button", { name: "加入计划队列" })).toBeDisabled();
+
+    fireEvent.change(nameInput, { target: { value: "feat/login" } });
+    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
+    expect(useJustGitStore.getState().planQueue[0].kind).toEqual({
+      type: "branchCreate",
+      name: "feat/login",
+      startPoint: "master",
+    });
+    expect(onClose).toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 180));
+
+    vi.clearAllMocks();
+    useJustGitStore.setState({ planQueue: [], inspectorTab: "details" });
+    const { rerender } = render(
+      <BranchCreateModal isOpen={true} onClose={onClose} />
+    );
+    fireEvent.change(screen.getAllByPlaceholderText("例如: feat/login")[1], {
+      target: { value: "feat/now" },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "立即 Apply" })[1]);
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
+        "/repo",
+        expect.arrayContaining([
+          expect.objectContaining({
+            kind: {
+              type: "branchCreate",
+              name: "feat/now",
+              startPoint: "master",
+            },
+          }),
+        ])
+      )
+    );
+    rerender(<BranchCreateModal isOpen={false} onClose={onClose} />);
+  });
+});
+
+describe("WorktreeAddModal", () => {
+  it("supports queueing and immediate apply for worktree creation", async () => {
+    const onClose = vi.fn();
+    render(<WorktreeAddModal isOpen={true} onClose={onClose} />);
+
+    const pathInput = screen.getByPlaceholderText("Worktree 目录路径");
+    expect(pathInput).toHaveValue("/repo-wt");
+    fireEvent.change(screen.getByPlaceholderText("分支名称，例如: feat/agent-1"), {
+      target: { value: "feat/agent-1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
+
+    expect(useJustGitStore.getState().planQueue[0].kind).toEqual({
+      type: "worktreeAdd",
+      path: "/repo-wt",
+      branch: "feat/agent-1",
+      createBranch: true,
+      startPoint: "HEAD",
+    });
+    expect(onClose).toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 180));
+
+    vi.clearAllMocks();
+    useJustGitStore.setState({ planQueue: [], inspectorTab: "details" });
+    render(<WorktreeAddModal isOpen={true} onClose={vi.fn()} />);
+    fireEvent.change(
+      screen.getAllByPlaceholderText("分支名称，例如: feat/agent-1")[1],
+      { target: { value: "feat/agent-2" } }
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "立即 Apply" })[1]);
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
+        "/repo",
+        expect.arrayContaining([
+          expect.objectContaining({
+            kind: expect.objectContaining({
+              type: "worktreeAdd",
+              branch: "feat/agent-2",
+            }),
+          }),
+        ])
+      )
+    );
+  });
+});

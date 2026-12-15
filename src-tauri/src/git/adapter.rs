@@ -91,6 +91,13 @@ pub struct WorktreeInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CommitFileEntry {
+    pub path: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CommitNode {
     pub hash: String,
     pub short_hash: String,
@@ -517,6 +524,39 @@ impl GitAdapter {
         }
         Ok(String::new())
     }
+
+    pub fn get_commit_files(&self, repo_path: &Path, commit_hash: &str) -> Result<Vec<CommitFileEntry>, GitError> {
+        let out = self.run(
+            repo_path,
+            &["diff-tree", "--no-commit-id", "--name-status", "-r", "--root", commit_hash],
+            &[],
+        )?;
+        let mut files = Vec::new();
+        for line in out.stdout.lines() {
+            let mut parts = line.splitn(2, '\t');
+            if let (Some(status), Some(path)) = (parts.next(), parts.next()) {
+                files.push(CommitFileEntry {
+                    path: path.to_string(),
+                    status: status.to_string(),
+                });
+            }
+        }
+        Ok(files)
+    }
+
+    pub fn get_commit_diff(
+        &self,
+        repo_path: &Path,
+        commit_hash: &str,
+        file_path: &str,
+    ) -> Result<String, GitError> {
+        let out = self.run_allow_exit(
+            repo_path,
+            &["show", "--format=", commit_hash, "--", file_path],
+            &[],
+        )?;
+        Ok(out.stdout)
+    }
 }
 
 #[cfg(test)]
@@ -597,5 +637,25 @@ mod tests {
         let diff = adapter.get_file_diff(dir, "a.txt", true).unwrap();
         assert!(diff.contains("-v1"));
         assert!(diff.contains("+v2"));
+    }
+
+    #[test]
+    fn get_commit_files_and_diff_returns_changed_files_for_commit() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("hello.ts"), "export const a = 1;\n").unwrap();
+        adapter.run(dir, &["add", "hello.ts"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "add hello"], &[]).unwrap();
+
+        let head = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        let files = adapter.get_commit_files(dir, &head).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].path, "hello.ts");
+        let diff = adapter.get_commit_diff(dir, &head, "hello.ts").unwrap();
+        assert!(diff.contains("+export const a = 1;"));
     }
 }

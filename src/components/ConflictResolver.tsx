@@ -35,6 +35,7 @@ export function ConflictResolver() {
 
   useEffect(() => {
     void loadConflicts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [worktreePath, execution?.currentIndex, execution?.sessionId]);
 
   useEffect(() => {
@@ -67,12 +68,12 @@ export function ConflictResolver() {
   const allResolved = files.length === 0;
 
   return (
-    <div className="flex flex-col h-full bg-slate-950">
-      <div className="px-4 py-2.5 border-b border-orange-500/40 bg-orange-950/30 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs text-orange-200">
-          <AlertTriangle className="w-4 h-4 text-orange-400" />
+    <div className="flex flex-col h-full bg-canvas">
+      <div className="px-4 py-2.5 border-b border-wip/40 bg-wip/10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs text-wip">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
           <span className="font-semibold">三方冲突解决（Conflict Resolution）</span>
-          <span className="text-orange-300/80">
+          <span className="text-wip/80">
             步骤 {(execution?.currentIndex ?? 0) + 1} / {execution?.totalSteps ?? 1} · 剩余{" "}
             {files.length} 个冲突文件
           </span>
@@ -80,14 +81,14 @@ export function ConflictResolver() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => void abortCurrentStep()}
-            className="px-2.5 py-1 rounded text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1"
+            className="px-2.5 py-1 rounded-md text-xs bg-elevated hover:bg-subtle text-ink border border-subtle flex items-center gap-1 cursor-pointer"
           >
             <XCircle className="w-3.5 h-3.5" />
             <span>中止当前步骤</span>
           </button>
           <button
             onClick={() => setRollbackConfirm(true)}
-            className="px-2.5 py-1 rounded text-xs bg-rose-600/20 hover:bg-rose-600/40 text-rose-200 border border-rose-500/40 flex items-center gap-1"
+            className="px-2.5 py-1 rounded-md text-xs bg-danger/15 hover:bg-danger/25 text-danger border border-danger/40 flex items-center gap-1 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>回滚整个计划</span>
@@ -95,7 +96,7 @@ export function ConflictResolver() {
           <button
             onClick={() => void continueAfterConflict()}
             disabled={!allResolved}
-            className="px-3 py-1 rounded text-xs bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-semibold flex items-center gap-1"
+            className="px-3 py-1 rounded-md text-xs bg-lane-2 hover:bg-emerald-300 disabled:opacity-40 text-canvas font-semibold flex items-center gap-1 cursor-pointer"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>Continue 继续执行</span>
@@ -104,10 +105,12 @@ export function ConflictResolver() {
       </div>
 
       <div className="flex flex-1 min-h-0">
-        <div className="w-56 border-r border-slate-800 p-2 space-y-1 overflow-y-auto">
-          <div className="text-[11px] font-semibold text-slate-400 px-2 py-1">冲突文件列表</div>
+        <div className="w-56 border-r border-subtle p-2 space-y-1 overflow-y-auto bg-surface">
+          <div className="text-[11px] font-medium text-ink-muted px-2 py-1">
+            冲突文件列表
+          </div>
           {files.length === 0 && (
-            <div className="text-xs text-emerald-400 p-2">
+            <div className="text-xs text-lane-2 p-2 leading-relaxed">
               所有冲突已解决！点击右上角 Continue 继续执行剩余计划。
             </div>
           )}
@@ -115,10 +118,10 @@ export function ConflictResolver() {
             <button
               key={f.path}
               onClick={() => setSelectedFile(f.path)}
-              className={`w-full text-left px-2 py-1.5 rounded text-xs font-mono truncate ${
+              className={`w-full text-left px-2 py-1.5 rounded-md text-xs font-mono truncate cursor-pointer ${
                 selectedFile === f.path
-                  ? "bg-orange-500/20 text-orange-200 border border-orange-500/40"
-                  : "text-slate-300 hover:bg-slate-900"
+                  ? "bg-wip/15 text-wip border border-wip/40"
+                  : "text-ink-muted hover:bg-elevated hover:text-ink"
               }`}
             >
               {f.path}
@@ -129,47 +132,47 @@ export function ConflictResolver() {
         {stages && (
           <div className="flex-1 flex flex-col min-w-0 p-3 gap-3 overflow-hidden">
             <div className="grid grid-cols-3 gap-2 h-1/2 min-h-0">
-              <div className="border border-slate-800 rounded bg-slate-900/50 flex flex-col overflow-hidden">
-                <div className="px-2 py-1 text-[11px] font-semibold bg-slate-900 text-slate-400 border-b border-slate-800">
+              <div className="border border-subtle rounded-md bg-surface flex flex-col overflow-hidden">
+                <div className="px-2 py-1 text-[11px] font-medium bg-elevated text-ink-muted border-b border-subtle">
                   Base（共同祖先）
                 </div>
-                <pre className="p-2 text-xs font-mono text-slate-300 overflow-auto flex-1">
+                <pre className="p-2 text-xs font-mono text-ink-muted overflow-auto flex-1">
                   {stages.base ?? "(此阶段文件不存在)"}
                 </pre>
               </div>
-              <div className="border border-blue-500/40 rounded bg-slate-900/50 flex flex-col overflow-hidden">
-                <div className="px-2 py-1 text-[11px] font-semibold bg-blue-950/40 text-blue-300 border-b border-slate-800 flex justify-between">
+              <div className="border border-lane-0/40 rounded-md bg-surface flex flex-col overflow-hidden">
+                <div className="px-2 py-1 text-[11px] font-medium bg-lane-0/10 text-lane-0 border-b border-subtle flex justify-between">
                   <span>Current（当前目标分支）</span>
                   <button
                     onClick={() => setResultText(stages.current ?? "")}
-                    className="underline hover:text-white"
+                    className="underline hover:text-white cursor-pointer"
                   >
                     Accept Current
                   </button>
                 </div>
-                <pre className="p-2 text-xs font-mono text-slate-200 overflow-auto flex-1">
+                <pre className="p-2 text-xs font-mono text-ink overflow-auto flex-1">
                   {stages.current ?? "(当前分支已删除或不存在)"}
                 </pre>
               </div>
-              <div className="border border-purple-500/40 rounded bg-slate-900/50 flex flex-col overflow-hidden">
-                <div className="px-2 py-1 text-[11px] font-semibold bg-purple-950/40 text-purple-300 border-b border-slate-800 flex justify-between">
+              <div className="border border-lane-1/40 rounded-md bg-surface flex flex-col overflow-hidden">
+                <div className="px-2 py-1 text-[11px] font-medium bg-lane-1/10 text-lane-1 border-b border-subtle flex justify-between">
                   <span>Incoming（待合入变更）</span>
                   <button
                     onClick={() => setResultText(stages.incoming ?? "")}
-                    className="underline hover:text-white"
+                    className="underline hover:text-white cursor-pointer"
                   >
                     Accept Incoming
                   </button>
                 </div>
-                <pre className="p-2 text-xs font-mono text-slate-200 overflow-auto flex-1">
+                <pre className="p-2 text-xs font-mono text-ink overflow-auto flex-1">
                   {stages.incoming ?? "(来源分支已删除或不存在)"}
                 </pre>
               </div>
             </div>
 
-            <div className="flex-1 flex flex-col border border-emerald-500/40 rounded bg-slate-900/40 overflow-hidden">
-              <div className="px-3 py-1.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-xs">
-                <span className="font-semibold text-emerald-300">
+            <div className="flex-1 flex flex-col border border-lane-2/40 rounded-md bg-surface overflow-hidden">
+              <div className="px-3 py-1.5 bg-elevated border-b border-subtle flex items-center justify-between text-xs">
+                <span className="font-semibold text-lane-2">
                   Result（最终合并结果 — 可直接手动编辑）
                 </span>
                 <div className="flex items-center gap-2">
@@ -177,21 +180,21 @@ export function ConflictResolver() {
                     onClick={() =>
                       setResultText(`${stages.current ?? ""}\n${stages.incoming ?? ""}`.trim())
                     }
-                    className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]"
+                    className="px-2 py-0.5 rounded bg-surface hover:bg-subtle border border-subtle text-ink text-[11px] cursor-pointer"
                   >
                     Accept Both
                   </button>
                   {stages.isDeleteConflict && (
                     <button
                       onClick={() => void handleDeleteResolved()}
-                      className="px-2 py-0.5 rounded bg-rose-600/30 hover:bg-rose-600/50 text-rose-200 text-[11px]"
+                      className="px-2 py-0.5 rounded bg-danger/15 hover:bg-danger/25 border border-danger/40 text-danger text-[11px] cursor-pointer"
                     >
                       删除该文件并标记已解决
                     </button>
                   )}
                   <button
                     onClick={() => void handleMarkResolved()}
-                    className="px-2.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-[11px]"
+                    className="px-2.5 py-0.5 rounded bg-lane-2 hover:bg-emerald-300 text-canvas font-medium text-[11px] cursor-pointer"
                   >
                     Mark as Resolved
                   </button>
@@ -200,7 +203,7 @@ export function ConflictResolver() {
               <textarea
                 value={resultText}
                 onChange={(e) => setResultText(e.target.value)}
-                className="flex-1 w-full bg-slate-950 p-3 font-mono text-xs text-slate-100 outline-none resize-none"
+                className="flex-1 w-full bg-canvas p-3 font-mono text-xs text-ink outline-none resize-none"
               />
             </div>
           </div>
@@ -209,15 +212,18 @@ export function ConflictResolver() {
 
       {rollbackConfirm && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-rose-300">确认回滚整个本次 Apply 计划？</h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              系统将中止当前冲突，并按逆序安全回退本次计划中已完成的步骤（已 Commit 的本地文件会通过 reset --mixed 保留在工作区，不会丢失代码）。
+          <div className="bg-surface border border-subtle rounded-xl max-w-md w-full p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-danger">
+              确认回滚整个本次 Apply 计划？
+            </h3>
+            <p className="text-xs text-ink-muted leading-relaxed">
+              系统将中止当前冲突，并按逆序安全回退本次计划中已完成的步骤（已
+              Commit 的本地文件会通过 reset --mixed 保留在工作区，不会丢失代码）。
             </p>
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setRollbackConfirm(false)}
-                className="px-3 py-1.5 rounded text-xs bg-slate-800 text-slate-200"
+                className="px-3 py-1.5 rounded-md text-xs bg-elevated hover:bg-subtle text-ink-muted border border-subtle cursor-pointer"
               >
                 取消
               </button>
@@ -226,7 +232,7 @@ export function ConflictResolver() {
                   setRollbackConfirm(false);
                   void rollbackWholePlan();
                 }}
-                className="px-3 py-1.5 rounded text-xs bg-rose-600 hover:bg-rose-500 text-white font-medium"
+                className="px-3 py-1.5 rounded-md text-xs bg-danger hover:bg-red-400 text-canvas font-semibold cursor-pointer"
               >
                 确认回滚
               </button>
