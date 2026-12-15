@@ -133,6 +133,18 @@ describe("SettingsModal", () => {
     expect(screen.getByTestId("settings-pane")).toHaveTextContent("外观");
   });
 
+  it("persists the default diff view and scope", async () => {
+    render(<Harness tab="diff" />);
+    fireEvent.click(screen.getByRole("button", { name: "并排" }));
+    await waitFor(() =>
+      expect(useJustGitStore.getState().settings.global.diffViewMode).toBe("split")
+    );
+    fireEvent.click(screen.getByRole("button", { name: "整个文件" }));
+    await waitFor(() =>
+      expect(useJustGitStore.getState().settings.global.diffScope).toBe("full")
+    );
+  });
+
   it("closes on Escape and on overlay click", () => {
     render(<Harness />);
     fireEvent.keyDown(window, { key: "Escape" });

@@ -270,6 +270,31 @@ describe("DiffViewer", () => {
     expect(await screen.findByText("此文件没有文本差异。")).toBeInTheDocument();
   });
 
+  it("starts in split view with whole-file context when settings say so", async () => {
+    useJustGitStore.setState({
+      settings: {
+        ...useJustGitStore.getState().settings,
+        global: {
+          ...useJustGitStore.getState().settings.global,
+          diffViewMode: "split",
+          diffScope: "full",
+        },
+      },
+      selectedFile: { source: "wip", path: "a.ts" },
+    });
+    render(<DiffViewer />);
+    await waitFor(() =>
+      expect(tauriApi.fetchDiff).toHaveBeenCalledWith(
+        { source: "wip", path: "a.ts" },
+        "/repo",
+        { staged: false, fullContext: true }
+      )
+    );
+    expect(
+      screen.getByRole("button", { name: "Side by Side" })
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("renders backend error messages", async () => {
     vi.mocked(tauriApi.fetchDiff).mockRejectedValue({
       code: "git_command_failed",

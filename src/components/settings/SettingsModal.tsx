@@ -14,6 +14,7 @@ import { useI18n } from "../../i18n/useI18n";
 import type { DictKey } from "../../i18n";
 import { baseName } from "../../utils/paths";
 import { AppearanceTab } from "./AppearanceTab";
+import { DiffTab } from "./DiffTab";
 
 export type SettingsTab =
   | "appearance"
@@ -156,6 +157,7 @@ export function SettingsModal({
             </h3>
             <div className="flex-1">
               {effectiveTab === "appearance" && <AppearanceTab />}
+              {effectiveTab === "diff" && <DiffTab />}
             </div>
             {errorBanner && (
               <p

@@ -40,8 +40,12 @@ export function DiffViewer() {
   const [rawDiff, setRawDiff] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"inline" | "split">("inline");
-  const [fullFile, setFullFile] = useState(false);
+  const [viewMode, setViewMode] = useState<"inline" | "split">(
+    settings.global.diffViewMode
+  );
+  const [fullFile, setFullFile] = useState(
+    settings.global.diffScope === "full"
+  );
   const [previewOpen, setPreviewOpen] = useState(false);
   const [fileTotalLines, setFileTotalLines] = useState<number | null>(null);
   const [scrollMetrics, setScrollMetrics] = useState({
@@ -270,6 +274,7 @@ export function DiffViewer() {
             <div className="flex items-center gap-0.5">
               <button
                 onClick={() => setViewMode("inline")}
+                aria-pressed={viewMode === "inline"}
                 className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
                   viewMode === "inline"
                     ? "bg-accent text-white"
@@ -280,6 +285,7 @@ export function DiffViewer() {
               </button>
               <button
                 onClick={() => setViewMode("split")}
+                aria-pressed={viewMode === "split"}
                 className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
                   viewMode === "split"
                     ? "bg-accent text-white"
