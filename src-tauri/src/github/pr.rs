@@ -1,4 +1,5 @@
 use super::remote::GhRepoInfo;
+use super::GhClient;
 use crate::i18n::ApiError;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -751,6 +752,56 @@ pub fn find_pr_template(worktree: &Path) -> Option<String> {
         .find_map(|path| std::fs::read_to_string(path).ok())
 }
 
+pub fn list(
+    client: &GhClient,
+    cwd: &Path,
+    filter: &str,
+    limit: u32,
+) -> Result<Vec<PrSummary>, ApiError> {
+    let args = list_args(filter, limit);
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = client.run(&refs, cwd)?;
+    parse_pr_list(&out.stdout)
+}
+
+pub fn for_branch(client: &GhClient, cwd: &Path, branch: &str) -> Result<Option<PrSummary>, ApiError> {
+    let args = for_branch_args(branch);
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = client.run(&refs, cwd)?;
+    let prs = parse_pr_list(&out.stdout)?;
+    if let Some(open) = prs.iter().find(|pr| pr.state == "OPEN") {
+        return Ok(Some(open.clone()));
+    }
+    Ok(prs.into_iter().next())
+}
+
+pub fn view(
+    client: &GhClient,
+    cwd: &Path,
+    repo: &GhRepoInfo,
+    number: u64,
+) -> Result<PrDetail, ApiError> {
+    let args = view_args(number);
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = client.run(&refs, cwd)?;
+    let mut detail = parse_pr_detail(&out.stdout)?;
+    let thread_args = threads_args(repo, number);
+    let thread_refs: Vec<&str> = thread_args.iter().map(String::as_str).collect();
+    if let Ok(thread_out) = client.run(&thread_refs, cwd) {
+        if let Ok(threads) = parse_threads(&thread_out.stdout) {
+            detail.threads = threads;
+        }
+    }
+    Ok(detail)
+}
+
+pub fn diff(client: &GhClient, cwd: &Path, number: u64) -> Result<String, ApiError> {
+    let args = diff_args(number);
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = client.run(&refs, cwd)?;
+    Ok(out.stdout)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -951,5 +1002,59 @@ mod tests {
         assert_eq!(find_pr_template(dir.path()).as_deref(), Some("## What\n"));
         let empty = tempfile::tempdir().unwrap();
         assert_eq!(find_pr_template(empty.path()), None);
+    }
+
+    const DETAIL_JSON: &str = r##"{"number":12,"title":"Add login","state":"OPEN","isDraft":false,"author":{"login":"encyc"},"headRefName":"feat/login","baseRefName":"main","headRefOid":"sha","url":"u","createdAt":"c","updatedAt":"u2","body":"B","reviewDecision":null,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","commits":[],"files":[],"comments":[],"reviews":[],"statusCheckRollup":null}"##;
+    const THREADS_JSON: &str = r#"{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"id":"T1","isResolved":false,"isOutdated":false,"path":"a.ts","line":3,"diffSide":"RIGHT","comments":{"nodes":[{"id":"c1","databaseId":99,"author":{"login":"alice"},"body":"nit","createdAt":"t"}]}}]}}}}}"#;
+
+    fn client(outputs: Vec<Result<crate::github::GhOutput, crate::github::GhRunError>>) -> (GhClient, std::sync::Arc<crate::github::test_support::FakeRunner>) {
+        let fake = std::sync::Arc::new(crate::github::test_support::FakeRunner::new(outputs));
+        (GhClient::with_binary(Some(std::path::PathBuf::from("/gh")), fake.clone()), fake)
+    }
+
+    #[test]
+    fn list_uses_filter_and_limit_args() {
+        let (c, fake) = client(vec![crate::github::test_support::ok(SUMMARY_JSON)]);
+        let prs = list(&c, Path::new("/repo"), "closed", 30).unwrap();
+        assert_eq!(prs.len(), 1);
+        assert_eq!(fake.last_call(), list_args("closed", 30));
+    }
+
+    #[test]
+    fn for_branch_prefers_open_pr() {
+        let json = r#"[{"number":1,"title":"old","state":"CLOSED","isDraft":false,"author":{"login":"a"},"headRefName":"h","baseRefName":"b","url":"u","createdAt":"c","updatedAt":"u","reviewDecision":null,"mergeable":null,"statusCheckRollup":[]},{"number":2,"title":"open","state":"OPEN","isDraft":false,"author":{"login":"a"},"headRefName":"h","baseRefName":"b","url":"u","createdAt":"c","updatedAt":"u","reviewDecision":null,"mergeable":null,"statusCheckRollup":[]}]"#;
+        let (c, _) = client(vec![crate::github::test_support::ok(json)]);
+        let pr = for_branch(&c, Path::new("/repo"), "feat/x").unwrap().unwrap();
+        assert_eq!(pr.number, 2);
+        let (c, _) = client(vec![crate::github::test_support::ok("[]")]);
+        assert_eq!(for_branch(&c, Path::new("/repo"), "feat/x").unwrap(), None);
+    }
+
+    #[test]
+    fn view_merges_threads_and_tolerates_thread_failure() {
+        let (c, fake) = client(vec![
+            crate::github::test_support::ok(DETAIL_JSON),
+            crate::github::test_support::ok(THREADS_JSON),
+        ]);
+        let detail = view(&c, Path::new("/repo"), &repo(), 12).unwrap();
+        assert_eq!(detail.threads.len(), 1);
+        assert_eq!(detail.threads[0].id, "T1");
+        assert_eq!(fake.last_call(), threads_args(&repo(), 12));
+
+        let (c, _) = client(vec![
+            crate::github::test_support::ok(DETAIL_JSON),
+            crate::github::test_support::fail(1, "boom"),
+        ]);
+        let detail = view(&c, Path::new("/repo"), &repo(), 12).unwrap();
+        assert!(detail.threads.is_empty());
+        assert_eq!(detail.number, 12);
+    }
+
+    #[test]
+    fn diff_returns_patch_text() {
+        let patch = "diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n-a\n+b\n";
+        let (c, fake) = client(vec![crate::github::test_support::ok(patch)]);
+        assert_eq!(diff(&c, Path::new("/repo"), 12).unwrap(), patch);
+        assert_eq!(fake.last_call(), diff_args(12));
     }
 }

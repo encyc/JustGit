@@ -55,6 +55,12 @@ pub fn run() {
             commands::github::gh_auth_cancel,
             commands::github::gh_auth_logout,
             commands::github::gh_auth_switch,
+            commands::github::gh_repo_info,
+            commands::github::gh_pr_list,
+            commands::github::gh_pr_for_branch,
+            commands::github::gh_pr_view,
+            commands::github::gh_pr_diff,
+            commands::github::gh_pr_prefill,
             commands::github::open_external,
         ])
         .run(tauri::generate_context!())
