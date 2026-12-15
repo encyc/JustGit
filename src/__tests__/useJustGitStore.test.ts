@@ -283,6 +283,55 @@ describe("useJustGitStore", () => {
     expect(tauriApi.queryCliLogs).toHaveBeenCalledWith("/repo", null, 200);
   });
 
+  it("updateGlobalSettings reverts the toggle when the save fails", async () => {
+    const before = useJustGitStore.getState().settings;
+    vi.mocked(tauriApi.saveSettings).mockRejectedValue({
+      code: "io_error",
+      detail: "read-only",
+    });
+    const ok = await useJustGitStore
+      .getState()
+      .updateGlobalSettings({ fetchPrune: !before.global.fetchPrune });
+    expect(ok).toBe(false);
+    expect(useJustGitStore.getState().settings.global.fetchPrune).toBe(
+      before.global.fetchPrune
+    );
+    expect(useJustGitStore.getState().errorBanner).toContain("read-only");
+  });
+
+  it("updateProjectSettings reverts when the save fails", async () => {
+    const before = useJustGitStore.getState().settings;
+    vi.mocked(tauriApi.saveSettings).mockRejectedValue({
+      code: "settings_root_parent",
+      params: {},
+    });
+    const ok = await useJustGitStore
+      .getState()
+      .updateProjectSettings("/repo/.git", { worktreeRoot: ".reverted-root" });
+    expect(ok).toBe(false);
+    expect(useJustGitStore.getState().settings.projects).toEqual(before.projects);
+    expect(
+      useJustGitStore.getState().settings.projects["/repo/.git"]?.worktreeRoot
+    ).not.toBe(".reverted-root");
+  });
+
+  it("resetGlobalSettings keeps the previous globals when the save fails", async () => {
+    const store = useJustGitStore.getState();
+    useJustGitStore.setState({
+      settings: {
+        ...store.settings,
+        global: { ...store.settings.global, theme: "dark" },
+      },
+    });
+    vi.mocked(tauriApi.saveSettings).mockRejectedValue({
+      code: "io_error",
+      detail: "read-only",
+    });
+    const ok = await useJustGitStore.getState().resetGlobalSettings();
+    expect(ok).toBe(false);
+    expect(useJustGitStore.getState().settings.global.theme).toBe("dark");
+  });
+
   it("changing cliLogLimit reloads the CLI log immediately", async () => {
     vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
     vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
@@ -311,6 +360,37 @@ describe("useJustGitStore", () => {
       worktreePath: "/repo",
       kind: { type: "commit", files: ["a.ts"], message: "feat: a" },
     });
+    expect(useJustGitStore.getState().cliLogExpanded).toBe(true);
+  });
+
+  it("openLogOnApply expands the log drawer after applyPlan and continueAfterConflict", async () => {
+    vi.mocked(tauriApi.applyPlan).mockResolvedValue(
+      planOutcome(makeSnapshot("/repo", false), { sessionId: "s1" })
+    );
+    vi.mocked(tauriApi.continuePlan).mockResolvedValue(
+      planOutcome(makeSnapshot("/repo", false), { sessionId: "s2" })
+    );
+    const store = useJustGitStore.getState();
+    useJustGitStore.setState({
+      cliLogExpanded: false,
+      planQueue: [
+        {
+          id: "op-1",
+          worktreePath: "/repo",
+          kind: { type: "commit", files: ["a.ts"], message: "feat: a" },
+        },
+      ],
+      simulation: readySimulation as never,
+      settings: {
+        ...store.settings,
+        global: { ...store.settings.global, openLogOnApply: true },
+      },
+    });
+    await useJustGitStore.getState().applyPlan();
+    expect(useJustGitStore.getState().cliLogExpanded).toBe(true);
+
+    useJustGitStore.setState({ cliLogExpanded: false });
+    await useJustGitStore.getState().continueAfterConflict();
     expect(useJustGitStore.getState().cliLogExpanded).toBe(true);
   });
 

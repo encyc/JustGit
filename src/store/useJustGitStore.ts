@@ -238,7 +238,11 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         }
         return true;
       } catch (e) {
-        set({ errorBanner: formatApiError(e, next.global.locale) });
+        // the write did not land: bounce the control back to the saved value
+        set({
+          settings: prev,
+          errorBanner: formatApiError(e, prev.global.locale),
+        });
         return false;
       }
     },
@@ -259,7 +263,11 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         set({ errorBanner: null });
         return true;
       } catch (e) {
-        set({ errorBanner: formatApiError(e, next.global.locale) });
+        // the write did not land: bounce the control back to the saved value
+        set({
+          settings: prev,
+          errorBanner: formatApiError(e, prev.global.locale),
+        });
         return false;
       }
     },
@@ -276,7 +284,11 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         set({ errorBanner: null });
         return true;
       } catch (e) {
-        set({ errorBanner: formatApiError(e, next.global.locale) });
+        // the write did not land: bounce the control back to the saved value
+        set({
+          settings: prev,
+          errorBanner: formatApiError(e, prev.global.locale),
+        });
         return false;
       }
     },

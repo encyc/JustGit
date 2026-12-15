@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   FileDiff,
   FolderGit2,
@@ -64,8 +64,11 @@ export function SettingsModal({
   const { activeView, snapshot, repoPath, errorBanner } = useJustGitStore();
   const { t } = useI18n();
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!isOpen) return;
+    dialogRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -114,7 +117,9 @@ export function SettingsModal({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
+        tabIndex={-1}
         aria-modal="true"
         aria-label={t("settings.title")}
         onClick={(e) => e.stopPropagation()}

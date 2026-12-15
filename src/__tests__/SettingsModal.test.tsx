@@ -250,6 +250,11 @@ describe("SettingsModal", () => {
     );
   });
 
+  it("moves focus into the dialog when it opens", () => {
+    render(<Harness />);
+    expect(document.activeElement).toBe(screen.getByRole("dialog"));
+  });
+
   it("closes on Escape and on overlay click", () => {
     render(<Harness />);
     fireEvent.keyDown(window, { key: "Escape" });
