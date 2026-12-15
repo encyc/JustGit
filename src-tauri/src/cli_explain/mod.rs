@@ -216,6 +216,123 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 commands: vec![spec(args, msg("cli.worktreeRemove.summary"), flags)],
             }
         }
+        OperationKind::Fetch { remote, prune } => {
+            let mut args = vec!["fetch".to_string()];
+            let mut flags = Vec::new();
+            if *prune {
+                args.push("--prune".to_string());
+                flags.push(flag("--prune", msg("cli.fetch.flagPrune")));
+            }
+            args.push(remote.clone());
+            OperationExplanation {
+                title: msg("cli.fetch.title").param("remote", remote),
+                consequence: msg("cli.fetch.consequence").param("remote", remote),
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(args, msg("cli.fetch.summary"), flags)],
+            }
+        }
+        OperationKind::Pull { remote } => {
+            let args = vec![
+                "pull".to_string(),
+                "--no-rebase".to_string(),
+                remote.clone(),
+            ];
+            OperationExplanation {
+                title: msg("cli.pull.title").param("remote", remote),
+                consequence: msg("cli.pull.consequence").param("remote", remote),
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(
+                    args,
+                    msg("cli.pull.summary"),
+                    vec![flag("--no-rebase", msg("cli.pull.flagNoRebase"))],
+                )],
+            }
+        }
+        OperationKind::Push {
+            remote,
+            branch,
+            set_upstream,
+        } => {
+            let mut args = vec!["push".to_string()];
+            let mut flags = Vec::new();
+            if *set_upstream {
+                args.push("--set-upstream".to_string());
+                flags.push(flag("--set-upstream", msg("cli.push.flagUpstream")));
+            }
+            args.push(remote.clone());
+            args.push(branch.clone());
+            OperationExplanation {
+                title: msg("cli.push.title")
+                    .param("remote", remote)
+                    .param("branch", branch),
+                consequence: msg("cli.push.consequence")
+                    .param("remote", remote)
+                    .param("branch", branch),
+                reversibility: Reversibility::RecoverableViaReflog,
+                commands: vec![spec(args, msg("cli.push.summary"), flags)],
+            }
+        }
+        OperationKind::StashPush {
+            message,
+            include_untracked,
+        } => {
+            let mut args = vec!["stash".to_string(), "push".to_string()];
+            let mut flags = Vec::new();
+            if *include_untracked {
+                args.push("--include-untracked".to_string());
+                flags.push(flag("-u", msg("cli.stashPush.flagUntracked")));
+            }
+            if let Some(msg_text) = message.as_ref().filter(|m| !m.trim().is_empty()) {
+                args.push("-m".to_string());
+                args.push(msg_text.clone());
+                flags.push(flag("-m", msg("cli.commit.flagM")));
+            }
+            OperationExplanation {
+                title: msg("cli.stashPush.title"),
+                consequence: msg("cli.stashPush.consequence"),
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(args, msg("cli.stashPush.summary"), flags)],
+            }
+        }
+        OperationKind::StashApply { index } => {
+            let refname = format!("stash@{{{}}}", index);
+            OperationExplanation {
+                title: msg("cli.stashApply.title").param("index", index),
+                consequence: msg("cli.stashApply.consequence").param("index", index),
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(
+                    vec!["stash".to_string(), "apply".to_string(), refname],
+                    msg("cli.stashApply.summary"),
+                    vec![],
+                )],
+            }
+        }
+        OperationKind::StashPop { index } => {
+            let refname = format!("stash@{{{}}}", index);
+            OperationExplanation {
+                title: msg("cli.stashPop.title").param("index", index),
+                consequence: msg("cli.stashPop.consequence").param("index", index),
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(
+                    vec!["stash".to_string(), "pop".to_string(), refname],
+                    msg("cli.stashPop.summary"),
+                    vec![],
+                )],
+            }
+        }
+        OperationKind::StashDrop { index } => {
+            let refname = format!("stash@{{{}}}", index);
+            OperationExplanation {
+                title: msg("cli.stashDrop.title").param("index", index),
+                consequence: msg("cli.stashDrop.consequence").param("index", index),
+                reversibility: Reversibility::Destructive,
+                commands: vec![spec(
+                    vec!["stash".to_string(), "drop".to_string(), refname],
+                    msg("cli.stashDrop.summary"),
+                    vec![],
+                )],
+            }
+        }
     }
 }
 

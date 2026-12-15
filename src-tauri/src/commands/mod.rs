@@ -2,8 +2,8 @@ use crate::cli_explain::explain_operation;
 use crate::conflict::{ConflictFileSummary, ConflictManager, ConflictResolution, ConflictStages};
 use crate::exec::{ExecutionSnapshot, PlanExecutor};
 use crate::git::{
-    BranchInfo, CommitFileEntry, CommitNode, GitAdapter, GitVersion, RepoLockRegistry,
-    WorktreeInfo, WorktreeStatus,
+    BranchInfo, CommitFileEntry, CommitNode, GitAdapter, GitVersion, RemoteBranchInfo,
+    RepoLockRegistry, StashEntry, WorktreeInfo, WorktreeStatus,
 };
 use crate::i18n::ApiError;
 use crate::log::{CliLogStore, CommandLogEntry};
@@ -78,6 +78,9 @@ pub struct RepoSnapshot {
     pub commits: Vec<CommitNode>,
     pub active_status: WorktreeStatus,
     pub recovery: Option<ExecutionSnapshot>,
+    pub remotes: Vec<String>,
+    pub remote_branches: Vec<RemoteBranchInfo>,
+    pub stashes: Vec<StashEntry>,
 }
 
 #[tauri::command]
@@ -190,6 +193,18 @@ async fn build_snapshot(
         .detect_recovery_state(repo_path)
         .await
         .map_err(ApiError::from)?;
+    let remotes = state
+        .adapter
+        .list_remotes(repo_path)
+        .map_err(ApiError::from)?;
+    let remote_branches = state
+        .adapter
+        .list_remote_branches(repo_path)
+        .map_err(ApiError::from)?;
+    let stashes = state
+        .adapter
+        .list_stashes(repo_path)
+        .map_err(ApiError::from)?;
 
     Ok(RepoSnapshot {
         repo_path: repo_path.to_string_lossy().to_string(),
@@ -199,6 +214,9 @@ async fn build_snapshot(
         commits,
         active_status,
         recovery,
+        remotes,
+        remote_branches,
+        stashes,
     })
 }
 

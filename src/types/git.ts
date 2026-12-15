@@ -54,7 +54,18 @@ export type OperationKind =
       createBranch: boolean;
       startPoint?: string | null;
     }
-  | { type: "worktreeRemove"; path: string; force: boolean };
+  | { type: "worktreeRemove"; path: string; force: boolean }
+  | { type: "fetch"; remote: string; prune: boolean }
+  | { type: "pull"; remote: string }
+  | { type: "push"; remote: string; branch: string; setUpstream: boolean }
+  | {
+      type: "stashPush";
+      message?: string | null;
+      includeUntracked: boolean;
+    }
+  | { type: "stashApply"; index: number }
+  | { type: "stashPop"; index: number }
+  | { type: "stashDrop"; index: number };
 
 export interface GitOperation {
   id: string;
@@ -113,6 +124,21 @@ export interface BranchInfo {
   isCurrent: boolean;
   upstream?: string | null;
   checkedOutIn?: string | null;
+}
+
+export interface RemoteBranchInfo {
+  name: string;
+  remote: string;
+  branch: string;
+  headOid: string;
+}
+
+export interface StashEntry {
+  index: number;
+  refname: string;
+  hash: string;
+  message: string;
+  date: string;
 }
 
 export interface WorktreeInfo {
@@ -223,6 +249,9 @@ export interface RepoSnapshot {
   commits: CommitNode[];
   activeStatus: WorktreeStatus;
   recovery: ExecutionSnapshot | null;
+  remotes?: string[];
+  remoteBranches?: RemoteBranchInfo[];
+  stashes?: StashEntry[];
 }
 
 export interface ConflictFileSummary {

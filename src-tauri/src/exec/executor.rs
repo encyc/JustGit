@@ -650,6 +650,165 @@ impl PlanExecutor {
                 self.run_logged(repo_path, "worktreeRemove", msg("exec.log.removeWorktree"), &args, &[], false)?;
                 Ok(StepOutcome::Done)
             }
+            OperationKind::Fetch { remote, prune } => {
+                let mut args = vec!["fetch"];
+                if *prune {
+                    args.push("--prune");
+                }
+                args.push(remote.as_str());
+                self.run_logged(
+                    &op.worktree_path,
+                    "fetch",
+                    msg("exec.log.fetch").param("remote", remote),
+                    &args,
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Pull { remote } => {
+                let pre_head = self.current_head(&op.worktree_path);
+                journal.active_worktree = Some(op.worktree_path.clone());
+                journal.active_pre_head = pre_head.clone();
+                journal.active_target_branch = None;
+                let out = self.run_logged(
+                    &op.worktree_path,
+                    "pull",
+                    msg("exec.log.pull").param("remote", remote),
+                    &["pull", "--no-rebase", remote.as_str()],
+                    &[],
+                    true,
+                )?;
+                if out.code != 0 {
+                    let cm = ConflictManager::new(self.adapter.clone());
+                    let conflicts: Vec<String> = cm
+                        .list_conflicts(&op.worktree_path)?
+                        .into_iter()
+                        .map(|c| c.path)
+                        .collect();
+                    if !conflicts.is_empty() {
+                        return Ok(StepOutcome::Conflict(
+                            op.worktree_path.clone(),
+                            conflicts,
+                        ));
+                    }
+                    return Err(ExecError::Git(GitError::CommandFailed {
+                        code: out.code,
+                        stderr: out.stderr,
+                        stdout: out.stdout,
+                    }));
+                }
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    step_type: "merge".into(),
+                    pre_head,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: None,
+                    created_worktree: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Push {
+                remote,
+                branch,
+                set_upstream,
+            } => {
+                let mut args = vec!["push"];
+                if *set_upstream {
+                    args.push("--set-upstream");
+                }
+                args.push(remote.as_str());
+                args.push(branch.as_str());
+                self.run_logged(
+                    &op.worktree_path,
+                    "push",
+                    msg("exec.log.push")
+                        .param("remote", remote)
+                        .param("branch", branch),
+                    &args,
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::StashPush {
+                message,
+                include_untracked,
+            } => {
+                let mut args = vec!["stash", "push"];
+                if *include_untracked {
+                    args.push("--include-untracked");
+                }
+                let trimmed = message
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|m| !m.is_empty());
+                if let Some(m) = trimmed {
+                    args.push("-m");
+                    args.push(m);
+                }
+                self.run_logged(
+                    &op.worktree_path,
+                    "stash",
+                    msg("exec.log.stashPush"),
+                    &args,
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::StashApply { index } => {
+                let refname = format!("stash@{{{}}}", index);
+                let out = self.run_logged(
+                    &op.worktree_path,
+                    "stash",
+                    msg("exec.log.stashApply").param("index", index),
+                    &["stash", "apply", refname.as_str()],
+                    &[],
+                    true,
+                )?;
+                if out.code != 0 {
+                    return Err(ExecError::Git(GitError::CommandFailed {
+                        code: out.code,
+                        stderr: out.stderr,
+                        stdout: out.stdout,
+                    }));
+                }
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::StashPop { index } => {
+                let refname = format!("stash@{{{}}}", index);
+                let out = self.run_logged(
+                    &op.worktree_path,
+                    "stash",
+                    msg("exec.log.stashPop").param("index", index),
+                    &["stash", "pop", refname.as_str()],
+                    &[],
+                    true,
+                )?;
+                if out.code != 0 {
+                    return Err(ExecError::Git(GitError::CommandFailed {
+                        code: out.code,
+                        stderr: out.stderr,
+                        stdout: out.stdout,
+                    }));
+                }
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::StashDrop { index } => {
+                let refname = format!("stash@{{{}}}", index);
+                self.run_logged(
+                    &op.worktree_path,
+                    "stash",
+                    msg("exec.log.stashDrop").param("index", index),
+                    &["stash", "drop", refname.as_str()],
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
         }
     }
 
@@ -1114,5 +1273,144 @@ mod tests {
         assert!(wt_path.exists());
         let exclude = std::fs::read_to_string(dir.join(".git/info/exclude")).unwrap();
         assert!(exclude.lines().any(|line| line.trim() == "/.worktrees/"));
+    }
+
+    #[tokio::test]
+    async fn stash_and_remote_sync_operations_work_end_to_end() {
+        let tmp = TempDir::new().unwrap();
+        let remote = tmp.path().join("remote.git");
+        let dir = tmp.path().join("repo");
+        let peer = tmp.path().join("peer");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&remote).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let adapter = GitAdapter::new();
+        adapter.run(&remote, &["init", "--bare", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(&dir, &["remote", "add", "origin", remote.to_str().unwrap()], &[])
+            .unwrap();
+        std::fs::write(dir.join("a.txt"), "v1\n").unwrap();
+        adapter.run(&dir, &["add", "a.txt"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir.clone());
+
+        // Stash push -> clean worktree, stash listed; then pop restores it.
+        std::fs::write(dir.join("a.txt"), "v2\n").unwrap();
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "s1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::StashPush {
+                        message: Some("wip change".into()),
+                        include_untracked: true,
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(adapter.status(&dir).unwrap().files.is_empty());
+        let stashes = adapter.list_stashes(&dir).unwrap();
+        assert_eq!(stashes.len(), 1);
+        assert!(stashes[0].message.contains("wip change"));
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "s2".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::StashPop { index: 0 },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "v2\n");
+        assert!(adapter.list_stashes(&dir).unwrap().is_empty());
+
+        // Push main to origin, then add a commit from a peer clone and fetch/pull it.
+        adapter.run(&dir, &["commit", "-am", "v2"], &[]).unwrap();
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "r1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Push {
+                        remote: "origin".into(),
+                        branch: "main".into(),
+                        set_upstream: true,
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(adapter
+            .list_remote_branches(&dir)
+            .unwrap()
+            .iter()
+            .any(|b| b.name == "origin/main"));
+
+        adapter
+            .run(&tmp.path().to_path_buf(), &["clone", remote.to_str().unwrap(), peer.to_str().unwrap()], &[])
+            .unwrap();
+        adapter.run(&peer, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&peer, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(peer.join("b.txt"), "remote\n").unwrap();
+        adapter.run(&peer, &["add", "b.txt"], &[]).unwrap();
+        adapter.run(&peer, &["commit", "-m", "peer"], &[]).unwrap();
+        adapter.run(&peer, &["push", "origin", "main"], &[]).unwrap();
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "r2".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Fetch {
+                        remote: "origin".into(),
+                        prune: true,
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "r3".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Pull {
+                        remote: "origin".into(),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(dir.join("b.txt").exists());
     }
 }

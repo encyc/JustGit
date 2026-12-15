@@ -44,6 +44,31 @@ pub enum OperationKind {
         path: PathBuf,
         force: bool,
     },
+    Fetch {
+        remote: String,
+        prune: bool,
+    },
+    Pull {
+        remote: String,
+    },
+    Push {
+        remote: String,
+        branch: String,
+        set_upstream: bool,
+    },
+    StashPush {
+        message: Option<String>,
+        include_untracked: bool,
+    },
+    StashApply {
+        index: u32,
+    },
+    StashPop {
+        index: u32,
+    },
+    StashDrop {
+        index: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
