@@ -24,7 +24,6 @@ export const LANE_COLORS = [
 
 export const ROW_HEIGHT = 26;
 export const LANE_SPACING = 13;
-export const EXPANDED_HEIGHT = 220;
 const GRAPH_COLLAPSE_KEY = "justgit:graph-collapsed";
 
 function loadGraphCollapsed(): boolean {
@@ -388,18 +387,7 @@ export function GitGraph() {
   const laneCount = Math.max(layout.maxLanes, 1);
   const graphWidth = Math.max(36, 10 + laneCount * LANE_SPACING + 8);
   const laneX = (lane: number) => 10 + lane * LANE_SPACING;
-
-  const rowHeights = rows.map(
-    (row) => ROW_HEIGHT + (expandedKey === row.key ? EXPANDED_HEIGHT : 0)
-  );
-  const rowTops: number[] = [];
-  let runningTop = 0;
-  for (const height of rowHeights) {
-    rowTops.push(runningTop);
-    runningTop += height;
-  }
-  const totalHeight = runningTop;
-  const centerY = (rowIndex: number) => rowTops[rowIndex] + ROW_HEIGHT / 2;
+  const centerY = ROW_HEIGHT / 2;
 
   const handleRowClick = (row: DisplayRow) => {
     if (row.kind === "virtual") return;
@@ -446,28 +434,28 @@ export function GitGraph() {
           )}
         </button>
         {!collapsed && (
-        <div className="flex items-center gap-0.5 bg-canvas px-0.5 rounded-[2px] border border-subtle text-[10px] shrink-0 normal-case font-normal">
-          <button
-            onClick={() => setShowPreview(false)}
-            className={`px-1.5 h-[16px] rounded-[1px] transition cursor-pointer ${
-              !showPreview
-                ? "bg-accent text-white"
-                : "text-ink-muted hover:text-ink"
-            }`}
-          >
-            {t("graph.before")}
-          </button>
-          <button
-            onClick={() => setShowPreview(true)}
-            className={`px-1.5 h-[16px] rounded-[1px] transition cursor-pointer ${
-              showPreview
-                ? "bg-accent text-white"
-                : "text-ink-muted hover:text-ink"
-            }`}
-          >
-            {t("graph.after")}
-          </button>
-        </div>
+          <div className="flex items-center gap-0.5 bg-canvas px-0.5 rounded-[2px] border border-subtle text-[10px] shrink-0 normal-case font-normal">
+            <button
+              onClick={() => setShowPreview(false)}
+              className={`px-1.5 h-[16px] rounded-[1px] transition cursor-pointer ${
+                !showPreview
+                  ? "bg-accent text-white"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              {t("graph.before")}
+            </button>
+            <button
+              onClick={() => setShowPreview(true)}
+              className={`px-1.5 h-[16px] rounded-[1px] transition cursor-pointer ${
+                showPreview
+                  ? "bg-accent text-white"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              {t("graph.after")}
+            </button>
+          </div>
         )}
       </div>
 
@@ -476,7 +464,7 @@ export function GitGraph() {
           {t("graph.empty")}
         </div>
       ) : (
-        <div className="relative" style={{ height: totalHeight }}>
+        <div>
           {rows.map((row, rowIndex) => {
             const selected =
               selectedTarget.type === "commit" &&
@@ -487,17 +475,14 @@ export function GitGraph() {
               reachable !== null &&
               !reachable.has(row.hash);
             const lane = layout.nodeLanes[rowIndex] ?? 0;
-            const color =
-              row.kind === "virtual" ? "#c586c0" : laneColor(lane);
+            const color = row.kind === "virtual" ? "#c586c0" : laneColor(lane);
+            const passThroughs = layout.passThroughs.filter(
+              (pt) => pt.row === rowIndex
+            );
+            const edges = layout.edges.filter((e) => e.fromRow === rowIndex);
+
             return (
-              <div
-                key={row.key}
-                className="absolute left-0 right-0"
-                style={{
-                  top: rowTops[rowIndex],
-                  height: rowHeights[rowIndex],
-                }}
-              >
+              <div key={row.key} className="relative">
                 <div
                   data-testid={
                     row.kind === "virtual"
@@ -565,129 +550,131 @@ export function GitGraph() {
                 {expanded && (
                   <div
                     data-testid="commit-inline-panel"
-                    style={{ height: EXPANDED_HEIGHT, marginLeft: graphWidth }}
-                    className="overflow-y-auto border-l border-subtle/60 bg-surface"
+                    style={{ marginLeft: graphWidth }}
+                    className="border-l border-subtle/60 bg-surface"
                   >
                     <CommitInlineDetails hash={row.hash} />
                   </div>
                 )}
+
+                <svg
+                  data-testid="graph-svg"
+                  className="absolute left-0 top-0 pointer-events-none"
+                  width={graphWidth}
+                  height="100%"
+                  aria-hidden="true"
+                >
+                  {passThroughs.map((pt, i) => (
+                    <line
+                      key={`pass-${i}`}
+                      x1={laneX(pt.lane)}
+                      y1={0}
+                      x2={laneX(pt.lane)}
+                      y2="100%"
+                      stroke={laneColor(pt.lane)}
+                      strokeWidth={1.5}
+                      strokeLinecap="round"
+                    />
+                  ))}
+
+                  {rowIndex > 0 && (
+                    <line
+                      x1={laneX(lane)}
+                      y1={0}
+                      x2={laneX(lane)}
+                      y2={centerY}
+                      stroke={color}
+                      strokeWidth={1.5}
+                      strokeLinecap="round"
+                    />
+                  )}
+
+                  {edges.map((edge, i) => {
+                    const x1 = laneX(edge.fromLane);
+                    const x2 = laneX(edge.toLane);
+                    const isVirtualEdge = row.kind === "virtual";
+                    const stroke = isVirtualEdge
+                      ? "#c586c0"
+                      : laneColor(edge.fromLane);
+                    const dash = isVirtualEdge ? "4 3" : undefined;
+                    if (x1 === x2) {
+                      return (
+                        <line
+                          key={`edge-${i}`}
+                          data-testid="graph-edge"
+                          x1={x1}
+                          y1={centerY}
+                          x2={x2}
+                          y2="100%"
+                          stroke={stroke}
+                          strokeWidth={1.5}
+                          strokeDasharray={dash}
+                          strokeLinecap="round"
+                        />
+                      );
+                    }
+                    const mid = (centerY + ROW_HEIGHT) / 2;
+                    return (
+                      <g key={`edge-${i}`}>
+                        <path
+                          data-testid="graph-curve"
+                          d={`M ${x1} ${centerY} C ${x1} ${mid} ${x2} ${mid} ${x2} ${ROW_HEIGHT}`}
+                          fill="none"
+                          stroke={stroke}
+                          strokeWidth={1.5}
+                          strokeDasharray={dash}
+                          strokeLinecap="round"
+                        />
+                        <line
+                          data-testid="graph-edge"
+                          x1={x2}
+                          y1={ROW_HEIGHT}
+                          x2={x2}
+                          y2="100%"
+                          stroke={stroke}
+                          strokeWidth={1.5}
+                          strokeDasharray={dash}
+                          strokeLinecap="round"
+                        />
+                      </g>
+                    );
+                  })}
+
+                  {row.kind === "virtual" ? (
+                    <circle
+                      cx={laneX(lane)}
+                      cy={centerY}
+                      r={3.5}
+                      fill="var(--bg-surface)"
+                      stroke="#c586c0"
+                      strokeWidth={1.5}
+                      strokeDasharray="2 2"
+                    />
+                  ) : (
+                    <g>
+                      {row.hash === headOid && (
+                        <circle
+                          cx={laneX(lane)}
+                          cy={centerY}
+                          r={5.5}
+                          fill="none"
+                          stroke={color}
+                          strokeWidth={1}
+                          opacity={0.6}
+                        />
+                      )}
+                      <circle
+                        cx={laneX(lane)}
+                        cy={centerY}
+                        r={3.5}
+                        fill={color}
+                      />
+                    </g>
+                  )}
+                </svg>
               </div>
             );
           })}
-
-          <svg
-            data-testid="graph-svg"
-            className="absolute left-0 top-0 pointer-events-none"
-            width={graphWidth}
-            height={totalHeight}
-            aria-hidden="true"
-          >
-            {layout.passThroughs.map((pt, i) => {
-              const y = centerY(pt.row);
-              const nextY =
-                pt.row + 1 < rows.length
-                  ? centerY(pt.row + 1)
-                  : y + ROW_HEIGHT / 2;
-              return (
-                <line
-                  key={`pass-${i}`}
-                  x1={laneX(pt.lane)}
-                  y1={y}
-                  x2={laneX(pt.lane)}
-                  y2={nextY}
-                  stroke={laneColor(pt.lane)}
-                  strokeWidth={1.5}
-                  strokeLinecap="round"
-                />
-              );
-            })}
-
-            {layout.edges.map((edge, i) => {
-              const fromY = centerY(edge.fromRow);
-              const x1 = laneX(edge.fromLane);
-              const x2 = laneX(edge.toLane);
-              const isVirtualEdge = rows[edge.fromRow]?.kind === "virtual";
-              const stroke = isVirtualEdge
-                ? "#c586c0"
-                : laneColor(edge.fromLane);
-              const dash = isVirtualEdge ? "4 3" : undefined;
-              const fromExpanded = rows[edge.fromRow]?.key === expandedKey;
-              const toRow = edge.fromRow + (fromExpanded ? 2 : 1);
-
-              const toY =
-                toRow >= rows.length
-                  ? fromY + ROW_HEIGHT / 2
-                  : centerY(toRow);
-              if (x1 === x2) {
-                return (
-                  <line
-                    key={`edge-${i}`}
-                    data-testid="graph-edge"
-                    x1={x1}
-                    y1={fromY}
-                    x2={x2}
-                    y2={toY}
-                    stroke={stroke}
-                    strokeWidth={1.5}
-                    strokeDasharray={dash}
-                    strokeLinecap="round"
-                  />
-                );
-              }
-
-              const yMid = (fromY + toY) / 2;
-              return (
-                <path
-                  key={`edge-${i}`}
-                  data-testid="graph-curve"
-                  d={`M ${x1} ${fromY} C ${x1} ${yMid} ${x2} ${yMid} ${x2} ${toY}`}
-                  fill="none"
-                  stroke={stroke}
-                  strokeWidth={1.5}
-                  strokeDasharray={dash}
-                  strokeLinecap="round"
-                />
-              );
-            })}
-
-            {rows.map((row, rowIndex) => {
-              const lane = layout.nodeLanes[rowIndex] ?? 0;
-              const cx = laneX(lane);
-              const cy = centerY(rowIndex);
-              if (row.kind === "virtual") {
-                return (
-                  <circle
-                    key={`node-${row.key}`}
-                    cx={cx}
-                    cy={cy}
-                    r={3.5}
-                    fill="var(--bg-surface)"
-                    stroke="#c586c0"
-                    strokeWidth={1.5}
-                    strokeDasharray="2 2"
-                  />
-                );
-              }
-              const color = laneColor(lane);
-              const isHead = row.hash === headOid;
-              return (
-                <g key={`node-${row.key}`}>
-                  {isHead && (
-                    <circle
-                      cx={cx}
-                      cy={cy}
-                      r={5.5}
-                      fill="none"
-                      stroke={color}
-                      strokeWidth={1}
-                      opacity={0.6}
-                    />
-                  )}
-                  <circle cx={cx} cy={cy} r={3.5} fill={color} />
-                </g>
-              );
-            })}
-          </svg>
         </div>
       )}
     </div>

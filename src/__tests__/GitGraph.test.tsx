@@ -218,6 +218,8 @@ describe("GitGraph", () => {
 
     const panel = screen.getByTestId("commit-inline-panel");
     expect(panel.className).toContain("border-l");
+    expect(panel.style.height).toBe("");
+    expect(panel.className).not.toMatch(/max-h|min-h/);
     const marginLeft = Number.parseFloat(panel.style.marginLeft);
     expect(marginLeft).toBeGreaterThanOrEqual(svgWidth);
   });
