@@ -1,5 +1,7 @@
 # JustGit GUI v2 交互与国际化设计文档
 
+> **注（2026-12-15）：** 全局设置弹层 `GlobalSettingsPopover` 与项目设置弹窗 `ProjectSettingsModal` 的交互形态已被 `2026-12-15-settings-page-design.md` 取代（统一为设置弹窗），本文件其余决策继续有效。
+
 **日期：** 2026-12-15  
 **适用阶段：** M1 GUI 重构第二迭代  
 **关联文档：** [2026-12-15-justgit-design.md](2026-12-15-justgit-design.md)、[2026-12-15-justgit-gui-design.md](2026-12-15-justgit-gui-design.md)
