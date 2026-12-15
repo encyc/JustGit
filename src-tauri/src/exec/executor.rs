@@ -1,0 +1,825 @@
+use crate::conflict::ConflictManager;
+use crate::exec::journal::{ExecutionJournal, ExecutionState, StepUndoRecord};
+use crate::git::{GitAdapter, GitError, OperationInProgress, RepoLockRegistry};
+use crate::models::{GitOperation, MergeStrategy, OperationKind};
+use crate::sim::{RepoFingerprint, SimulationEngine};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+use thiserror::Error;
+use uuid::Uuid;
+
+#[derive(Debug, Error)]
+pub enum ExecError {
+    #[error("仓库状态在预览后已发生变化（例如其他工具或 AI Agent 提交了新代码），已拦截执行并刷新预览。")]
+    FingerprintMismatch,
+    #[error("当前没有处于暂停状态的执行计划。")]
+    NoActiveSession,
+    #[error("仍有 {0} 个冲突文件未解决，请先解决并标记为 Resolved。")]
+    UnresolvedConflicts(usize),
+    #[error("Git 操作失败: {0}")]
+    Git(#[from] GitError),
+    #[error("持久化日志读写失败: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+#[derive(Debug, Clone)]
+pub struct ExecutedCommandEvent {
+    pub repo_path: PathBuf,
+    pub op_kind: String,
+    pub summary_zh: String,
+    pub args: Vec<String>,
+    pub exit_code: i32,
+    pub duration_ms: u64,
+}
+
+pub type CommandLogHook = Arc<dyn Fn(ExecutedCommandEvent) + Send + Sync>;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecutionSnapshot {
+    pub session_id: String,
+    pub state: ExecutionState,
+    pub current_index: usize,
+    pub total_steps: usize,
+    pub active_worktree: Option<PathBuf>,
+    pub conflicted_files: Vec<String>,
+    pub error_message: Option<String>,
+    pub warnings: Vec<String>,
+}
+
+pub struct PlanExecutor {
+    adapter: GitAdapter,
+    locks: RepoLockRegistry,
+    journal_dir: PathBuf,
+    log_hook: Option<CommandLogHook>,
+}
+
+impl PlanExecutor {
+    pub fn new(adapter: GitAdapter, locks: RepoLockRegistry, journal_dir: PathBuf) -> Self {
+        Self {
+            adapter,
+            locks,
+            journal_dir,
+            log_hook: None,
+        }
+    }
+
+    pub fn with_log_hook(mut self, hook: CommandLogHook) -> Self {
+        self.log_hook = Some(hook);
+        self
+    }
+
+    fn run_logged(
+        &self,
+        cwd: &Path,
+        op_kind: &str,
+        summary_zh: &str,
+        args: &[&str],
+        allow_fail: bool,
+    ) -> Result<crate::git::GitOutput, ExecError> {
+        let start = Instant::now();
+        let out = self.adapter.run_allow_exit(cwd, args, &[])?;
+        let duration_ms = start.elapsed().as_millis() as u64;
+        if let Some(ref hook) = self.log_hook {
+            hook(ExecutedCommandEvent {
+                repo_path: cwd.to_path_buf(),
+                op_kind: op_kind.to_string(),
+                summary_zh: summary_zh.to_string(),
+                args: args.iter().map(|s| s.to_string()).collect(),
+                exit_code: out.code,
+                duration_ms,
+            });
+        }
+        if !allow_fail && out.code != 0 {
+            return Err(ExecError::Git(GitError::CommandFailed {
+                code: out.code,
+                stderr: out.stderr,
+                stdout: out.stdout,
+            }));
+        }
+        Ok(out)
+    }
+
+    pub async fn apply_plan(
+        &self,
+        repo_path: &Path,
+        expected_fingerprint: &RepoFingerprint,
+        ops: Vec<GitOperation>,
+    ) -> Result<ExecutionSnapshot, ExecError> {
+        let common_dir = self.adapter.get_common_dir(repo_path)?;
+        let lock = self.locks.acquire(&common_dir);
+        let _guard = lock.lock().await;
+
+        let sim = SimulationEngine::new(self.adapter.clone());
+        let actual_fp = sim.compute_fingerprint(repo_path)?;
+        if &actual_fp != expected_fingerprint {
+            return Err(ExecError::FingerprintMismatch);
+        }
+
+        let mut journal = ExecutionJournal {
+            session_id: Uuid::new_v4().to_string(),
+            common_dir: common_dir.clone(),
+            state: ExecutionState::Executing,
+            operations: ops,
+            current_index: 0,
+            active_worktree: None,
+            active_squash_message: None,
+            active_merge_strategy: None,
+            undo_records: Vec::new(),
+            error_message: None,
+            warnings: Vec::new(),
+        };
+        journal.save(&self.journal_dir)?;
+
+        self.drive_queue(repo_path, &mut journal).await
+    }
+
+    pub async fn continue_after_conflict(&self, repo_path: &Path) -> Result<ExecutionSnapshot, ExecError> {
+        let common_dir = self.adapter.get_common_dir(repo_path)?;
+        let lock = self.locks.acquire(&common_dir);
+        let _guard = lock.lock().await;
+
+        let mut journal = ExecutionJournal::load(&self.journal_dir, &common_dir)?
+            .ok_or(ExecError::NoActiveSession)?;
+        let active_wt = journal
+            .active_worktree
+            .clone()
+            .unwrap_or_else(|| repo_path.to_path_buf());
+
+        let cm = ConflictManager::new(self.adapter.clone());
+        let remaining = cm.verify_all_resolved(&active_wt)?;
+        if !remaining.is_empty() {
+            return Err(ExecError::UnresolvedConflicts(remaining.len()));
+        }
+
+        let in_prog = self.adapter.detect_operation_in_progress(&active_wt)?;
+        match in_prog {
+            OperationInProgress::SquashMerge => {
+                let msg = journal
+                    .active_squash_message
+                    .clone()
+                    .unwrap_or_else(|| "merge: squash".to_string());
+                self.run_logged(
+                    &active_wt,
+                    "merge",
+                    "完成 Squash Merge 提交",
+                    &["commit", "-m", &msg],
+                    false,
+                )?;
+            }
+            OperationInProgress::Merge => {
+                self.run_logged(
+                    &active_wt,
+                    "merge",
+                    "继续完成 Merge",
+                    &["merge", "--continue", "--no-edit"],
+                    false,
+                )?;
+            }
+            _ => {
+                // Check if squash msg exists even if state unclear
+                let git_dir = self.adapter.get_git_dir(&active_wt)?;
+                if git_dir.join("SQUASH_MSG").exists() {
+                    let msg = journal
+                        .active_squash_message
+                        .clone()
+                        .unwrap_or_else(|| "merge: squash".to_string());
+                    self.run_logged(&active_wt, "merge", "完成 Squash Merge 提交", &["commit", "-m", &msg], false)?;
+                }
+            }
+        }
+
+        journal.current_index += 1;
+        journal.state = ExecutionState::Executing;
+        journal.active_squash_message = None;
+        journal.active_merge_strategy = None;
+        journal.save(&self.journal_dir)?;
+
+        self.drive_queue(repo_path, &mut journal).await
+    }
+
+    pub async fn abort_current_step(&self, repo_path: &Path) -> Result<ExecutionSnapshot, ExecError> {
+        let common_dir = self.adapter.get_common_dir(repo_path)?;
+        let lock = self.locks.acquire(&common_dir);
+        let _guard = lock.lock().await;
+
+        let mut journal = ExecutionJournal::load(&self.journal_dir, &common_dir)?
+            .ok_or(ExecError::NoActiveSession)?;
+        let active_wt = journal
+            .active_worktree
+            .clone()
+            .unwrap_or_else(|| repo_path.to_path_buf());
+
+        self.abort_active_git_op(&active_wt)?;
+        journal.state = ExecutionState::Aborted;
+        journal.save(&self.journal_dir)?;
+        Ok(self.snapshot(&journal, vec![]))
+    }
+
+    pub async fn rollback_whole_plan(&self, repo_path: &Path) -> Result<ExecutionSnapshot, ExecError> {
+        let common_dir = self.adapter.get_common_dir(repo_path)?;
+        let lock = self.locks.acquire(&common_dir);
+        let _guard = lock.lock().await;
+
+        let mut journal = ExecutionJournal::load(&self.journal_dir, &common_dir)?
+            .ok_or(ExecError::NoActiveSession)?;
+
+        if let Some(ref wt) = journal.active_worktree {
+            if let Err(e) = self.abort_active_git_op(wt) {
+                journal.state = ExecutionState::Recovery;
+                journal.error_message = Some(format!("中止当前冲突失败: {}", e));
+                journal.save(&self.journal_dir)?;
+                return Ok(self.snapshot(&journal, vec![]));
+            }
+        }
+
+        // Reverse compensating rollback
+        for rec in journal.undo_records.iter().rev() {
+            let res: Result<(), ExecError> = match rec.step_type.as_str() {
+                "commit" => {
+                    if let Some(ref head) = rec.pre_head {
+                        self.run_logged(
+                            &rec.worktree_path,
+                            "rollback",
+                            "回退 Commit（保留工作区改动）",
+                            &["reset", "--mixed", head],
+                            false,
+                        )?;
+                    }
+                    Ok(())
+                }
+                "merge" => {
+                    if let Some(ref head) = rec.pre_head {
+                        self.run_logged(
+                            &rec.worktree_path,
+                            "rollback",
+                            "回退 Merge 提交",
+                            &["reset", "--hard", head],
+                            false,
+                        )?;
+                    }
+                    Ok(())
+                }
+                "branchCreate" => {
+                    if let Some(ref b) = rec.created_branch {
+                        self.run_logged(repo_path, "rollback", "删除本次新建的分支", &["branch", "-D", b], false)?;
+                    }
+                    Ok(())
+                }
+                "branchSwitch" => {
+                    if let Some(ref prev) = rec.previous_branch {
+                        self.run_logged(&rec.worktree_path, "rollback", "切回原分支", &["switch", prev], false)?;
+                    }
+                    Ok(())
+                }
+                "worktreeAdd" => {
+                    if let Some(ref wt_path) = rec.created_worktree {
+                        if wt_path.exists() {
+                            let st = self.adapter.status(wt_path)?;
+                            if st.files.is_empty() {
+                                self.run_logged(
+                                    repo_path,
+                                    "rollback",
+                                    "清理新建的干净 Worktree",
+                                    &["worktree", "remove", wt_path.to_str().unwrap_or("")],
+                                    false,
+                                )?;
+                            } else {
+                                journal.warnings.push(format!(
+                                    "新建的 Worktree `{}` 存在未提交改动，已保留以防数据丢失。",
+                                    wt_path.display()
+                                ));
+                            }
+                        }
+                    }
+                    Ok(())
+                }
+                _ => Ok(()),
+            };
+
+            if let Err(e) = res {
+                journal.state = ExecutionState::Recovery;
+                journal.error_message = Some(format!("回滚失败，请手动检查仓库状态: {}", e));
+                journal.save(&self.journal_dir)?;
+                return Ok(self.snapshot(&journal, vec![]));
+            }
+        }
+
+        journal.state = ExecutionState::Aborted;
+        journal.save(&self.journal_dir)?;
+        Ok(self.snapshot(&journal, vec![]))
+    }
+
+    pub async fn detect_recovery_state(
+        &self,
+        repo_path: &Path,
+    ) -> Result<Option<ExecutionSnapshot>, ExecError> {
+        let common_dir = self.adapter.get_common_dir(repo_path)?;
+        let Some(journal) = ExecutionJournal::load(&self.journal_dir, &common_dir)? else {
+            return Ok(None);
+        };
+        if matches!(
+            journal.state,
+            ExecutionState::ConflictPaused | ExecutionState::Executing | ExecutionState::Recovery
+        ) {
+            let wt = journal
+                .active_worktree
+                .clone()
+                .unwrap_or_else(|| repo_path.to_path_buf());
+            let cm = ConflictManager::new(self.adapter.clone());
+            let conflicts = cm
+                .list_conflicts(&wt)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|c| c.path)
+                .collect();
+            return Ok(Some(self.snapshot(&journal, conflicts)));
+        }
+        Ok(None)
+    }
+
+    fn abort_active_git_op(&self, worktree_path: &Path) -> Result<(), ExecError> {
+        let in_prog = self.adapter.detect_operation_in_progress(worktree_path)?;
+        match in_prog {
+            OperationInProgress::Merge => {
+                self.run_logged(worktree_path, "abort", "中止 Merge", &["merge", "--abort"], false)?;
+            }
+            OperationInProgress::SquashMerge => {
+                self.run_logged(worktree_path, "abort", "重置 Squash Merge", &["reset", "--merge"], false)?;
+                let git_dir = self.adapter.get_git_dir(worktree_path)?;
+                let squash_msg = git_dir.join("SQUASH_MSG");
+                if squash_msg.exists() {
+                    let _ = std::fs::remove_file(squash_msg);
+                }
+            }
+            OperationInProgress::CherryPick => {
+                self.run_logged(
+                    worktree_path,
+                    "abort",
+                    "中止 Cherry-pick",
+                    &["cherry-pick", "--abort"],
+                    false,
+                )?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    async fn drive_queue(
+        &self,
+        repo_path: &Path,
+        journal: &mut ExecutionJournal,
+    ) -> Result<ExecutionSnapshot, ExecError> {
+        while journal.current_index < journal.operations.len() {
+            let op = journal.operations[journal.current_index].clone();
+            match self.execute_single_op(repo_path, &op, journal) {
+                Ok(StepOutcome::Done) => {
+                    journal.current_index += 1;
+                    journal.save(&self.journal_dir)?;
+                }
+                Ok(StepOutcome::Conflict(wt, files)) => {
+                    journal.state = ExecutionState::ConflictPaused;
+                    journal.active_worktree = Some(wt);
+                    journal.save(&self.journal_dir)?;
+                    return Ok(self.snapshot(journal, files));
+                }
+                Err(e) => {
+                    journal.state = ExecutionState::Failed;
+                    journal.error_message = Some(e.to_string());
+                    journal.save(&self.journal_dir)?;
+                    return Err(e);
+                }
+            }
+        }
+        journal.state = ExecutionState::Completed;
+        journal.active_worktree = None;
+        journal.save(&self.journal_dir)?;
+        Ok(self.snapshot(journal, vec![]))
+    }
+
+    fn execute_single_op(
+        &self,
+        repo_path: &Path,
+        op: &GitOperation,
+        journal: &mut ExecutionJournal,
+    ) -> Result<StepOutcome, ExecError> {
+        match &op.kind {
+            OperationKind::Commit { files, message } => {
+                let pre_head = self.current_head(&op.worktree_path);
+                let mut add_args = vec!["add", "--"];
+                for f in files {
+                    add_args.push(f.as_str());
+                }
+                self.run_logged(&op.worktree_path, "commit", "暂存勾选文件", &add_args, false)?;
+                self.run_logged(
+                    &op.worktree_path,
+                    "commit",
+                    "创建 Commit 提交",
+                    &["commit", "-m", message],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    step_type: "commit".into(),
+                    pre_head,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: None,
+                    created_worktree: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::BranchCreate { name, start_point } => {
+                self.run_logged(
+                    repo_path,
+                    "branchCreate",
+                    "创建新分支",
+                    &["branch", name, start_point],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    step_type: "branchCreate".into(),
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: Some(name.clone()),
+                    created_worktree: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::BranchSwitch { branch } => {
+                let prev = self.adapter.status(&op.worktree_path)?.branch;
+                self.run_logged(&op.worktree_path, "branchSwitch", "切换分支", &["switch", branch], false)?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    step_type: "branchSwitch".into(),
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: prev,
+                    created_branch: None,
+                    created_worktree: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::BranchDelete { branch, force } => {
+                let flag = if *force { "-D" } else { "-d" };
+                self.run_logged(repo_path, "branchDelete", "删除分支", &["branch", flag, branch], false)?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Merge {
+                source_branch,
+                target_branch,
+                strategy,
+                squash_message,
+            } => {
+                let worktrees = self.adapter.list_worktrees(repo_path)?;
+                let target_wt = worktrees
+                    .into_iter()
+                    .find(|w| w.branch.as_deref() == Some(target_branch.as_str()))
+                    .map(|w| w.path)
+                    .unwrap_or_else(|| op.worktree_path.clone());
+
+                let pre_head = self.current_head(&target_wt);
+                journal.active_worktree = Some(target_wt.clone());
+                journal.active_merge_strategy = Some(*strategy);
+                journal.active_squash_message = squash_message.clone();
+
+                let args = match strategy {
+                    MergeStrategy::FfOnly => vec!["merge", "--ff-only", source_branch.as_str()],
+                    MergeStrategy::NoFf => vec!["merge", "--no-ff", "--no-edit", source_branch.as_str()],
+                    MergeStrategy::Squash => vec!["merge", "--squash", source_branch.as_str()],
+                };
+                let out = self.run_logged(&target_wt, "merge", "执行分支合并", &args, true)?;
+                if out.code != 0 {
+                    let cm = ConflictManager::new(self.adapter.clone());
+                    let conflicts: Vec<String> = cm
+                        .list_conflicts(&target_wt)?
+                        .into_iter()
+                        .map(|c| c.path)
+                        .collect();
+                    if !conflicts.is_empty() {
+                        return Ok(StepOutcome::Conflict(target_wt, conflicts));
+                    }
+                    return Err(ExecError::Git(GitError::CommandFailed {
+                        code: out.code,
+                        stderr: out.stderr,
+                        stdout: out.stdout,
+                    }));
+                }
+
+                if *strategy == MergeStrategy::Squash {
+                    let msg = squash_message
+                        .clone()
+                        .filter(|m| !m.trim().is_empty())
+                        .unwrap_or_else(|| format!("merge: squash {}", source_branch));
+                    self.run_logged(&target_wt, "merge", "提交 Squash Merge 改动", &["commit", "-m", &msg], false)?;
+                }
+
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: target_wt,
+                    step_type: "merge".into(),
+                    pre_head,
+                    target_branch: Some(target_branch.clone()),
+                    previous_branch: None,
+                    created_branch: None,
+                    created_worktree: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::WorktreeAdd {
+                path,
+                branch,
+                create_branch,
+                start_point,
+            } => {
+                let path_str = path.to_string_lossy().to_string();
+                let mut args = vec!["worktree", "add"];
+                if *create_branch {
+                    args.push("-b");
+                    args.push(branch);
+                    args.push(&path_str);
+                    if let Some(sp) = start_point {
+                        args.push(sp);
+                    }
+                } else {
+                    args.push(&path_str);
+                    args.push(branch);
+                }
+                self.run_logged(repo_path, "worktreeAdd", "创建 Worktree", &args, false)?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    step_type: "worktreeAdd".into(),
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: if *create_branch { Some(branch.clone()) } else { None },
+                    created_worktree: Some(path.clone()),
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::WorktreeRemove { path, force } => {
+                let path_str = path.to_string_lossy().to_string();
+                let mut args = vec!["worktree", "remove"];
+                if *force {
+                    args.push("--force");
+                }
+                args.push(&path_str);
+                self.run_logged(repo_path, "worktreeRemove", "移除 Worktree", &args, false)?;
+                Ok(StepOutcome::Done)
+            }
+        }
+    }
+
+    fn current_head(&self, wt: &Path) -> Option<String> {
+        self.adapter
+            .run_allow_exit(wt, &["rev-parse", "HEAD"], &[])
+            .ok()
+            .filter(|o| o.code == 0)
+            .map(|o| o.stdout.trim().to_string())
+    }
+
+    fn snapshot(&self, j: &ExecutionJournal, conflicted_files: Vec<String>) -> ExecutionSnapshot {
+        ExecutionSnapshot {
+            session_id: j.session_id.clone(),
+            state: j.state,
+            current_index: j.current_index,
+            total_steps: j.operations.len(),
+            active_worktree: j.active_worktree.clone(),
+            conflicted_files,
+            error_message: j.error_message.clone(),
+            warnings: j.warnings.clone(),
+        }
+    }
+}
+
+enum StepOutcome {
+    Done,
+    Conflict(PathBuf, Vec<String>),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::conflict::ConflictResolution;
+    use crate::git::{GitAdapter, RepoLockRegistry};
+    use crate::models::{GitOperation, MergeStrategy, OperationKind};
+    use crate::sim::SimulationEngine;
+    use tempfile::TempDir;
+
+    #[tokio::test]
+    async fn apply_plan_rejects_when_external_commit_changes_fingerprint() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let journal_dir = tmp.path().join("journals");
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "1\n").unwrap();
+        adapter.run(dir, &["add", "a.txt"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(dir).unwrap();
+
+        std::fs::write(dir.join("ext.txt"), "ext\n").unwrap();
+        adapter.run(dir, &["add", "ext.txt"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "external"], &[]).unwrap();
+
+        let executor = PlanExecutor::new(adapter, RepoLockRegistry::new(), journal_dir);
+        let ops = vec![GitOperation {
+            id: "1".into(),
+            worktree_path: dir.to_path_buf(),
+            kind: OperationKind::BranchCreate {
+                name: "feat/x".into(),
+                start_point: "main".into(),
+            },
+        }];
+
+        let err = executor.apply_plan(dir, &fp, ops).await.unwrap_err();
+        assert!(matches!(err, ExecError::FingerprintMismatch));
+    }
+
+    #[tokio::test]
+    async fn squash_merge_conflict_continue_commits_via_squash_msg_and_finishes_queue() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("auth.ts"), "v1\n").unwrap();
+        adapter.run(&dir, &["add", "auth.ts"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        adapter.run(&dir, &["switch", "-c", "feat/a"], &[]).unwrap();
+        std::fs::write(dir.join("auth.ts"), "v2-feat\n").unwrap();
+        adapter.run(&dir, &["add", "auth.ts"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "feat change"], &[]).unwrap();
+
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("auth.ts"), "v2-main\n").unwrap();
+        adapter.run(&dir, &["add", "auth.ts"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "main change"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+
+        let ops = vec![
+            GitOperation {
+                id: "1".into(),
+                worktree_path: dir.clone(),
+                kind: OperationKind::Merge {
+                    source_branch: "feat/a".into(),
+                    target_branch: "main".into(),
+                    strategy: MergeStrategy::Squash,
+                    squash_message: Some("feat: combined".into()),
+                },
+            },
+            GitOperation {
+                id: "2".into(),
+                worktree_path: dir.clone(),
+                kind: OperationKind::BranchDelete {
+                    branch: "feat/a".into(),
+                    force: true,
+                },
+            },
+        ];
+
+        let snap = executor.apply_plan(&dir, &fp, ops).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::ConflictPaused);
+
+        let cm = ConflictManager::new(adapter.clone());
+        cm.resolve_file(&dir, "auth.ts", ConflictResolution::KeepContent("merged\n".into()))
+            .unwrap();
+
+        let done_snap = executor.continue_after_conflict(&dir).await.unwrap();
+        assert_eq!(done_snap.state, ExecutionState::Completed);
+
+        let head_msg = adapter.run(&dir, &["log", "-1", "--format=%s"], &[]).unwrap();
+        assert_eq!(head_msg.stdout.trim(), "feat: combined");
+        let branches = adapter.list_branches(&dir).unwrap();
+        assert!(!branches.iter().any(|b| b.name == "feat/a"));
+    }
+
+    #[tokio::test]
+    async fn rollback_whole_plan_preserves_uncommitted_edits_from_step1_commit_via_reset_mixed() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("app.ts"), "v1\n").unwrap();
+        adapter.run(&dir, &["add", "app.ts"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        adapter.run(&dir, &["switch", "-c", "feat/conflict"], &[]).unwrap();
+        std::fs::write(dir.join("app.ts"), "feat\n").unwrap();
+        adapter.run(&dir, &["add", "app.ts"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "feat"], &[]).unwrap();
+
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("app.ts"), "main\n").unwrap();
+        adapter.run(&dir, &["add", "app.ts"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "main"], &[]).unwrap();
+
+        let orig_head = adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        std::fs::write(dir.join("notes.txt"), "important user code").unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+
+        let ops = vec![
+            GitOperation {
+                id: "1".into(),
+                worktree_path: dir.clone(),
+                kind: OperationKind::Commit {
+                    files: vec!["notes.txt".into()],
+                    message: "wip".into(),
+                },
+            },
+            GitOperation {
+                id: "2".into(),
+                worktree_path: dir.clone(),
+                kind: OperationKind::Merge {
+                    source_branch: "feat/conflict".into(),
+                    target_branch: "main".into(),
+                    strategy: MergeStrategy::NoFf,
+                    squash_message: None,
+                },
+            },
+        ];
+
+        let paused = executor.apply_plan(&dir, &fp, ops).await.unwrap();
+        assert_eq!(paused.state, ExecutionState::ConflictPaused);
+
+        let aborted = executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(aborted.state, ExecutionState::Aborted);
+
+        let cur_head = adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        assert_eq!(cur_head, orig_head);
+        assert_eq!(std::fs::read_to_string(dir.join("notes.txt")).unwrap(), "important user code");
+    }
+
+    #[tokio::test]
+    async fn detect_recovery_state_restores_interrupted_journal_after_restart() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("app.ts"), "v1\n").unwrap();
+        adapter.run(&dir, &["add", "app.ts"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        adapter.run(&dir, &["switch", "-c", "feat/c"], &[]).unwrap();
+        std::fs::write(dir.join("app.ts"), "feat\n").unwrap();
+        adapter.run(&dir, &["add", "app.ts"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "feat"], &[]).unwrap();
+
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("app.ts"), "main\n").unwrap();
+        adapter.run(&dir, &["add", "app.ts"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "main"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor1 = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir.clone());
+        let ops = vec![GitOperation {
+            id: "1".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::Merge {
+                source_branch: "feat/c".into(),
+                target_branch: "main".into(),
+                strategy: MergeStrategy::NoFf,
+                squash_message: None,
+            },
+        }];
+        let paused = executor1.apply_plan(&dir, &fp, ops).await.unwrap();
+        assert_eq!(paused.state, ExecutionState::ConflictPaused);
+
+        let executor2 = PlanExecutor::new(adapter, RepoLockRegistry::new(), journal_dir);
+        let recovered = executor2.detect_recovery_state(&dir).await.unwrap();
+        assert!(recovered.is_some());
+        assert_eq!(recovered.unwrap().state, ExecutionState::ConflictPaused);
+    }
+}

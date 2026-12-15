@@ -1,5 +1,6 @@
 pub mod cli_explain;
 pub mod conflict;
+pub mod exec;
 pub mod git;
 pub mod models;
 pub mod sim;
