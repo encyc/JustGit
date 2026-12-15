@@ -357,6 +357,11 @@ const zhCN = {
     "主题设置无效（仅支持 system / light / dark）。",
   "errors.settings_locale_invalid":
     "语言设置无效（仅支持 zh-CN / en-US）。",
+  "errors.settings_diff_view_invalid":
+    "默认 Diff 视图设置无效（仅支持 inline / split）。",
+  "errors.settings_diff_scope_invalid":
+    "默认差异范围设置无效（仅支持 diff / full）。",
+  "errors.settings_log_limit_invalid": "日志条数上限需在 10 到 1000 之间。",
   "errors.settings_serialize_failed": "无法序列化设置",
 
   // Backend CLI explanations
@@ -930,6 +935,12 @@ const enUS = {
     "Invalid theme setting (expected system, light, or dark).",
   "errors.settings_locale_invalid":
     "Invalid locale setting (expected zh-CN or en-US).",
+  "errors.settings_diff_view_invalid":
+    "Invalid default diff view (only inline / split are supported).",
+  "errors.settings_diff_scope_invalid":
+    "Invalid default diff scope (only diff / full are supported).",
+  "errors.settings_log_limit_invalid":
+    "The log history limit must be between 10 and 1000.",
   "errors.settings_serialize_failed": "Failed to serialize settings",
 
   // Backend CLI explanations

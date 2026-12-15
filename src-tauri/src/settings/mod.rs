@@ -21,6 +21,22 @@ fn default_worktree_root() -> String {
     DEFAULT_WORKTREE_ROOT.to_string()
 }
 
+fn default_diff_view_mode() -> String {
+    "inline".to_string()
+}
+
+fn default_diff_scope() -> String {
+    "diff".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_log_limit() -> u32 {
+    100
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct GlobalSettings {
@@ -28,6 +44,20 @@ pub struct GlobalSettings {
     pub theme: String,
     #[serde(default = "default_locale")]
     pub locale: String,
+    #[serde(default = "default_diff_view_mode")]
+    pub diff_view_mode: String,
+    #[serde(default = "default_diff_scope")]
+    pub diff_scope: String,
+    #[serde(default)]
+    pub fetch_prune: bool,
+    #[serde(default = "default_true")]
+    pub push_set_upstream: bool,
+    #[serde(default = "default_true")]
+    pub stash_include_untracked: bool,
+    #[serde(default = "default_log_limit")]
+    pub cli_log_limit: u32,
+    #[serde(default)]
+    pub open_log_on_apply: bool,
 }
 
 impl Default for GlobalSettings {
@@ -35,6 +65,13 @@ impl Default for GlobalSettings {
         Self {
             theme: default_theme(),
             locale: default_locale(),
+            diff_view_mode: default_diff_view_mode(),
+            diff_scope: default_diff_scope(),
+            fetch_prune: false,
+            push_set_upstream: default_true(),
+            stash_include_untracked: default_true(),
+            cli_log_limit: default_log_limit(),
+            open_log_on_apply: false,
         }
     }
 }
@@ -125,6 +162,15 @@ pub fn validate_settings(settings: &mut Settings) -> Result<(), ApiError> {
     }
     if !matches!(settings.global.locale.as_str(), "zh-CN" | "en-US") {
         return Err(ApiError::new("settings_locale_invalid"));
+    }
+    if !matches!(settings.global.diff_view_mode.as_str(), "inline" | "split") {
+        return Err(ApiError::new("settings_diff_view_invalid"));
+    }
+    if !matches!(settings.global.diff_scope.as_str(), "diff" | "full") {
+        return Err(ApiError::new("settings_diff_scope_invalid"));
+    }
+    if !(10..=1000).contains(&settings.global.cli_log_limit) {
+        return Err(ApiError::new("settings_log_limit_invalid"));
     }
     settings.version = 1;
     for project in settings.projects.values_mut() {
@@ -262,5 +308,61 @@ mod tests {
     fn default_path_is_under_home_dot_justgit() {
         let path = default_settings_path();
         assert!(path.ends_with(".justgit/settings.json"));
+    }
+    #[test]
+    fn legacy_settings_file_gets_defaults_for_new_global_fields() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{"version":1,"global":{"theme":"dark","locale":"en-US"},"projects":{}}"#,
+        )
+        .unwrap();
+        let loaded = SettingsStore::new(path).load();
+        assert_eq!(loaded.global.theme, "dark");
+        assert_eq!(loaded.global.locale, "en-US");
+        assert_eq!(loaded.global.diff_view_mode, "inline");
+        assert_eq!(loaded.global.diff_scope, "diff");
+        assert!(!loaded.global.fetch_prune);
+        assert!(loaded.global.push_set_upstream);
+        assert!(loaded.global.stash_include_untracked);
+        assert_eq!(loaded.global.cli_log_limit, 100);
+        assert!(!loaded.global.open_log_on_apply);
+    }
+
+    #[test]
+    fn validate_rejects_unknown_diff_view_scope_and_log_limit() {
+        let mut s = Settings::default();
+        s.global.diff_view_mode = "wat".into();
+        assert_eq!(
+            validate_settings(&mut s).unwrap_err().code,
+            "settings_diff_view_invalid"
+        );
+        let mut s = Settings::default();
+        s.global.diff_scope = "side".into();
+        assert_eq!(
+            validate_settings(&mut s).unwrap_err().code,
+            "settings_diff_scope_invalid"
+        );
+        let mut s = Settings::default();
+        s.global.cli_log_limit = 5;
+        assert_eq!(
+            validate_settings(&mut s).unwrap_err().code,
+            "settings_log_limit_invalid"
+        );
+    }
+
+    #[test]
+    fn invalid_new_field_in_file_falls_back_to_defaults() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{"version":1,"global":{"theme":"dark","locale":"en-US","diffViewMode":"wat"},"projects":{}}"#,
+        )
+        .unwrap();
+        let loaded = SettingsStore::new(path).load();
+        assert_eq!(loaded.global.theme, "system");
+        assert_eq!(loaded.global.diff_view_mode, "inline");
     }
 }
