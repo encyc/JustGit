@@ -1,0 +1,148 @@
+use serde::{Deserialize, Serialize};
+use std::fs::OpenOptions;
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandLogEntry {
+    pub id: String,
+    pub timestamp: String,
+    pub repo_path: String,
+    pub op_kind: String,
+    pub summary_zh: String,
+    pub command: String,
+    pub args: Vec<String>,
+    pub exit_code: i32,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug)]
+pub struct CliLogStore {
+    file_path: PathBuf,
+    mu: Mutex<()>,
+}
+
+impl CliLogStore {
+    pub fn new(file_path: PathBuf) -> Self {
+        Self {
+            file_path,
+            mu: Mutex::new(()),
+        }
+    }
+
+    pub fn append(&self, entry: CommandLogEntry) -> Result<(), std::io::Error> {
+        let _guard = self.mu.lock().expect("log store lock poisoned");
+        if let Some(parent) = self.file_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.file_path)?;
+        let line = serde_json::to_string(&entry).map_err(std::io::Error::other)?;
+        writeln!(file, "{}", line)?;
+        Ok(())
+    }
+
+    pub fn query(
+        &self,
+        repo_path: Option<&str>,
+        search: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<CommandLogEntry>, std::io::Error> {
+        let _guard = self.mu.lock().expect("log store lock poisoned");
+        if !self.file_path.exists() {
+            return Ok(Vec::new());
+        }
+        let file = std::fs::File::open(&self.file_path)?;
+        let reader = BufReader::new(file);
+        let mut entries = Vec::new();
+        for line in reader.lines() {
+            let line = line?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            if let Ok(entry) = serde_json::from_str::<CommandLogEntry>(&line) {
+                entries.push(entry);
+            }
+        }
+        entries.reverse();
+
+        let search_lc = search.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+        let filtered = entries
+            .into_iter()
+            .filter(|e| repo_path.is_none_or(|rp| e.repo_path == rp))
+            .filter(|e| {
+                search_lc.as_ref().is_none_or(|q| {
+                    e.command.to_lowercase().contains(q)
+                        || e.summary_zh.to_lowercase().contains(q)
+                        || e.op_kind.to_lowercase().contains(q)
+                })
+            })
+            .take(limit)
+            .collect();
+        Ok(filtered)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn append_and_query_filters_by_repo_and_keyword_in_reverse_chronological_order() {
+        let tmp = TempDir::new().unwrap();
+        let store = CliLogStore::new(tmp.path().join("cli_logs.jsonl"));
+        store
+            .append(CommandLogEntry {
+                id: "1".into(),
+                timestamp: "2026-12-15T10:00:00Z".into(),
+                repo_path: "/repo/a".into(),
+                op_kind: "merge".into(),
+                summary_zh: "合并".into(),
+                command: "git merge --ff-only feat/1".into(),
+                args: vec!["merge".into(), "--ff-only".into(), "feat/1".into()],
+                exit_code: 0,
+                duration_ms: 12,
+            })
+            .unwrap();
+        store
+            .append(CommandLogEntry {
+                id: "2".into(),
+                timestamp: "2026-12-15T10:01:00Z".into(),
+                repo_path: "/repo/b".into(),
+                op_kind: "merge".into(),
+                summary_zh: "合并".into(),
+                command: "git merge --no-ff feat/2".into(),
+                args: vec!["merge".into(), "--no-ff".into(), "feat/2".into()],
+                exit_code: 0,
+                duration_ms: 15,
+            })
+            .unwrap();
+        store
+            .append(CommandLogEntry {
+                id: "3".into(),
+                timestamp: "2026-12-15T10:02:00Z".into(),
+                repo_path: "/repo/a".into(),
+                op_kind: "merge".into(),
+                summary_zh: "合并".into(),
+                command: "git merge --no-ff feat/3".into(),
+                args: vec!["merge".into(), "--no-ff".into(), "feat/3".into()],
+                exit_code: 0,
+                duration_ms: 18,
+            })
+            .unwrap();
+
+        let res = store.query(Some("/repo/a"), Some("--no-ff"), 10).unwrap();
+        assert_eq!(res.len(), 1);
+        assert_eq!(res[0].id, "3");
+
+        let all_a = store.query(Some("/repo/a"), None, 10).unwrap();
+        assert_eq!(all_a.len(), 2);
+        assert_eq!(all_a[0].id, "3");
+        assert_eq!(all_a[1].id, "1");
+    }
+}

@@ -1,0 +1,267 @@
+use crate::cli_explain::explain_operation;
+use crate::conflict::{ConflictFileSummary, ConflictManager, ConflictResolution, ConflictStages};
+use crate::exec::{ExecutionSnapshot, PlanExecutor};
+use crate::git::{
+    BranchInfo, CommitNode, GitAdapter, GitVersion, RepoLockRegistry, WorktreeInfo, WorktreeStatus,
+};
+use crate::log::{CliLogStore, CommandLogEntry};
+use crate::models::{GitOperation, OperationExplanation};
+use crate::sim::{RepoFingerprint, SimulationEngine, SimulationResult};
+use crate::watcher::RepoWatcher;
+use chrono::Utc;
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::State;
+use uuid::Uuid;
+
+pub struct AppState {
+    pub adapter: GitAdapter,
+    pub locks: RepoLockRegistry,
+    pub log_store: Arc<CliLogStore>,
+    pub executor: PlanExecutor,
+    pub watcher: RepoWatcher,
+}
+
+impl AppState {
+    pub fn new(app_data_dir: PathBuf) -> Self {
+        let adapter = GitAdapter::new();
+        let locks = RepoLockRegistry::new();
+        let log_store = Arc::new(CliLogStore::new(app_data_dir.join("cli_logs.jsonl")));
+        let journal_dir = app_data_dir.join("journals");
+
+        let store_clone = log_store.clone();
+        let hook = Arc::new(move |ev: crate::exec::ExecutedCommandEvent| {
+            let cmd = format!("git {}", ev.args.join(" "));
+            let _ = store_clone.append(CommandLogEntry {
+                id: Uuid::new_v4().to_string(),
+                timestamp: Utc::now().to_rfc3339(),
+                repo_path: ev.repo_path.to_string_lossy().to_string(),
+                op_kind: ev.op_kind,
+                summary_zh: ev.summary_zh,
+                command: cmd,
+                args: ev.args,
+                exit_code: ev.exit_code,
+                duration_ms: ev.duration_ms,
+            });
+        });
+
+        let executor = PlanExecutor::new(adapter.clone(), locks.clone(), journal_dir).with_log_hook(hook);
+
+        Self {
+            adapter,
+            locks,
+            log_store,
+            executor,
+            watcher: RepoWatcher::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoSnapshot {
+    pub repo_path: String,
+    pub common_dir: String,
+    pub worktrees: Vec<WorktreeInfo>,
+    pub branches: Vec<BranchInfo>,
+    pub commits: Vec<CommitNode>,
+    pub active_status: WorktreeStatus,
+    pub recovery: Option<ExecutionSnapshot>,
+}
+
+#[tauri::command]
+pub fn check_git_version(state: State<'_, AppState>) -> Result<GitVersion, String> {
+    state.adapter.check_version().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn open_repository(
+    repo_path: String,
+    app_handle: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RepoSnapshot, String> {
+    let path = PathBuf::from(&repo_path);
+    state.watcher.watch(path.clone(), app_handle);
+    build_snapshot(&state, &path, None).await
+}
+
+#[tauri::command]
+pub async fn get_repo_snapshot(
+    repo_path: String,
+    active_worktree: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<RepoSnapshot, String> {
+    let path = PathBuf::from(&repo_path);
+    let wt = active_worktree.map(PathBuf::from);
+    build_snapshot(&state, &path, wt).await
+}
+
+async fn build_snapshot(
+    state: &State<'_, AppState>,
+    repo_path: &PathBuf,
+    active_wt: Option<PathBuf>,
+) -> Result<RepoSnapshot, String> {
+    let common_dir = state
+        .adapter
+        .get_common_dir(repo_path)
+        .map_err(|e| e.to_string())?;
+    let worktrees = state
+        .adapter
+        .list_worktrees(repo_path)
+        .map_err(|e| e.to_string())?;
+    let branches = state
+        .adapter
+        .list_branches(repo_path)
+        .map_err(|e| e.to_string())?;
+    let commits = state
+        .adapter
+        .list_commits(repo_path, 200)
+        .map_err(|e| e.to_string())?;
+    let status_wt = active_wt.unwrap_or_else(|| repo_path.clone());
+    let active_status = state
+        .adapter
+        .status(&status_wt)
+        .map_err(|e| e.to_string())?;
+    let recovery = state
+        .executor
+        .detect_recovery_state(repo_path)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    Ok(RepoSnapshot {
+        repo_path: repo_path.to_string_lossy().to_string(),
+        common_dir: common_dir.to_string_lossy().to_string(),
+        worktrees,
+        branches,
+        commits,
+        active_status,
+        recovery,
+    })
+}
+
+#[tauri::command]
+pub fn get_file_diff(
+    worktree_path: String,
+    file_path: String,
+    staged: bool,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    state
+        .adapter
+        .get_file_diff(&PathBuf::from(worktree_path), &file_path, staged)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn explain_git_operation(op: GitOperation) -> OperationExplanation {
+    explain_operation(&op)
+}
+
+#[tauri::command]
+pub fn simulate_plan(
+    repo_path: String,
+    ops: Vec<GitOperation>,
+    state: State<'_, AppState>,
+) -> Result<SimulationResult, String> {
+    let engine = SimulationEngine::new(state.adapter.clone());
+    engine
+        .simulate_plan(&PathBuf::from(repo_path), &ops)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn apply_plan(
+    repo_path: String,
+    expected_fingerprint: RepoFingerprint,
+    ops: Vec<GitOperation>,
+    state: State<'_, AppState>,
+) -> Result<ExecutionSnapshot, String> {
+    state
+        .executor
+        .apply_plan(&PathBuf::from(repo_path), &expected_fingerprint, ops)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_conflicts(
+    worktree_path: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<ConflictFileSummary>, String> {
+    let cm = ConflictManager::new(state.adapter.clone());
+    cm.list_conflicts(&PathBuf::from(worktree_path))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_conflict_stages(
+    worktree_path: String,
+    file_path: String,
+    state: State<'_, AppState>,
+) -> Result<ConflictStages, String> {
+    let cm = ConflictManager::new(state.adapter.clone());
+    cm.get_stages(&PathBuf::from(worktree_path), &file_path)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn resolve_conflict_file(
+    worktree_path: String,
+    file_path: String,
+    resolution: ConflictResolution,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let cm = ConflictManager::new(state.adapter.clone());
+    cm.resolve_file(&PathBuf::from(worktree_path), &file_path, resolution)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn continue_plan(
+    repo_path: String,
+    state: State<'_, AppState>,
+) -> Result<ExecutionSnapshot, String> {
+    state
+        .executor
+        .continue_after_conflict(&PathBuf::from(repo_path))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn abort_current_step(
+    repo_path: String,
+    state: State<'_, AppState>,
+) -> Result<ExecutionSnapshot, String> {
+    state
+        .executor
+        .abort_current_step(&PathBuf::from(repo_path))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn rollback_whole_plan(
+    repo_path: String,
+    state: State<'_, AppState>,
+) -> Result<ExecutionSnapshot, String> {
+    state
+        .executor
+        .rollback_whole_plan(&PathBuf::from(repo_path))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn query_cli_logs(
+    repo_path: Option<String>,
+    search: Option<String>,
+    limit: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<Vec<CommandLogEntry>, String> {
+    state
+        .log_store
+        .query(repo_path.as_deref(), search.as_deref(), limit.unwrap_or(100))
+        .map_err(|e| e.to_string())
+}

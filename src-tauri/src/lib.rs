@@ -1,13 +1,42 @@
 pub mod cli_explain;
+pub mod commands;
 pub mod conflict;
 pub mod exec;
 pub mod git;
+pub mod log;
 pub mod models;
 pub mod sim;
+pub mod watcher;
+
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let app_data = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("justgit"));
+            app.manage(commands::AppState::new(app_data));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::check_git_version,
+            commands::open_repository,
+            commands::get_repo_snapshot,
+            commands::get_file_diff,
+            commands::explain_git_operation,
+            commands::simulate_plan,
+            commands::apply_plan,
+            commands::get_conflicts,
+            commands::get_conflict_stages,
+            commands::resolve_conflict_file,
+            commands::continue_plan,
+            commands::abort_current_step,
+            commands::rollback_whole_plan,
+            commands::query_cli_logs,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
