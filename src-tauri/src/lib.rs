@@ -1,6 +1,7 @@
 pub mod cli_explain;
 pub mod git;
 pub mod models;
+pub mod sim;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
