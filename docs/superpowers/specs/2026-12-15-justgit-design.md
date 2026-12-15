@@ -37,7 +37,7 @@ JustGit 面向**日常高频使用 Git，但不想背命令、不想系统学习
 - 不自己实现 Git 底层存储内核（全部通过封装本地 Git CLI 完成）。
 - 不做 AI 自动修改代码或自动帮用户决策解决代码冲突。
 - 不做跨多个独立仓库的分布式事务操作。
-- 不提供托管平台（GitHub/GitLab）的 PR Review、Issue 管理等平台专属功能（聚焦本地 Git 操作与基础远端同步）。
+- ~~不提供托管平台（GitHub/GitLab）的 PR Review、Issue 管理等平台专属功能（聚焦本地 Git 操作与基础远端同步）。~~ **2026-12-15 更新：GitHub PR 生命周期（含 `gh` 账号管理）已纳入范围，见 [2026-12-15-github-pr-design.md](2026-12-15-github-pr-design.md)；Issue 与 Actions 仍为非目标，GitLab 等其他平台仍不支持。**
 
 ### 2.3 反目标（Anti-goals）
 
