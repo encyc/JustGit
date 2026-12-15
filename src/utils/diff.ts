@@ -153,3 +153,52 @@ export function sideBySideRows(hunk: DiffHunk): SideBySideRow[] {
   flush();
   return rows;
 }
+
+export type OverviewMarkerType = "add" | "del" | "change";
+
+export interface OverviewMarker {
+  startLine: number;
+  endLine: number;
+  type: OverviewMarkerType;
+}
+
+/** Build new-file line markers for the overview ruler from parsed diff hunks. */
+export function buildOverviewMarkers(parsed: ParsedDiff): OverviewMarker[] {
+  const lineTypes = new Map<number, OverviewMarkerType>();
+  const mergeType = (
+    existing: OverviewMarkerType | undefined,
+    incoming: OverviewMarkerType
+  ): OverviewMarkerType => {
+    if (!existing) return incoming;
+    if (existing === incoming) return existing;
+    return "change";
+  };
+
+  for (const hunk of parsed.hunks) {
+    let cursor = Math.max(1, hunk.newStart || 1);
+    for (const line of hunk.lines) {
+      if (line.type === "add") {
+        const lineNo = Math.max(1, line.newLine ?? cursor);
+        lineTypes.set(lineNo, mergeType(lineTypes.get(lineNo), "add"));
+        cursor = lineNo + 1;
+      } else if (line.type === "del") {
+        const lineNo = Math.max(1, cursor);
+        lineTypes.set(lineNo, mergeType(lineTypes.get(lineNo), "del"));
+      } else if (line.type === "context") {
+        cursor = Math.max(cursor, (line.newLine ?? cursor) + 1);
+      }
+    }
+  }
+
+  const sorted = Array.from(lineTypes.entries()).sort((a, b) => a[0] - b[0]);
+  const markers: OverviewMarker[] = [];
+  for (const [line, type] of sorted) {
+    const last = markers[markers.length - 1];
+    if (last && last.type === type && line <= last.endLine + 1) {
+      last.endLine = line;
+    } else {
+      markers.push({ startLine: line, endLine: line, type });
+    }
+  }
+  return markers;
+}

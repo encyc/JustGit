@@ -275,6 +275,7 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
         OperationKind::StashPush {
             message,
             include_untracked,
+            files,
         } => {
             let mut args = vec!["stash".to_string(), "push".to_string()];
             let mut flags = Vec::new();
@@ -286,6 +287,10 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 args.push("-m".to_string());
                 args.push(msg_text.clone());
                 flags.push(flag("-m", msg("cli.commit.flagM")));
+            }
+            if !files.is_empty() {
+                args.push("--".to_string());
+                args.extend(files.iter().cloned());
             }
             OperationExplanation {
                 title: msg("cli.stashPush.title"),
@@ -317,6 +322,46 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                     vec!["stash".to_string(), "pop".to_string(), refname],
                     msg("cli.stashPop.summary"),
                     vec![],
+                )],
+            }
+        }
+        OperationKind::Stage { files } => {
+            let mut args = vec!["add".to_string(), "--".to_string()];
+            args.extend(files.iter().cloned());
+            OperationExplanation {
+                title: msg("cli.stage.title").param("count", files.len()),
+                consequence: msg("cli.stage.consequence"),
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(args, msg("cli.stage.summary"), vec![])],
+            }
+        }
+        OperationKind::Unstage { files } => {
+            let mut args = vec!["reset".to_string(), "--".to_string()];
+            args.extend(files.iter().cloned());
+            OperationExplanation {
+                title: msg("cli.unstage.title").param("count", files.len()),
+                consequence: msg("cli.unstage.consequence"),
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(args, msg("cli.unstage.summary"), vec![])],
+            }
+        }
+        OperationKind::Discard { files } => {
+            let mut args = vec![
+                "restore".to_string(),
+                "--source=HEAD".to_string(),
+                "--staged".to_string(),
+                "--worktree".to_string(),
+                "--".to_string(),
+            ];
+            args.extend(files.iter().cloned());
+            OperationExplanation {
+                title: msg("cli.discard.title").param("count", files.len()),
+                consequence: msg("cli.discard.consequence"),
+                reversibility: Reversibility::Destructive,
+                commands: vec![spec(
+                    args,
+                    msg("cli.discard.summary"),
+                    vec![flag("--worktree", msg("cli.discard.flagWorktree"))],
                 )],
             }
         }

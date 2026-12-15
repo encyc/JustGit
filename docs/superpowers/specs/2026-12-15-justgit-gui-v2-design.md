@@ -134,7 +134,7 @@ v1 GUI 实现了多项目标签与五区工作台，但实际使用中暴露出�
   - `ChangesSection`：单行 commit message 输入（⌘/Ctrl+Enter 提交）、主按钮「提交到 <branch>」（预检后立即执行）、次按钮「加入计划」、按目录分组的可折叠文件树（复选框、文件图标与 M/A/D/U 状态色，点击文件打开 Diff 标签）；
   - `GitGraph`：可折叠（状态存 `localStorage` `justgit:graph-collapsed`）；紧凑 26px 行高、左侧竖向泳道、选中 commit 蓝色高亮、分支/预览徽标、行下内联展开按目录分组的修改文件树（点击文件打开 Diff）；分支聚焦淡化不可达提交；展开文件面板位于 SVG 竖条右侧，无固定高度/最大最小值，随文件树内容自适应；
   - 可折叠「远端 / Stash」：远端选择、Fetch/Pull/Push、远端分支列表、Stash 说明输入与 Stash Push、Stash 列表（Apply / Pop / Drop）。
-- 中央编辑器区：`EditorTabs` 文件标签栏（打开多个 Diff 标签，可切换/关闭）、`DiffViewer` 面包屑 + 范围切换（仅 Diff 区域 / 整个文件）+ Inline / Side by Side 切换 + VSCode 风格行号/红绿行；未选中文件显示居中的编辑器空态提示。
+- 中央编辑器区：`EditorTabs` 文件标签栏（打开多个 Diff 标签，可切换/关闭）、`DiffViewer` 面包屑 + 范围切换（仅 Diff 区域 / 整个文件）+ Inline / Side by Side 切换 + 文件预览开关 + VSCode 风格行号/红绿行；未选中文件显示居中的编辑器空态提示。
 - 右侧 320px 计划队列侧栏保持可收起/窄屏浮层；底部 22px 状态栏显示当前分支、worktree、计划数量、语言与主题；CLI 日志抽屉保留。
 - 主题色板切换为 VSCode Dark Modern / Light Modern（中性灰底 + 蓝色 accent `#0078d4` / `#005fb8`，选中行、Diff 行与滚动条颜色随主题适配）。
 - WIP 提交表单从图谱内联迁移到 Changes 区；点击 commit 仍在行下展开文件树；点击文件在编辑器标签中打开 Diff。
@@ -150,11 +150,19 @@ v1 GUI 实现了多项目标签与五区工作台，但实际使用中暴露出�
 | Worktree | 切换查看此 Worktree；合并分支到此 Worktree 的分支…；复制路径；移除此 Worktree（加入计划，主 Worktree 禁用） |
 | 本地分支 | 聚焦/取消聚焦；切换到此分支…（非当前且未被检出）；合并此分支到当前分支 / main…；合并其他分支到本分支…；新建 Worktree 使用此分支…（已检出禁用）；从此分支新建分支…；复制分支名；删除分支（加入计划，当前/已检出禁用） |
 | 图谱 Commit | 查看/收起修改文件；从此提交新建分支…；复制 Commit Hash；复制提交说明 |
-| Changes 文件 | 查看 Diff；勾选/取消勾选以提交；复制文件路径 |
+| Changes 文件 | 查看 Diff；勾选/取消勾选以提交；暂存/取消暂存（Stage/Unstage）；Stash 此文件；放弃此文件的更改（确认弹窗，危险项）；复制文件路径 |
 | 远端分支 | 基于此创建本地分支…；复制远端分支名；复制 Hash |
 | Stash | 应用 Stash；弹出 Stash；复制 Stash 说明；删除 Stash（危险项） |
 
-所有上下文动作复用既有计划/模拟/模态框能力：新建分支预填 `startPoint`，新建 Worktree 预填分支并关闭「同时创建分支」，合并预填来源/目标分支。
+所有上下文动作复用既有计划/模拟/模态框能力：新建分支预填 `startPoint`，新建 Worktree 预填分支并关闭「同时创建分支」，合并预填来源/目标分支。Changes 文件行悬停时还直接显示 Stage/Unstage、Stash、Discard 三个快捷图标。
+
+### 3.9 文件预览条（File Preview Pane）
+
+- Diff 查看器工具栏新增「预览」开关，打开后在工作区右侧显示可折叠的文件预览面板（`FilePreviewPane`）。
+- 内容来源于完整文件（WIP 读工作区文件，Commit 读 `git cat-file -p <hash>:<path>`），不依赖 Diff hunk。
+- 按扩展名渲染：Markdown（标题/粗斜体/行内代码/代码块/列表/引用/表格/链接）、JSON/JSONL 格式化、CSV/TSV 表格；其余文本显示带行号源码。
+- 支持缩放（70%–180% 与重置）、关闭按钮；二进制、缺失文件与空文件有明确提示。
+- Diff 内容右侧常驻变更概览条（`DiffOverviewBar`）：按文件总行数定位，绿色=新增、红色=删除、黄色=修改；半透明滑块显示当前滚动视口在文件中的位置，点击或拖动概览条跳转；悬浮标题显示当前可见行范围。
 
 ---
 

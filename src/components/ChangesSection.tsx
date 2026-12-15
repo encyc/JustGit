@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Archive,
   Check,
   ChevronDown,
   ChevronRight,
@@ -7,6 +8,9 @@ import {
   Folder,
   FolderOpen,
   ListPlus,
+  Minus,
+  Plus,
+  RotateCcw,
 } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
@@ -17,7 +21,7 @@ import {
   useContextMenu,
   type ContextMenuItem,
 } from "./ContextMenu";
-import type { FileStatusEntry } from "../types/git";
+import type { FileStatusEntry, OperationKind } from "../types/git";
 
 function isExternallyStaged(entry: {
   indexStatus: string;
@@ -67,6 +71,7 @@ export function ChangesSection() {
   const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
+  const [pendingDiscard, setPendingDiscard] = useState<string | null>(null);
   const {
     menu: contextMenu,
     open: openContextMenu,
@@ -90,6 +95,43 @@ export function ChangesSection() {
 
   const canCommit =
     !!activeWorktreePath && selectedFiles.length > 0 && message.trim().length > 0;
+
+  const runFileOperation = async (kind: OperationKind) => {
+    if (!activeWorktreePath) return;
+    await executeNow({
+      id: crypto.randomUUID(),
+      worktreePath: activeWorktreePath,
+      kind,
+    });
+  };
+
+  const clearSelectedIfMatches = (path: string) => {
+    if (selectedFile?.source === "wip" && selectedFile.path === path) {
+      selectFile(null);
+    }
+  };
+
+  const handleStageFile = async (path: string, staged: boolean) => {
+    await runFileOperation(
+      staged ? { type: "unstage", files: [path] } : { type: "stage", files: [path] }
+    );
+  };
+
+  const handleStashFile = async (path: string) => {
+    await runFileOperation({
+      type: "stashPush",
+      message: null,
+      includeUntracked: true,
+      files: [path],
+    });
+    clearSelectedIfMatches(path);
+  };
+
+  const handleDiscardFile = async (path: string) => {
+    setPendingDiscard(null);
+    await runFileOperation({ type: "discard", files: [path] });
+    clearSelectedIfMatches(path);
+  };
 
   const toggleFile = (path: string) => {
     setSelectedFiles((prev) =>
@@ -242,6 +284,7 @@ export function ChangesSection() {
                     selectedFile?.source === "wip" &&
                     selectedFile.path === file.path;
                   const checked = selectedFiles.includes(file.path);
+                  const staged = isExternallyStaged(file);
                   return (
                     <div
                       key={`file-${node.path}`}
@@ -265,16 +308,37 @@ export function ChangesSection() {
                             onSelect: () => toggleFile(file.path),
                           },
                           {
+                            id: "stage-toggle",
+                            label: staged
+                              ? t("menu.file.unstage")
+                              : t("menu.file.stage"),
+                            disabled: !activeWorktreePath,
+                            onSelect: () => void handleStageFile(file.path, staged),
+                          },
+                          {
+                            id: "stash-file",
+                            label: t("menu.file.stash"),
+                            disabled: !activeWorktreePath,
+                            onSelect: () => void handleStashFile(file.path),
+                          },
+                          {
                             id: "copy-path",
                             label: t("menu.copyFilePath"),
-                            separatorBefore: true,
                             onSelect: () => copyText(file.path),
+                          },
+                          {
+                            id: "discard-file",
+                            label: t("menu.file.discard"),
+                            danger: true,
+                            separatorBefore: true,
+                            disabled: !activeWorktreePath,
+                            onSelect: () => setPendingDiscard(file.path),
                           },
                         ];
                         openContextMenu(e, items);
                       }}
                       style={{ paddingLeft: 8 + depth * 12 }}
-                      className={`h-[22px] pr-2 flex items-center gap-1.5 text-[12px] cursor-pointer select-none ${
+                      className={`group h-[22px] pr-2 flex items-center gap-1.5 text-[12px] cursor-pointer select-none ${
                         active
                           ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]"
                           : "text-ink hover:bg-elevated"
@@ -295,6 +359,53 @@ export function ChangesSection() {
                         style={{ color: statusColor(letter) }}
                       />
                       <span className="truncate flex-1">{node.name}</span>
+                      <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+                        <button
+                          type="button"
+                          title={staged ? t("menu.file.unstage") : t("menu.file.stage")}
+                          aria-label={
+                            staged ? t("menu.file.unstage") : t("menu.file.stage")
+                          }
+                          disabled={!activeWorktreePath}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleStageFile(file.path, staged);
+                          }}
+                          className="p-0.5 rounded-[2px] text-ink-dim hover:text-ink hover:bg-surface disabled:opacity-30 cursor-pointer"
+                        >
+                          {staged ? (
+                            <Minus className="w-3 h-3" />
+                          ) : (
+                            <Plus className="w-3 h-3" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          title={t("menu.file.stash")}
+                          aria-label={t("menu.file.stash")}
+                          disabled={!activeWorktreePath}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleStashFile(file.path);
+                          }}
+                          className="p-0.5 rounded-[2px] text-ink-dim hover:text-ink hover:bg-surface disabled:opacity-30 cursor-pointer"
+                        >
+                          <Archive className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title={t("menu.file.discard")}
+                          aria-label={t("menu.file.discard")}
+                          disabled={!activeWorktreePath}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPendingDiscard(file.path);
+                          }}
+                          className="p-0.5 rounded-[2px] text-ink-dim hover:text-danger hover:bg-surface disabled:opacity-30 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                        </button>
+                      </div>
                       <span
                         className="font-mono text-[11px] shrink-0"
                         style={{ color: statusColor(letter) }}
@@ -311,6 +422,36 @@ export function ChangesSection() {
         </div>
       )}
       <ContextMenuHost menu={contextMenu} onClose={closeContextMenu} />
+
+      {pendingDiscard && (
+        <div
+          data-testid="discard-confirm"
+          className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
+        >
+          <div className="bg-surface border border-subtle rounded-md max-w-md w-full p-5 space-y-3 shadow-2xl">
+            <h3 className="text-sm font-semibold text-ink">
+              {t("changes.discardTitle")}
+            </h3>
+            <p className="text-xs text-ink-muted leading-relaxed break-all">
+              {t("changes.discardBody", { path: pendingDiscard })}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setPendingDiscard(null)}
+                className="px-3 h-7 rounded-[2px] text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                onClick={() => void handleDiscardFile(pendingDiscard)}
+                className="px-3 h-7 rounded-[2px] text-xs bg-danger hover:brightness-110 text-white font-medium cursor-pointer"
+              >
+                {t("changes.discardConfirm")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

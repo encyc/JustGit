@@ -59,6 +59,17 @@ pub enum OperationKind {
     StashPush {
         message: Option<String>,
         include_untracked: bool,
+        #[serde(default)]
+        files: Vec<String>,
+    },
+    Stage {
+        files: Vec<String>,
+    },
+    Unstage {
+        files: Vec<String>,
+    },
+    Discard {
+        files: Vec<String>,
     },
     StashApply {
         index: u32,

@@ -62,7 +62,11 @@ export type OperationKind =
       type: "stashPush";
       message?: string | null;
       includeUntracked: boolean;
+      files?: string[];
     }
+  | { type: "stage"; files: string[] }
+  | { type: "unstage"; files: string[] }
+  | { type: "discard"; files: string[] }
   | { type: "stashApply"; index: number }
   | { type: "stashPop"; index: number }
   | { type: "stashDrop"; index: number };
@@ -131,6 +135,12 @@ export interface RemoteBranchInfo {
   remote: string;
   branch: string;
   headOid: string;
+}
+
+export interface FileContentPreview {
+  exists: boolean;
+  binary: boolean;
+  content: string | null;
 }
 
 export interface StashEntry {

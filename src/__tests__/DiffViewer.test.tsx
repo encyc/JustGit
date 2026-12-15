@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { DiffViewer } from "../components/DiffViewer";
 import { useJustGitStore } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
@@ -14,6 +14,8 @@ vi.mock("../api/tauri", () => ({
   getFileDiff: vi.fn(),
   getCommitFiles: vi.fn(),
   getCommitDiff: vi.fn(),
+  getWorktreeFileContent: vi.fn(),
+  getCommitFileContent: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -167,6 +169,86 @@ describe("DiffViewer", () => {
         true
       )
     );
+  });
+
+  it("renders the change overview bar with markers and scroll viewport thumb", async () => {
+    vi.mocked(tauriApi.getWorktreeFileContent).mockResolvedValue({
+      exists: true,
+      binary: false,
+      content: Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n"),
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "a.ts" },
+    });
+    render(<DiffViewer />);
+    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+
+    const overview = await screen.findByTestId("diff-overview");
+    const markers = within(overview).getAllByTestId("diff-overview-marker");
+    expect(markers.length).toBeGreaterThan(0);
+    expect(markers.some((m) => m.getAttribute("data-marker-type") === "change")).toBe(true);
+    expect(markers[0].style.top).toBe("10%");
+
+    const scroller = screen.getByTestId("diff-scroll-container");
+    Object.defineProperty(scroller, "scrollHeight", {
+      value: 1000,
+      configurable: true,
+    });
+    Object.defineProperty(scroller, "clientHeight", {
+      value: 200,
+      configurable: true,
+    });
+    scroller.scrollTop = 400;
+    fireEvent.scroll(scroller);
+
+    const thumb = screen.getByTestId("diff-overview-thumb");
+    expect(thumb.style.top).toBe("40%");
+    expect(thumb.style.height).toBe("20%");
+    expect(overview).toHaveAttribute("aria-valuenow", "5");
+
+    vi.spyOn(overview, "getBoundingClientRect").mockReturnValue({
+      top: 0,
+      left: 0,
+      bottom: 100,
+      right: 18,
+      width: 18,
+      height: 100,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    fireEvent.mouseDown(overview, { clientY: 50 });
+    expect(scroller.scrollTop).toBe(400);
+  });
+
+  it("opens and closes the file preview pane for commit files", async () => {
+    vi.mocked(tauriApi.getCommitFileContent).mockResolvedValue({
+      exists: true,
+      binary: false,
+      content: "# Preview Title\n\nHello **world**\n",
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "commit", hash: "bbb2222cccc", path: "a.md" },
+    });
+    render(<DiffViewer />);
+    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+
+    const toggle = screen.getByRole("button", { name: "预览" });
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(tauriApi.getCommitFileContent).toHaveBeenCalledWith(
+        "/repo",
+        "bbb2222cccc",
+        "a.md"
+      )
+    );
+    expect(screen.getByTestId("file-preview-pane")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Preview Title" })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("关闭预览"));
+    expect(screen.queryByTestId("file-preview-pane")).not.toBeInTheDocument();
   });
 
   it("handles binary and empty diffs", async () => {

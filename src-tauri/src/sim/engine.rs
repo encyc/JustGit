@@ -768,18 +768,33 @@ impl SimulationEngine {
             OperationKind::StashPush {
                 message,
                 include_untracked,
+                files,
             } => {
                 let Some(wt) = state.worktrees.get(&wt_key).cloned() else {
                     return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 };
-                if wt.dirty_files.is_empty() {
+                let matching: Vec<String> = if files.is_empty() {
+                    wt.dirty_files.iter().cloned().collect()
+                } else {
+                    files
+                        .iter()
+                        .filter(|f| wt.dirty_files.contains(*f))
+                        .cloned()
+                        .collect()
+                };
+                if matching.is_empty() {
                     return Ok(invalid_step(op, explanation, msg("sim.stash.nothing")));
+                }
+                if let Some(wt_mut) = state.worktrees.get_mut(&wt_key) {
+                    for f in &matching {
+                        wt_mut.dirty_files.remove(f);
+                    }
                 }
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
                     message: msg("sim.stash.push")
-                        .param("count", wt.dirty_files.len())
+                        .param("count", matching.len())
                         .param(
                             "message",
                             message.clone().unwrap_or_default(),
@@ -788,6 +803,81 @@ impl SimulationEngine {
                             "includeUntracked",
                             if *include_untracked { "true" } else { "false" },
                         ),
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+
+            OperationKind::Stage { files } => {
+                if files.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.stage.noFiles")));
+                }
+                let Some(wt) = state.worktrees.get(&wt_key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                let matching = files
+                    .iter()
+                    .filter(|f| wt.dirty_files.contains(*f))
+                    .count();
+                if matching == 0 {
+                    return Ok(invalid_step(op, explanation, msg("sim.stage.nothing")));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.stage.ready").param("count", matching),
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+
+            OperationKind::Unstage { files } => {
+                if files.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.unstage.noFiles")));
+                }
+                if !state.worktrees.contains_key(&wt_key) {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.unstage.ready").param("count", files.len()),
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+
+            OperationKind::Discard { files } => {
+                if files.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.discard.noFiles")));
+                }
+                let Some(wt) = state.worktrees.get(&wt_key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                for file in files {
+                    if !wt.dirty_files.contains(file) {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.discard.notDirty").param("file", file),
+                        ));
+                    }
+                }
+                if let Some(wt_mut) = state.worktrees.get_mut(&wt_key) {
+                    for f in files {
+                        wt_mut.dirty_files.remove(f);
+                    }
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.discard.warning").param("count", files.len()),
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
