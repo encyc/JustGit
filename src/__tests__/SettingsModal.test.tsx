@@ -78,6 +78,9 @@ function Harness({ tab = "appearance" }: { tab?: SettingsTab }) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
+  vi.mocked(tauriApi.getSettingsPath).mockResolvedValue(
+    "/home/me/.justgit/settings.json"
+  );
   useJustGitStore.setState({
     activeView: "workspace",
     repoPath: "/repo",
@@ -213,6 +216,38 @@ describe("SettingsModal", () => {
       expect(screen.getByTestId("settings-error")).toBeInTheDocument()
     );
     expect(screen.queryByTestId("worktree-saved")).not.toBeInTheDocument();
+  });
+
+  it("shows git version and settings path, and restores global defaults after confirmation", async () => {
+    vi.mocked(tauriApi.getSettingsPath).mockResolvedValue(
+      "/Users/me/.justgit/settings.json"
+    );
+    useJustGitStore.setState({
+      gitVersion: { major: 2, minor: 54, patch: 0, raw: "git version 2.54.0" },
+      settings: {
+        ...DEFAULT_SETTINGS,
+        global: {
+          ...DEFAULT_SETTINGS.global,
+          theme: "dark",
+          cliLogLimit: 500,
+        },
+      },
+    });
+    render(<Harness tab="about" />);
+    expect(screen.getByText("2.54.0")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByText("/Users/me/.justgit/settings.json")
+      ).toBeInTheDocument()
+    );
+    expect(screen.getByText("0.1.0")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
+    fireEvent.click(screen.getByRole("button", { name: "确认恢复" }));
+    await waitFor(() => expect(tauriApi.saveSettings).toHaveBeenCalled());
+    expect(useJustGitStore.getState().settings.global).toEqual(
+      DEFAULT_SETTINGS.global
+    );
   });
 
   it("closes on Escape and on overlay click", () => {

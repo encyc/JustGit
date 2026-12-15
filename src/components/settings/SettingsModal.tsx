@@ -18,6 +18,7 @@ import { DiffTab } from "./DiffTab";
 import { GitTab } from "./GitTab";
 import { LogsTab } from "./LogsTab";
 import { WorktreeTab } from "./WorktreeTab";
+import { AboutTab } from "./AboutTab";
 
 export type SettingsTab =
   | "appearance"
@@ -163,6 +164,7 @@ export function SettingsModal({
               {effectiveTab === "diff" && <DiffTab />}
               {effectiveTab === "git" && <GitTab />}
               {effectiveTab === "logs" && <LogsTab />}
+              {effectiveTab === "about" && <AboutTab />}
               {effectiveTab === "project.worktree" && hasProject && (
                 <WorktreeTab />
               )}
