@@ -1,3 +1,4 @@
+pub mod cherrypick;
 pub mod cli_explain;
 pub mod commands;
 pub mod conflict;
@@ -50,6 +51,8 @@ pub fn run() {
             commands::continue_plan,
             commands::abort_current_step,
             commands::rollback_whole_plan,
+            commands::analyze_cherry_pick,
+            commands::find_cherry_pick_equivalents,
             commands::query_cli_logs,
             commands::github::gh_status,
             commands::github::gh_auth_status,

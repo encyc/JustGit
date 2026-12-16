@@ -148,6 +148,14 @@ impl VirtualRepoState {
         }
     }
 
+    /// A `--no-commit` pick leaves its changes staged: from here on the
+    /// worktree is dirty for every later step.
+    pub fn mark_dirty(&mut self, key: &Path, files: impl IntoIterator<Item = String>) {
+        if let Some(wt) = self.worktrees.get_mut(key) {
+            wt.dirty_files.extend(files);
+        }
+    }
+
     /// A predicted conflict or an invalid step halts the rest of the plan.
     pub fn record_step_status(&mut self, status: StepStatus) {
         match status {

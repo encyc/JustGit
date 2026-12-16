@@ -27,6 +27,50 @@ pub enum UndoKind {
     BranchSwitch,
     Merge,
     WorktreeAdd,
+    /// Rewound like a merge: the worktree was clean, so `reset --hard` loses
+    /// nothing the user had before the step.
+    CherryPick,
+}
+
+/// Where a running cherry-pick stopped. `cursor` is the pick in progress (or
+/// the next one to run), `skipped` the picks dropped as empty so far.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CherryPickRun {
+    pub cursor: usize,
+    pub skipped: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum CherryPickCommitStatus {
+    Pending,
+    Applied,
+    Conflicted,
+    /// Came out empty and was dropped.
+    Skipped,
+    /// Applied with `--no-commit`: staged, no commit made.
+    Staged,
+}
+
+/// A completed cherry-pick step kept for the result view: the only trace of
+/// its per-commit mapping once later steps have run.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CompletedCherryPick {
+    pub target_branch: String,
+    pub commits: Vec<CherryPickCommitState>,
+}
+
+/// How one picked commit fared, for the progress line and the result view.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CherryPickCommitState {
+    pub hash: String,
+    pub subject: String,
+    pub status: CherryPickCommitStatus,
+    #[serde(default)]
+    pub new_hash: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -56,6 +100,14 @@ pub struct ExecutionJournal {
     pub active_target_branch: Option<String>,
     pub active_squash_message: Option<String>,
     pub active_merge_strategy: Option<MergeStrategy>,
+    #[serde(default)]
+    pub active_cherry_pick: Option<CherryPickRun>,
+    /// The per-commit outcome of the cherry-pick step that paused or finished.
+    #[serde(default)]
+    pub cherry_pick_progress: Option<Vec<CherryPickCommitState>>,
+    /// The most recent completed cherry-pick step, kept until the plan ends.
+    #[serde(default)]
+    pub completed_cherry_pick: Option<CompletedCherryPick>,
     pub undo_records: Vec<StepUndoRecord>,
     #[serde(default, deserialize_with = "deserialize_message_option")]
     pub error_message: Option<Message>,

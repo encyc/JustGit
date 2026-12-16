@@ -149,4 +149,59 @@ describe("PlanSidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply Plan (1)" }));
     await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
   });
+
+  it("shows cherry-pick commit order, edited message, and simulation warnings", () => {
+    useJustGitStore.setState({
+      planQueue: [
+        {
+          id: "cp-1",
+          worktreePath: "/repo",
+          kind: {
+            type: "cherryPick",
+            commits: ["bbbb2222", "cccc3333"],
+            targetBranch: "main",
+            mainlineParent: null,
+            noCommit: false,
+            message: "feat: picked",
+            keepEmpty: false,
+          },
+        },
+      ],
+      simulation: {
+        fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+        canApply: true,
+        virtualCommits: [],
+        virtualRefs: {},
+        steps: [
+          {
+            opId: "cp-1",
+            status: "warning",
+            message: {
+              code: "sim.cherryPick.ready",
+              params: { count: "2", targetBranch: "main", files: "2" },
+            },
+            warnings: [
+              { code: "sim.cherryPick.gapWarning", params: { count: "1" } },
+              { code: "sim.cherryPick.emptySkipped", params: { count: "1" } },
+            ],
+            predictedConflicts: [],
+            diffSummary: [],
+            explanation: {
+              title: { code: "cli.cherryPick.title", params: { count: "2", target: "main" } },
+              consequence: { code: "cli.cherryPick.consequence", params: { target: "main" } },
+              reversibility: "safe",
+              commands: [],
+            },
+          },
+        ],
+      },
+    });
+    render(<PlanSidebar />);
+
+    expect(screen.getByText(/提交顺序：bbbb222 → cccc333/)).toBeInTheDocument();
+    expect(screen.getByText(/feat: picked/)).toBeInTheDocument();
+    expect(screen.getByText("提示")).toBeInTheDocument();
+    expect(screen.getByText(/执行时将跳过（空提交）/)).toBeInTheDocument();
+    expect(screen.getByText(/可能存在依赖遗漏/)).toBeInTheDocument();
+  });
 });

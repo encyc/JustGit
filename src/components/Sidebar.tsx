@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Cherry,
   ChevronDown,
   ChevronRight,
   Cloud,
@@ -81,6 +82,7 @@ function abbreviatePath(path: string): string {
 interface SidebarProps {
   onOpenBranchCreate?: (startPoint?: string) => void;
   onOpenMerge?: (sourceBranch?: string, targetBranch?: string) => void;
+  onOpenCherryPick?: (commits?: string[], sourceBranch?: string) => void;
   onOpenWorktreeAdd?: (branch?: string) => void;
   onOpenSettings?: () => void;
   onOpenGithubSettings?: () => void;
@@ -89,6 +91,7 @@ interface SidebarProps {
 export function Sidebar({
   onOpenBranchCreate,
   onOpenMerge,
+  onOpenCherryPick,
   onOpenWorktreeAdd,
   onOpenSettings,
   onOpenGithubSettings,
@@ -204,6 +207,14 @@ export function Sidebar({
             className={iconBtn}
           >
             <GitMerge className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => onOpenCherryPick?.()}
+            title={t("top.cherryPick")}
+            aria-label={t("top.cherryPick")}
+            className={iconBtn}
+          >
+            <Cherry className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onOpenWorktreeAdd?.()}
@@ -486,6 +497,11 @@ export function Sidebar({
                       }
                       items.push(
                         {
+                          id: "cherry-pick",
+                          label: t("menu.branch.cherryPick"),
+                          onSelect: () => onOpenCherryPick?.(undefined, b.name),
+                        },
+                        {
                           id: "new-worktree",
                           label: t("menu.branch.newWorktree"),
                           disabled: !!b.checkedOutIn || isCurrent,
@@ -624,7 +640,10 @@ export function Sidebar({
         <ChangesSection />
 
         <section className="border-b border-subtle">
-          <GitGraph onOpenBranchCreate={onOpenBranchCreate} />
+          <GitGraph
+            onOpenBranchCreate={onOpenBranchCreate}
+            onOpenCherryPick={onOpenCherryPick}
+          />
         </section>
 
         <section className="p-1.5">

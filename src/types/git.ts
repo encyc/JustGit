@@ -79,7 +79,47 @@ export type OperationKind =
   | { type: "discard"; files: string[] }
   | { type: "stashApply"; index: number }
   | { type: "stashPop"; index: number }
-  | { type: "stashDrop"; index: number };
+  | { type: "stashDrop"; index: number }
+  | {
+      type: "cherryPick";
+      commits: string[];
+      targetBranch: string;
+      mainlineParent?: number | null;
+      noCommit?: boolean;
+      message?: string | null;
+      keepEmpty?: boolean;
+    };
+
+export type CherryPickSource =
+  | { mode: "branch"; reference: string }
+  | { mode: "commits"; hashes: string[] };
+
+export type CherryPickInclusion = "alreadyIncluded" | "notIncluded";
+
+export interface CherryPickParent {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  /** Branch-relative name (`main~3`), empty when no local branch reaches it. */
+  name: string;
+}
+
+export interface CherryPickCommitInfo {
+  hash: string;
+  shortHash: string;
+  parents: CherryPickParent[];
+  subject: string;
+  author: string;
+  date: string;
+  inclusion: CherryPickInclusion;
+}
+
+export interface CherryPickAnalysis {
+  /** Display order, newest first. */
+  commits: CherryPickCommitInfo[];
+  /** Full ids in the order they are applied: ancestors first. */
+  applyOrder: string[];
+}
 
 export interface GitOperation {
   id: string;
@@ -230,6 +270,8 @@ export interface StepSimulation {
   opId: string;
   status: StepStatus;
   message: Message;
+  /** Cautions beyond `message` (skipped picks, gaps between picks). */
+  warnings?: Message[];
   predictedConflicts: string[];
   diffSummary: FileDiffStat[];
   createdCommitHash?: string | null;
@@ -253,6 +295,20 @@ export type ExecutionState =
   | "failed"
   | "recovery";
 
+export type CherryPickCommitStatus =
+  | "pending"
+  | "applied"
+  | "conflicted"
+  | "skipped"
+  | "staged";
+
+export interface CherryPickCommitState {
+  hash: string;
+  subject: string;
+  status: CherryPickCommitStatus;
+  newHash?: string | null;
+}
+
 export interface ExecutionSnapshot {
   sessionId: string;
   state: ExecutionState;
@@ -263,6 +319,8 @@ export interface ExecutionSnapshot {
   errorMessage?: Message | null;
   errorDetail?: string | null;
   warnings: Message[];
+  cherryPickProgress?: CherryPickCommitState[] | null;
+  cherryPickTarget?: string | null;
 }
 
 /** What a write operation returns: the execution state plus everything the

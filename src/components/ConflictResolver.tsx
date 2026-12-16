@@ -67,10 +67,18 @@ export function ConflictResolver() {
     );
   };
 
+  // A cherry-pick sequence can stop again on a later commit within the same
+  // journal step: the conflicted files and their stages change without the
+  // index moving, so the stop itself is part of the reload key.
+  const conflictedKey = (execution?.conflictedFiles ?? []).join("|");
+  const conflictedCommit =
+    execution?.cherryPickProgress?.find((p) => p.status === "conflicted")
+      ?.hash ?? "";
+  const conflictStamp = `${execution?.currentIndex ?? 0}:${conflictedKey}:${conflictedCommit}`;
   useEffect(() => {
     void loadConflicts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [worktreePath, execution?.currentIndex, execution?.sessionId]);
+  }, [worktreePath, execution?.sessionId, conflictStamp]);
 
   useEffect(() => {
     if (!worktreePath || !selectedFile) {
@@ -82,7 +90,7 @@ export function ConflictResolver() {
       setStages(st);
       setResultText(st.working ?? st.current ?? st.incoming ?? "");
     });
-  }, [worktreePath, selectedFile]);
+  }, [worktreePath, selectedFile, conflictStamp]);
 
   const handleMarkResolved = async () => {
     if (!worktreePath || !selectedFile) return;
@@ -100,6 +108,12 @@ export function ConflictResolver() {
   };
 
   const allResolved = files.length === 0;
+  const cherryPickProgress = execution?.cherryPickProgress ?? null;
+  const cherryPickDone = cherryPickProgress
+    ? cherryPickProgress.filter(
+        (p) => p.status === "applied" || p.status === "skipped" || p.status === "staged"
+      ).length
+    : 0;
 
   return (
     <div className="flex flex-col h-full bg-canvas">
@@ -126,6 +140,22 @@ export function ConflictResolver() {
               count: files.length,
             })}
           </span>
+          {cherryPickProgress && cherryPickProgress.length > 0 && (
+            <span
+              data-testid="cherry-pick-conflict-progress"
+              className="text-wip/80 truncate"
+            >
+              {t("conflict.cherryPickProgress", {
+                done: cherryPickDone,
+                total: cherryPickProgress.length,
+              })}
+              {execution?.cherryPickTarget
+                ? ` · ${t("conflict.cherryPickTarget", {
+                    branch: execution.cherryPickTarget,
+                  })}`
+                : ""}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -162,6 +192,50 @@ export function ConflictResolver() {
           {...filesPane}
         >
           <div className="h-full border-r border-subtle p-2 space-y-1 overflow-y-auto bg-surface">
+            {cherryPickProgress && cherryPickProgress.length > 0 && (
+              <div
+                data-testid="cherry-pick-conflict-list"
+                className="pb-2 mb-1 border-b border-subtle space-y-1"
+              >
+                <div className="text-[11px] font-medium text-ink-muted px-2 py-1">
+                  {t("conflict.cherryPickList")}
+                </div>
+                {cherryPickProgress.map((commit) => (
+                  <div
+                    key={commit.hash}
+                    data-testid="cherry-pick-conflict-row"
+                    title={commit.subject}
+                    className={`px-2 py-1 rounded-md text-[11px] flex items-start gap-1.5 ${
+                      commit.status === "conflicted"
+                        ? "bg-wip/15 text-wip border border-wip/40"
+                        : "text-ink-muted"
+                    }`}
+                  >
+                    <span className="shrink-0 font-mono text-[10px] mt-0.5">
+                      {commit.hash.slice(0, 7)}
+                    </span>
+                    <span className="truncate flex-1 min-w-0">
+                      {commit.subject}
+                    </span>
+                    <span
+                      className={`shrink-0 text-[10px] ${
+                        commit.status === "applied"
+                          ? "text-lane-2"
+                          : commit.status === "conflicted"
+                            ? "text-wip"
+                            : commit.status === "skipped"
+                              ? "text-ink-dim"
+                              : commit.status === "staged"
+                                ? "text-lane-0"
+                                : "text-ink-dim"
+                      }`}
+                    >
+                      {t(`conflict.cherryPickStatus.${commit.status}`)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="text-[11px] font-medium text-ink-muted px-2 py-1">
               {t("conflict.fileList")}
             </div>
