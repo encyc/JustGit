@@ -14,7 +14,11 @@ import {
 } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
-import { buildFileTree, flattenTree } from "../utils/fileTree";
+import {
+  buildFileTree,
+  flattenTree,
+  type TreeNode,
+} from "../utils/fileTree";
 import { isStaged, preSelectedFiles } from "../workspace/intent";
 import { copyText } from "../utils/clipboard";
 import {
@@ -45,6 +49,8 @@ export function statusColor(letter: string): string {
   return "#e2c08d";
 }
 
+type TreeRows = { node: TreeNode<FileStatusEntry>; depth: number }[];
+
 export function ChangesSection() {
   const {
     snapshot,
@@ -65,6 +71,8 @@ export function ChangesSection() {
   const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
+  const [stagedOpen, setStagedOpen] = useState(true);
+  const [unstagedOpen, setUnstagedOpen] = useState(true);
   const [pendingDiscard, setPendingDiscard] = useState<string | null>(null);
   const {
     menu: contextMenu,
@@ -81,10 +89,18 @@ export function ChangesSection() {
     if (files.length === 0) setMessage("");
   }, [files.length]);
 
-  const tree = useMemo(() => buildFileTree(files), [files]);
-  const rows = useMemo(
-    () => flattenTree(tree, collapsedDirs),
-    [tree, collapsedDirs]
+  const stagedFiles = useMemo(() => files.filter((f) => isStaged(f)), [files]);
+  const unstagedFiles = useMemo(
+    () => files.filter((f) => !isStaged(f)),
+    [files]
+  );
+  const stagedRows = useMemo(
+    () => flattenTree(buildFileTree(stagedFiles), collapsedDirs),
+    [stagedFiles, collapsedDirs]
+  );
+  const unstagedRows = useMemo(
+    () => flattenTree(buildFileTree(unstagedFiles), collapsedDirs),
+    [unstagedFiles, collapsedDirs]
   );
 
   const canCommit =
@@ -165,6 +181,185 @@ export function ChangesSection() {
       setMessage("");
     }
   };
+
+  const renderGroupHeader = (
+    label: string,
+    count: number,
+    groupOpen: boolean,
+    onToggle: () => void
+  ) => (
+    <button
+      onClick={onToggle}
+      aria-expanded={groupOpen}
+      className="w-full h-[22px] px-2 flex items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-ink cursor-pointer"
+    >
+      {groupOpen ? (
+        <ChevronDown className="w-3.5 h-3.5 shrink-0 text-ink-dim" />
+      ) : (
+        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-ink-dim" />
+      )}
+      <span className="truncate">{label}</span>
+      <span className="text-[10px] font-normal text-ink-dim">{count}</span>
+    </button>
+  );
+
+  const renderRows = (rows: TreeRows, group: string) =>
+    rows.map(({ node, depth }) => {
+      if (node.type === "dir") {
+        const collapsed = collapsedDirs.has(node.path);
+        return (
+          <div
+            key={`${group}-dir-${node.path}`}
+            onClick={() => toggleDir(node.path)}
+            style={{ paddingLeft: 8 + depth * 12 }}
+            className="h-[22px] pr-2 flex items-center gap-1 text-[12px] text-ink-muted hover:bg-elevated cursor-pointer select-none"
+          >
+            {collapsed ? (
+              <ChevronRight className="w-3.5 h-3.5 shrink-0 text-ink-dim" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 shrink-0 text-ink-dim" />
+            )}
+            {collapsed ? (
+              <Folder className="w-3.5 h-3.5 shrink-0 text-ink-dim" />
+            ) : (
+              <FolderOpen className="w-3.5 h-3.5 shrink-0 text-ink-dim" />
+            )}
+            <span className="truncate">{node.name}</span>
+          </div>
+        );
+      }
+      const file = node.file as FileStatusEntry;
+      const letter = wipStatusLetter(file);
+      const active =
+        selectedFile?.source === "wip" && selectedFile.path === file.path;
+      const checked = selectedFiles.includes(file.path);
+      const staged = isStaged(file);
+      return (
+        <div
+          key={`${group}-file-${node.path}`}
+          data-testid="changes-file-row"
+          onClick={() => selectFile({ source: "wip", path: file.path })}
+          onContextMenu={(e) => {
+            const items: ContextMenuItem[] = [
+              {
+                id: "view-diff",
+                label: t("menu.file.viewDiff"),
+                onSelect: () => selectFile({ source: "wip", path: file.path }),
+              },
+              {
+                id: "toggle-select",
+                label: checked ? t("menu.file.unselect") : t("menu.file.select"),
+                onSelect: () => toggleFile(file.path),
+              },
+              {
+                id: "stage-toggle",
+                label: staged ? t("menu.file.unstage") : t("menu.file.stage"),
+                disabled: !activeWorktreePath,
+                onSelect: () => void handleStageFile(file.path, staged),
+              },
+              {
+                id: "stash-file",
+                label: t("menu.file.stash"),
+                disabled: !activeWorktreePath,
+                onSelect: () => void handleStashFile(file.path),
+              },
+              {
+                id: "copy-path",
+                label: t("menu.copyFilePath"),
+                onSelect: () => copyText(file.path),
+              },
+              {
+                id: "discard-file",
+                label: t("menu.file.discard"),
+                danger: true,
+                separatorBefore: true,
+                disabled: !activeWorktreePath,
+                onSelect: () => setPendingDiscard(file.path),
+              },
+            ];
+            openContextMenu(e, items);
+          }}
+          style={{ paddingLeft: 8 + depth * 12 }}
+          className={`group h-[22px] pr-2 flex items-center gap-1.5 text-[12px] cursor-pointer select-none ${
+            active
+              ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]"
+              : "text-ink hover:bg-elevated"
+          }`}
+        >
+          <input
+            type="checkbox"
+            aria-label={t("inline.selectFileAria", {
+              path: file.path,
+            })}
+            checked={checked}
+            onChange={() => toggleFile(file.path)}
+            onClick={(e) => e.stopPropagation()}
+            className="w-3 h-3 accent-lane-0 shrink-0 cursor-pointer"
+          />
+          <FileText
+            className="w-3.5 h-3.5 shrink-0"
+            style={{ color: statusColor(letter) }}
+          />
+          <span className="truncate flex-1">{node.name}</span>
+          <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+            <button
+              type="button"
+              title={staged ? t("menu.file.unstage") : t("menu.file.stage")}
+              aria-label={
+                staged ? t("menu.file.unstage") : t("menu.file.stage")
+              }
+              disabled={!activeWorktreePath}
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleStageFile(file.path, staged);
+              }}
+              className="p-0.5 rounded-[2px] text-ink-dim hover:text-ink hover:bg-surface disabled:opacity-30 cursor-pointer"
+            >
+              {staged ? (
+                <Minus className="w-3 h-3" />
+              ) : (
+                <Plus className="w-3 h-3" />
+              )}
+            </button>
+            <button
+              type="button"
+              title={t("menu.file.stash")}
+              aria-label={t("menu.file.stash")}
+              disabled={!activeWorktreePath}
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleStashFile(file.path);
+              }}
+              className="p-0.5 rounded-[2px] text-ink-dim hover:text-ink hover:bg-surface disabled:opacity-30 cursor-pointer"
+            >
+              <Archive className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              title={t("menu.file.discard")}
+              aria-label={t("menu.file.discard")}
+              disabled={!activeWorktreePath}
+              onClick={(e) => {
+                e.stopPropagation();
+                setPendingDiscard(file.path);
+              }}
+              className="p-0.5 rounded-[2px] text-ink-dim hover:text-danger hover:bg-surface disabled:opacity-30 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+            </button>
+          </div>
+          <span
+            className="font-mono text-[11px] shrink-0"
+            style={{ color: statusColor(letter) }}
+            title={file.path}
+          >
+            {letter}
+          </span>
+        </div>
+      );
+    });
+
+  const hasStagedGroup = stagedFiles.length > 0;
 
   return (
     <section
@@ -248,168 +443,30 @@ export function ChangesSection() {
               </div>
 
               <div className="border-t border-subtle/60">
-                {rows.map(({ node, depth }) => {
-                  if (node.type === "dir") {
-                    const collapsed = collapsedDirs.has(node.path);
-                    return (
-                      <div
-                        key={`dir-${node.path}`}
-                        onClick={() => toggleDir(node.path)}
-                        style={{ paddingLeft: 8 + depth * 12 }}
-                        className="h-[22px] pr-2 flex items-center gap-1 text-[12px] text-ink-muted hover:bg-elevated cursor-pointer select-none"
-                      >
-                        {collapsed ? (
-                          <ChevronRight className="w-3.5 h-3.5 shrink-0 text-ink-dim" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5 shrink-0 text-ink-dim" />
-                        )}
-                        {collapsed ? (
-                          <Folder className="w-3.5 h-3.5 shrink-0 text-ink-dim" />
-                        ) : (
-                          <FolderOpen className="w-3.5 h-3.5 shrink-0 text-ink-dim" />
-                        )}
-                        <span className="truncate">{node.name}</span>
-                      </div>
-                    );
-                  }
-                  const file = node.file as FileStatusEntry;
-                  const letter = wipStatusLetter(file);
-                  const active =
-                    selectedFile?.source === "wip" &&
-                    selectedFile.path === file.path;
-                  const checked = selectedFiles.includes(file.path);
-                  const staged = isStaged(file);
-                  return (
-                    <div
-                      key={`file-${node.path}`}
-                      data-testid="changes-file-row"
-                      onClick={() =>
-                        selectFile({ source: "wip", path: file.path })
-                      }
-                      onContextMenu={(e) => {
-                        const items: ContextMenuItem[] = [
-                          {
-                            id: "view-diff",
-                            label: t("menu.file.viewDiff"),
-                            onSelect: () =>
-                              selectFile({ source: "wip", path: file.path }),
-                          },
-                          {
-                            id: "toggle-select",
-                            label: checked
-                              ? t("menu.file.unselect")
-                              : t("menu.file.select"),
-                            onSelect: () => toggleFile(file.path),
-                          },
-                          {
-                            id: "stage-toggle",
-                            label: staged
-                              ? t("menu.file.unstage")
-                              : t("menu.file.stage"),
-                            disabled: !activeWorktreePath,
-                            onSelect: () => void handleStageFile(file.path, staged),
-                          },
-                          {
-                            id: "stash-file",
-                            label: t("menu.file.stash"),
-                            disabled: !activeWorktreePath,
-                            onSelect: () => void handleStashFile(file.path),
-                          },
-                          {
-                            id: "copy-path",
-                            label: t("menu.copyFilePath"),
-                            onSelect: () => copyText(file.path),
-                          },
-                          {
-                            id: "discard-file",
-                            label: t("menu.file.discard"),
-                            danger: true,
-                            separatorBefore: true,
-                            disabled: !activeWorktreePath,
-                            onSelect: () => setPendingDiscard(file.path),
-                          },
-                        ];
-                        openContextMenu(e, items);
-                      }}
-                      style={{ paddingLeft: 8 + depth * 12 }}
-                      className={`group h-[22px] pr-2 flex items-center gap-1.5 text-[12px] cursor-pointer select-none ${
-                        active
-                          ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]"
-                          : "text-ink hover:bg-elevated"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        aria-label={t("inline.selectFileAria", {
-                          path: file.path,
-                        })}
-                        checked={checked}
-                        onChange={() => toggleFile(file.path)}
-                        onClick={(e) => e.stopPropagation()}
-                        className="w-3 h-3 accent-lane-0 shrink-0 cursor-pointer"
-                      />
-                      <FileText
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={{ color: statusColor(letter) }}
-                      />
-                      <span className="truncate flex-1">{node.name}</span>
-                      <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-                        <button
-                          type="button"
-                          title={staged ? t("menu.file.unstage") : t("menu.file.stage")}
-                          aria-label={
-                            staged ? t("menu.file.unstage") : t("menu.file.stage")
-                          }
-                          disabled={!activeWorktreePath}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleStageFile(file.path, staged);
-                          }}
-                          className="p-0.5 rounded-[2px] text-ink-dim hover:text-ink hover:bg-surface disabled:opacity-30 cursor-pointer"
-                        >
-                          {staged ? (
-                            <Minus className="w-3 h-3" />
-                          ) : (
-                            <Plus className="w-3 h-3" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          title={t("menu.file.stash")}
-                          aria-label={t("menu.file.stash")}
-                          disabled={!activeWorktreePath}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleStashFile(file.path);
-                          }}
-                          className="p-0.5 rounded-[2px] text-ink-dim hover:text-ink hover:bg-surface disabled:opacity-30 cursor-pointer"
-                        >
-                          <Archive className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          title={t("menu.file.discard")}
-                          aria-label={t("menu.file.discard")}
-                          disabled={!activeWorktreePath}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPendingDiscard(file.path);
-                          }}
-                          className="p-0.5 rounded-[2px] text-ink-dim hover:text-danger hover:bg-surface disabled:opacity-30 cursor-pointer"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                        </button>
-                      </div>
-                      <span
-                        className="font-mono text-[11px] shrink-0"
-                        style={{ color: statusColor(letter) }}
-                        title={file.path}
-                      >
-                        {letter}
-                      </span>
-                    </div>
-                  );
-                })}
+                {hasStagedGroup && (
+                  <>
+                    {renderGroupHeader(
+                      t("changes.stagedTitle", { count: stagedFiles.length }),
+                      stagedFiles.length,
+                      stagedOpen,
+                      () => setStagedOpen((v) => !v)
+                    )}
+                    {stagedOpen && renderRows(stagedRows, "staged")}
+                    {unstagedFiles.length > 0 &&
+                      renderGroupHeader(
+                        t("changes.unstagedTitle", {
+                          count: unstagedFiles.length,
+                        }),
+                        unstagedFiles.length,
+                        unstagedOpen,
+                        () => setUnstagedOpen((v) => !v)
+                      )}
+                    {unstagedFiles.length > 0 &&
+                      unstagedOpen &&
+                      renderRows(unstagedRows, "unstaged")}
+                  </>
+                )}
+                {!hasStagedGroup && renderRows(unstagedRows, "unstaged")}
               </div>
             </>
           )}

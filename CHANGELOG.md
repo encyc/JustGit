@@ -21,7 +21,12 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
-_Nothing recorded yet._
+### Added
+
+- Staging a file now shows it in a collapsible "Staged Changes" group at the
+  top of the Changes list, with the remaining files below under "Unstaged
+  Changes". A file with both staged and unstaged edits appears in both groups;
+  when nothing is staged the list stays a single plain list.
 
 ## [0.1.3] - 2026-12-16
 

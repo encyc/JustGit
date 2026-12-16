@@ -118,7 +118,11 @@ describe("ChangesSection", () => {
 
     expect(screen.getByText("更改 (2)")).toBeInTheDocument();
     expect(screen.getByText("已选 1 / 2")).toBeInTheDocument();
-    expect(screen.getByText("src")).toBeInTheDocument();
+    // staged (b.ts) and unstaged (a.ts) changes render as separate groups
+    expect(screen.getByText("暂存的更改")).toBeInTheDocument();
+    expect(screen.getByText("未暂存的更改")).toBeInTheDocument();
+    expect(screen.getAllByText("src")).toHaveLength(2);
+    expect(screen.getByText("b.ts")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("a.ts"));
     expect(useJustGitStore.getState().selectedFile).toEqual({
@@ -133,11 +137,30 @@ describe("ChangesSection", () => {
     expect(screen.getByText("已选 2 / 2")).toBeInTheDocument();
   });
 
+  it("shows a single plain list when nothing is staged", () => {
+    useJustGitStore.setState({
+      snapshot: makeSnapshot([
+        {
+          path: "src/a.ts",
+          indexStatus: ".",
+          worktreeStatus: "M",
+          untracked: false,
+          unmerged: false,
+        },
+      ]),
+    });
+    render(<ChangesSection />);
+    expect(screen.queryByText("暂存的更改")).not.toBeInTheDocument();
+    expect(screen.queryByText("未暂存的更改")).not.toBeInTheDocument();
+    expect(screen.getByText("a.ts")).toBeInTheDocument();
+  });
+
   it("collapses directories and queues a WIP commit", () => {
     render(<ChangesSection />);
-    fireEvent.click(screen.getByText("src"));
+    fireEvent.click(screen.getAllByText("src")[0]);
     expect(screen.queryByText("a.ts")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText("src"));
+    expect(screen.queryByText("b.ts")).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByText("src")[0]);
     expect(screen.getByText("a.ts")).toBeInTheDocument();
 
     const queueBtn = screen.getByLabelText("加入计划");
