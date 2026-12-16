@@ -3,7 +3,7 @@ use crate::models::{
     CliCommandSpec, FlagExplanation, GitOperation, MergeStrategy, OperationExplanation,
     OperationKind, Reversibility,
 };
-use crate::ops::invocations;
+use crate::ops::{amend_message, invocations};
 
 fn format_display(args: &[String]) -> String {
     let quoted: Vec<String> = args
@@ -294,6 +294,60 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
             reversibility: Reversibility::Destructive,
             commands: vec![spec(&argv[0], msg("cli.stashDrop.summary"), vec![])],
         },
+        OperationKind::CherryPick {
+            commits,
+            target_branch,
+            mainline_parent,
+            no_commit,
+            message,
+            keep_empty,
+        } => {
+            let mut flags = Vec::new();
+            if *no_commit {
+                flags.push(flag("--no-commit", msg("cli.cherryPick.flagNoCommit")));
+            }
+            if *keep_empty && !*no_commit {
+                flags.push(flag("--allow-empty", msg("cli.cherryPick.flagAllowEmpty")));
+            }
+            if let Some(n) = mainline_parent {
+                flags.push(flag(&format!("-m {n}"), msg("cli.cherryPick.flagMainline")));
+            }
+            let mut commands = Vec::new();
+            if *no_commit {
+                // one invocation per commit: explain the flag once, on the first
+                for (i, args) in argv.iter().enumerate() {
+                    commands.push(spec(
+                        args,
+                        msg("cli.cherryPick.summary"),
+                        if i == 0 { flags.clone() } else { vec![] },
+                    ));
+                }
+            } else {
+                commands.push(spec(&argv[0], msg("cli.cherryPick.summary"), flags.clone()));
+            }
+            if amend_message(*no_commit, message.as_deref()).is_some() {
+                commands.push(spec(
+                    argv.last().expect("amend invocation"),
+                    msg("cli.cherryPick.amendSummary"),
+                    vec![
+                        flag("--amend", msg("cli.cherryPick.flagAmend")),
+                        flag("-m", msg("cli.commit.flagM")),
+                    ],
+                ));
+            }
+            OperationExplanation {
+                title: msg("cli.cherryPick.title")
+                    .param("count", commits.len())
+                    .param("target", target_branch),
+                consequence: if *no_commit {
+                    msg("cli.cherryPick.consequenceNoCommit").param("target", target_branch)
+                } else {
+                    msg("cli.cherryPick.consequence").param("target", target_branch)
+                },
+                reversibility: Reversibility::Safe,
+                commands,
+            }
+        }
     }
 }
 
@@ -352,6 +406,44 @@ mod tests {
             force: false,
         }));
         assert_eq!(exp.reversibility, Reversibility::Destructive);
+    }
+
+    #[test]
+    fn explain_cherry_pick_narrates_flags_and_the_trailing_amend() {
+        let exp = explain_operation(&op(OperationKind::CherryPick {
+            commits: vec!["aaa1111".into()],
+            target_branch: "main".into(),
+            mainline_parent: Some(2),
+            no_commit: false,
+            message: Some("feat: reworded".into()),
+            keep_empty: true,
+        }));
+        assert_eq!(exp.title.code, "cli.cherryPick.title");
+        assert_eq!(exp.title.params["target"], "main");
+        assert_eq!(exp.commands.len(), 2);
+        let flag_codes: Vec<&str> = exp.commands[0]
+            .flags
+            .iter()
+            .map(|f| f.meaning.code.as_str())
+            .collect();
+        assert_eq!(
+            flag_codes,
+            vec!["cli.cherryPick.flagAllowEmpty", "cli.cherryPick.flagMainline"]
+        );
+        assert_eq!(exp.commands[1].args, vec!["commit", "--amend", "-m", "feat: reworded"]);
+
+        let staged = explain_operation(&op(OperationKind::CherryPick {
+            commits: vec!["aaa1111".into(), "bbb2222".into()],
+            target_branch: "main".into(),
+            mainline_parent: None,
+            no_commit: true,
+            message: None,
+            keep_empty: true,
+        }));
+        assert_eq!(staged.commands.len(), 2);
+        assert_eq!(staged.commands[0].flags[0].flag, "--no-commit");
+        assert!(staged.commands[1].flags.is_empty());
+        assert_eq!(staged.consequence.code, "cli.cherryPick.consequenceNoCommit");
     }
 
     /// Every operation kind's explanation shows exactly the argv the executor runs.
@@ -424,6 +516,30 @@ mod tests {
             OperationKind::StashApply { index: 0 },
             OperationKind::StashPop { index: 1 },
             OperationKind::StashDrop { index: 2 },
+            OperationKind::CherryPick {
+                commits: vec!["aaa1111".into(), "bbb2222".into()],
+                target_branch: "main".into(),
+                mainline_parent: None,
+                no_commit: false,
+                message: None,
+                keep_empty: false,
+            },
+            OperationKind::CherryPick {
+                commits: vec!["aaa1111".into()],
+                target_branch: "main".into(),
+                mainline_parent: Some(2),
+                no_commit: false,
+                message: Some("feat: reworded".into()),
+                keep_empty: true,
+            },
+            OperationKind::CherryPick {
+                commits: vec!["aaa1111".into(), "bbb2222".into()],
+                target_branch: "main".into(),
+                mainline_parent: None,
+                no_commit: true,
+                message: None,
+                keep_empty: true,
+            },
         ];
         for kind in samples {
             let operation = op(kind);

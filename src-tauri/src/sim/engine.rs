@@ -1,3 +1,4 @@
+use crate::cherrypick::{first_parent_gap, mainline_base, resolve_commits, supports_merge_base, MainlineError, ResolveError};
 use crate::cli_explain::explain_operation;
 use crate::git::{GitAdapter, GitError};
 use crate::i18n::{msg, Message};
@@ -49,6 +50,9 @@ pub struct StepSimulation {
     pub op_id: String,
     pub status: StepStatus,
     pub message: Message,
+    /// Cautions beyond `message` (skipped commits, gaps between picks).
+    #[serde(default)]
+    pub warnings: Vec<Message>,
     pub predicted_conflicts: Vec<String>,
     pub diff_summary: Vec<FileDiffStat>,
     pub created_commit_hash: Option<String>,
@@ -151,6 +155,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::BlockedByPrevious,
                     message: msg("sim.blockedPrevious"),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -264,6 +269,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
                     message: msg("sim.commit.created").param("count", files.len()),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary,
                     created_commit_hash: Some(new_oid),
@@ -300,6 +306,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
                     message: msg("sim.branch.created").param("startPoint", start_point).param("name", name),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -333,6 +340,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
                     message: msg("sim.branchSwitch.ready").param("branch", branch),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -391,6 +399,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status,
                     message: step_message,
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -447,6 +456,7 @@ impl SimulationEngine {
                         op_id: op.id.clone(),
                         status: StepStatus::Ready,
                         message: msg("sim.merge.ffReady").param("targetBranch", target_branch).param("sourceBranch", source_branch),
+                        warnings: vec![],
                         predicted_conflicts: vec![],
                         diff_summary,
                         created_commit_hash: Some(source_oid),
@@ -468,6 +478,7 @@ impl SimulationEngine {
                             op_id: op.id.clone(),
                             status: StepStatus::ConflictPredicted,
                             message: msg("sim.merge.conflicts").param("count", conflicts.len()),
+                            warnings: vec![],
                             predicted_conflicts: conflicts,
                             diff_summary: vec![],
                             created_commit_hash: None,
@@ -519,6 +530,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
                     message: msg("sim.merge.clean").param("targetBranch", target_branch).param("count", diff_summary.len()),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary,
                     created_commit_hash: Some(new_oid),
@@ -570,6 +582,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
                     message: msg("sim.worktreeAdd.ready").param("path", path.display()).param("branch", branch),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -594,6 +607,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Warning,
                     message: msg("sim.worktreeRemove.ready").param("path", path.display()),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -616,6 +630,7 @@ impl SimulationEngine {
                     message: msg("sim.remote.fetch")
                         .param("remote", remote)
                         .param("prune", if *prune { "true" } else { "false" }),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -639,6 +654,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
                     message: msg("sim.remote.pull").param("remote", remote),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -673,6 +689,7 @@ impl SimulationEngine {
                         .param("remote", remote)
                         .param("branch", branch)
                         .param("setUpstream", if *set_upstream { "true" } else { "false" }),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -714,6 +731,7 @@ impl SimulationEngine {
                             "includeUntracked",
                             if *include_untracked { "true" } else { "false" },
                         ),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -739,6 +757,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
                     message: msg("sim.stage.ready").param("count", matching),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -757,6 +776,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
                     message: msg("sim.unstage.ready").param("count", files.len()),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -785,6 +805,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Warning,
                     message: msg("sim.discard.warning").param("count", files.len()),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -813,6 +834,7 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
                     message: msg(code).param("index", index),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -833,13 +855,266 @@ impl SimulationEngine {
                     op_id: op.id.clone(),
                     status: StepStatus::Warning,
                     message: msg("sim.stash.drop").param("index", index),
+                    warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
                     explanation,
                 })
             }
+
+            OperationKind::CherryPick {
+                commits,
+                target_branch,
+                mainline_parent,
+                no_commit,
+                keep_empty,
+                ..
+            } => {
+                if commits.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.cherryPick.noCommits")));
+                }
+                let Some(target_oid) = state.head_of(target_branch).cloned() else {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.merge.targetMissing").param("targetBranch", target_branch),
+                    ));
+                };
+                let Some(target_wt) = state.worktree_on_branch(target_branch).cloned() else {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.merge.targetNotCheckedOut").param("targetBranch", target_branch),
+                    ));
+                };
+                if !target_wt.dirty_files.is_empty() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.cherryPick.targetDirty")
+                            .param("targetBranch", target_branch)
+                            .param("count", target_wt.dirty_files.len()),
+                    ));
+                }
+
+                let picked = match resolve_commits(&self.adapter, repo_path, commits, &odb_envs) {
+                    Ok(picked) => picked,
+                    Err(ResolveError::Invalid(hash)) => {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.cherryPick.commitInvalid").param("hash", hash),
+                        ))
+                    }
+                    Err(ResolveError::Missing(hash)) => {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.cherryPick.commitMissing").param("hash", hash),
+                        ))
+                    }
+                    Err(ResolveError::Git(e)) => return Err(e),
+                };
+                // Each pick lands on the previous one, so every commit is
+                // checked before the first virtual one is drawn.
+                for commit in &picked {
+                    let short_hash = commit.oid.chars().take(7).collect::<String>();
+                    match mainline_base(commit, *mainline_parent) {
+                        Ok(_) => {}
+                        Err(MainlineError::Missing) => {
+                            return Ok(invalid_step(
+                                op,
+                                explanation,
+                                msg("sim.cherryPick.mainlineRequired")
+                                    .param("hash", short_hash)
+                                    .param("subject", &commit.subject),
+                            ))
+                        }
+                        Err(MainlineError::OutOfRange { n, count }) => {
+                            return Ok(invalid_step(
+                                op,
+                                explanation,
+                                msg("sim.cherryPick.mainlineInvalid")
+                                    .param("n", n)
+                                    .param("count", count),
+                            ))
+                        }
+                    }
+                }
+
+                let version = self.adapter.check_version()?;
+                if !supports_merge_base((version.major, version.minor, version.patch)) {
+                    // Applying still works on older Git; only the look-ahead needs `--merge-base`.
+                    return Ok(StepSimulation {
+                        op_id: op.id.clone(),
+                        status: StepStatus::Warning,
+                        message: msg("sim.cherryPick.noPrediction").param("version", version.raw),
+                        warnings: vec![],
+                        predicted_conflicts: vec![],
+                        diff_summary: vec![],
+                        created_commit_hash: None,
+                        explanation,
+                    });
+                }
+
+                let mut warnings = Vec::new();
+                for pair in picked.windows(2) {
+                    if let Some(gaps) =
+                        first_parent_gap(&self.adapter, repo_path, &pair[0].oid, &pair[1].oid, &odb_envs)?
+                    {
+                        if gaps > 0 {
+                            warnings.push(msg("sim.cherryPick.gapWarning").param("count", gaps));
+                        }
+                    }
+                }
+
+                let mut head = target_oid.clone();
+                let mut head_tree = self.object_tree(repo_path, &head, &odb_envs)?;
+                let mut skipped = 0usize;
+                let mut touched = BTreeSet::new();
+                let mut created_commit_hash = None;
+
+                for commit in &picked {
+                    let base = mainline_base(commit, *mainline_parent).expect("validated above");
+                    // With the base already in place there is nothing to merge.
+                    let tree = if base.as_deref() == Some(head.as_str()) {
+                        self.object_tree(repo_path, &commit.oid, &odb_envs)?
+                    } else {
+                        let empty_tree;
+                        let base = match &base {
+                            Some(base) => base.as_str(),
+                            None => {
+                                empty_tree = self.empty_tree(repo_path, &odb_envs)?;
+                                empty_tree.as_str()
+                            }
+                        };
+                        let merged = self.adapter.run_allow_exit(
+                            repo_path,
+                            &[
+                                "merge-tree",
+                                "--write-tree",
+                                &format!("--merge-base={base}"),
+                                &head,
+                                &commit.oid,
+                            ],
+                            &odb_envs,
+                        )?;
+                        if merged.code != 0 {
+                            let conflicts = parse_merge_tree_conflicts(&merged.stdout);
+                            if conflicts.is_empty() {
+                                return Err(GitError::CommandFailed {
+                                    code: merged.code,
+                                    stderr: merged.stderr,
+                                    stdout: merged.stdout,
+                                });
+                            }
+                            return Ok(StepSimulation {
+                                op_id: op.id.clone(),
+                                status: StepStatus::ConflictPredicted,
+                                message: msg("sim.cherryPick.conflicts")
+                                    .param("hash", commit.oid.chars().take(7).collect::<String>())
+                                    .param("subject", &commit.subject)
+                                    .param("count", conflicts.len()),
+                                warnings,
+                                predicted_conflicts: conflicts,
+                                diff_summary: vec![],
+                                created_commit_hash: None,
+                                explanation,
+                            });
+                        }
+                        merged.stdout.lines().next().unwrap_or("").trim().to_string()
+                    };
+
+                    // The target already holds everything this commit adds:
+                    // the pick would come out empty.
+                    if tree == head_tree && !*keep_empty {
+                        skipped += 1;
+                        continue;
+                    }
+                    if *no_commit {
+                        for stat in self.diff_trees(repo_path, &head_tree, &tree, &odb_envs)? {
+                            touched.insert(stat.path);
+                        }
+                        head_tree = tree;
+                        continue;
+                    }
+                    let new_oid = self
+                        .adapter
+                        .run(
+                            repo_path,
+                            &["commit-tree", &tree, "-p", &head, "-m", &commit.message],
+                            &odb_envs,
+                        )?
+                        .stdout
+                        .trim()
+                        .to_string();
+                    virtual_commits.push(VirtualCommitNode {
+                        hash: new_oid.clone(),
+                        short_hash: new_oid.chars().take(7).collect(),
+                        parents: vec![head.clone()],
+                        message: commit.subject.clone(),
+                        branch: target_branch.clone(),
+                        step_id: op.id.clone(),
+                    });
+                    head = new_oid.clone();
+                    head_tree = tree;
+                    created_commit_hash = Some(new_oid);
+                }
+                if skipped > 0 && !*no_commit {
+                    warnings.insert(0, msg("sim.cherryPick.emptySkipped").param("count", skipped));
+                }
+
+                let diff_summary = self.diff_trees(repo_path, &target_oid, &head_tree, &odb_envs)?;
+                if *no_commit {
+                    // The picks end up staged, not committed.
+                    state.mark_dirty(&target_wt.path, touched);
+                } else {
+                    state.set_head(target_branch, head);
+                }
+
+                let message = if *no_commit {
+                    msg("sim.cherryPick.readyNoCommit")
+                        .param("count", picked.len())
+                        .param("targetBranch", target_branch)
+                } else {
+                    msg("sim.cherryPick.ready")
+                        .param("count", picked.len() - skipped)
+                        .param("targetBranch", target_branch)
+                        .param("files", diff_summary.len())
+                };
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: if warnings.is_empty() { StepStatus::Ready } else { StepStatus::Warning },
+                    message,
+                    warnings,
+                    predicted_conflicts: vec![],
+                    diff_summary,
+                    created_commit_hash,
+                    explanation,
+                })
+            }
         }
+    }
+
+    /// `rev-parse <rev>^{tree}`: the tree a commit resolves to.
+    fn object_tree(&self, repo_path: &Path, rev: &str, envs: &[(&str, &str)]) -> Result<String, GitError> {
+        Ok(self
+            .adapter
+            .run(repo_path, &["rev-parse", &format!("{rev}^{{tree}}")], envs)?
+            .stdout
+            .trim()
+            .to_string())
+    }
+
+    /// The empty tree, which stands in as the base when a root commit is picked.
+    fn empty_tree(&self, repo_path: &Path, envs: &[(&str, &str)]) -> Result<String, GitError> {
+        Ok(self
+            .adapter
+            .run_with_stdin(repo_path, &["hash-object", "-t", "tree", "--stdin"], envs, &[])?
+            .stdout
+            .trim()
+            .to_string())
     }
 
     fn diff_trees(
@@ -873,6 +1148,7 @@ fn invalid_step(
         op_id: op.id.clone(),
         status: StepStatus::Invalid,
         message: msg,
+        warnings: vec![],
         predicted_conflicts: vec![],
         diff_summary: vec![],
         created_commit_hash: None,
@@ -1104,6 +1380,250 @@ mod tests {
 
         let res = engine.simulate_plan(dir, &ops).unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
+    }
+
+    fn cherry_pick_op(id: &str, dir: &Path, commits: Vec<&str>, target: &str) -> GitOperation {
+        GitOperation {
+            id: id.into(),
+            worktree_path: dir.to_path_buf(),
+            kind: OperationKind::CherryPick {
+                commits: commits.into_iter().map(str::to_string).collect(),
+                target_branch: target.into(),
+                mainline_parent: None,
+                no_commit: false,
+                message: None,
+                keep_empty: false,
+            },
+        }
+    }
+
+    /// main: init (a=1,c=1), feat: f1 edits a, f2 adds b, f3 makes f2 empty
+    /// again, f4 edits a with main also touching a (conflict). `main_moves`
+    /// makes main edit a so picking f1 conflicts.
+    fn setup_cherry_repo(main_moves: bool) -> (TempDir, GitAdapter, String, String, String, String) {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        std::fs::write(dir.join("c.txt"), "c1\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        adapter.run(dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a-f1\n").unwrap();
+        adapter.run(dir, &["commit", "-am", "f1 a"], &[]).unwrap();
+        let f1 = rev_parse(dir, &adapter, "HEAD");
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "f2 b"], &[]).unwrap();
+        let f2 = rev_parse(dir, &adapter, "HEAD");
+        adapter.run(dir, &["rm", "-q", "b.txt"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "f3 drop b"], &[]).unwrap();
+        // f4 changes a to the same value main will have, so picking it last is
+        // empty on main when main is unchanged, conflicting when main moved.
+        std::fs::write(dir.join("a.txt"), "a-main\n").unwrap();
+        adapter.run(dir, &["commit", "-am", "f4 a"], &[]).unwrap();
+        let f4 = rev_parse(dir, &adapter, "HEAD");
+
+        adapter.run(dir, &["switch", "main"], &[]).unwrap();
+        if main_moves {
+            std::fs::write(dir.join("a.txt"), "a-main\n").unwrap();
+            adapter.run(dir, &["commit", "-am", "main a"], &[]).unwrap();
+        }
+        let main = rev_parse(dir, &adapter, "HEAD");
+        (tmp, adapter, f1, f2, f4, main)
+    }
+
+    fn rev_parse(dir: &Path, adapter: &GitAdapter, spec: &str) -> String {
+        adapter.run(dir, &["rev-parse", spec], &[]).unwrap().stdout.trim().to_string()
+    }
+
+    /// `b.txt` on main already holds f2's change, so picking f2 is empty.
+    fn land_f2_on_main(dir: &Path, adapter: &GitAdapter) {
+        adapter.run(dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "main b"], &[]).unwrap();
+    }
+
+    #[test]
+    fn simulate_cherry_pick_creates_virtual_commits_in_order_and_skips_empty() {
+        let (tmp, adapter, f1, f2, f4, _main) = setup_cherry_repo(false);
+        let dir = tmp.path();
+        land_f2_on_main(dir, &adapter);
+        let engine = SimulationEngine::new(adapter);
+        let ops = vec![cherry_pick_op("1", dir, vec![&f1, &f2, &f4], "main")];
+        let res = engine.simulate_plan(dir, &ops).unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Warning);
+        assert_eq!(res.steps[0].message.code, "sim.cherryPick.ready");
+        assert_eq!(res.steps[0].message.params["count"], "2");
+        // f2's change already sits on main, so that pick is skipped as empty
+        let empty = res.steps[0]
+            .warnings
+            .iter()
+            .find(|w| w.code == "sim.cherryPick.emptySkipped")
+            .expect("empty skipped warning");
+        assert_eq!(empty.params["count"], "1");
+        assert_eq!(res.virtual_commits.len(), 2);
+        assert_eq!(
+            res.virtual_commits.iter().map(|c| c.message.as_str()).collect::<Vec<_>>(),
+            vec!["f1 a", "f4 a"]
+        );
+        // each virtual commit is parented on the previous one
+        assert_eq!(res.virtual_commits[1].parents[0], res.virtual_commits[0].hash);
+        assert_eq!(res.virtual_refs["main"], res.virtual_commits[1].hash);
+    }
+
+    #[test]
+    fn simulate_cherry_pick_warns_about_gaps_between_noncontiguous_picks() {
+        let (tmp, adapter, f1, _f2, f4, _main) = setup_cherry_repo(false);
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+        let ops = vec![cherry_pick_op("1", dir, vec![&f1, &f4], "main")];
+        let res = engine.simulate_plan(dir, &ops).unwrap();
+        let gap = res.steps[0]
+            .warnings
+            .iter()
+            .find(|w| w.code == "sim.cherryPick.gapWarning")
+            .expect("gap warning");
+        // six commits total on feat's line: between f1 and f4 sit f2 and f3
+        assert_eq!(gap.params["count"], "2");
+    }
+
+    #[test]
+    fn simulate_cherry_pick_predicts_conflicts_and_halts_following_steps() {
+        let (tmp, adapter, f1, f2, _f4, _main) = setup_cherry_repo(true);
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+        let ops = vec![
+            cherry_pick_op("1", dir, vec![&f1], "main"),
+            cherry_pick_op("2", dir, vec![&f2], "main"),
+        ];
+        let res = engine.simulate_plan(dir, &ops).unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::ConflictPredicted);
+        assert_eq!(res.steps[0].message.code, "sim.cherryPick.conflicts");
+        assert_eq!(res.steps[0].predicted_conflicts, vec!["a.txt"]);
+        assert!(res.virtual_commits.is_empty());
+        assert_eq!(res.steps[1].status, StepStatus::BlockedByPrevious);
+        assert!(res.can_apply);
+    }
+
+    #[test]
+    fn simulate_cherry_pick_no_commit_marks_target_dirty_for_later_steps() {
+        let (tmp, adapter, f1, f2, _f4, _main) = setup_cherry_repo(false);
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+        let mut op = cherry_pick_op("1", dir, vec![&f1, &f2], "main");
+        if let OperationKind::CherryPick { no_commit, .. } = &mut op.kind {
+            *no_commit = true;
+        }
+        let next = GitOperation {
+            id: "2".into(),
+            worktree_path: dir.to_path_buf(),
+            kind: OperationKind::BranchSwitch { branch: "feat".into() },
+        };
+        let res = engine.simulate_plan(dir, &[op, next]).unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        assert_eq!(res.steps[0].message.code, "sim.cherryPick.readyNoCommit");
+        assert!(res.virtual_commits.is_empty());
+        assert_eq!(res.virtual_refs["main"], rev_parse(dir, &GitAdapter::new(), "main"));
+        // staged changes dirty main's worktree, so the switch is rejected
+        assert_eq!(res.steps[1].status, StepStatus::Invalid);
+        assert_eq!(res.steps[1].message.code, "sim.branchSwitch.dirty");
+    }
+
+    #[test]
+    fn simulate_cherry_pick_requires_mainline_parent_for_merges() {
+        let (tmp, adapter, _f1, _f2, _f4, _main) = setup_cherry_repo(false);
+        let dir = tmp.path();
+        let adapter = adapter.clone();
+        adapter.run(dir, &["switch", "-c", "side", "feat~3"], &[]).unwrap();
+        std::fs::write(dir.join("s.txt"), "s\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "side s"], &[]).unwrap();
+        adapter.run(dir, &["switch", "feat"], &[]).unwrap();
+        adapter.run(dir, &["merge", "--no-ff", "-m", "merge side", "side"], &[]).unwrap();
+        let merge = rev_parse(dir, &adapter, "HEAD");
+        adapter.run(dir, &["switch", "main"], &[]).unwrap();
+
+        let engine = SimulationEngine::new(adapter.clone());
+        let res = engine
+            .simulate_plan(dir, &[cherry_pick_op("1", dir, vec![&merge], "main")])
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        assert_eq!(res.steps[0].message.code, "sim.cherryPick.mainlineRequired");
+        assert!(!res.can_apply);
+
+        let mut fixed = cherry_pick_op("1", dir, vec![&merge], "main");
+        if let OperationKind::CherryPick { mainline_parent, .. } = &mut fixed.kind {
+            *mainline_parent = Some(1);
+        }
+        let res = engine.simulate_plan(dir, &[fixed]).unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        assert_eq!(res.virtual_commits.len(), 1);
+        assert_eq!(res.virtual_commits[0].message, "merge side");
+    }
+
+    #[test]
+    fn simulate_cherry_pick_rejects_bad_commit_and_dirty_target() {
+        let (tmp, adapter, f1, _f2, _f4, _main) = setup_cherry_repo(false);
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+        let res = engine
+            .simulate_plan(dir, &[cherry_pick_op("1", dir, vec!["--abort"], "main")])
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        assert_eq!(res.steps[0].message.code, "sim.cherryPick.commitInvalid");
+
+        let res = engine
+            .simulate_plan(dir, &[cherry_pick_op("1", dir, vec!["deadbeefdeadbeef"], "main")])
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        assert_eq!(res.steps[0].message.code, "sim.cherryPick.commitMissing");
+
+        std::fs::write(dir.join("dirty.txt"), "dirty
+").unwrap();
+        let res = engine
+            .simulate_plan(dir, &[cherry_pick_op("1", dir, vec![&f1], "main")])
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        assert_eq!(res.steps[0].message.code, "sim.cherryPick.targetDirty");
+    }
+
+    #[test]
+    fn simulate_cherry_pick_keeps_empty_commits_when_asked() {
+        let (tmp, adapter, _f1, f2, _f4, _main) = setup_cherry_repo(false);
+        let dir = tmp.path();
+        land_f2_on_main(dir, &adapter);
+        let engine = SimulationEngine::new(adapter);
+        let mut op = cherry_pick_op("1", dir, vec![&f2], "main");
+        let res = engine.simulate_plan(dir, &[op.clone()]).unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Warning);
+        assert_eq!(res.steps[0].message.params["count"], "0");
+        assert!(res.virtual_commits.is_empty());
+
+        if let OperationKind::CherryPick { keep_empty, .. } = &mut op.kind {
+            *keep_empty = true;
+        }
+        let res = engine.simulate_plan(dir, &[op]).unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        assert_eq!(res.steps[0].message.params["count"], "1");
+        assert_eq!(res.virtual_commits.len(), 1);
+    }
+
+    #[test]
+    fn simulate_cherry_pick_requires_target_branch_checked_out() {
+        let (tmp, adapter, f1, _f2, _f4, _main) = setup_cherry_repo(false);
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+        let res = engine
+            .simulate_plan(dir, &[cherry_pick_op("1", dir, vec![&f1], "feat")])
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        assert_eq!(res.steps[0].message.code, "sim.merge.targetNotCheckedOut");
     }
 
     #[test]

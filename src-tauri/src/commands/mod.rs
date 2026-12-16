@@ -1,3 +1,4 @@
+use crate::cherrypick::{CherryPickAnalysis, CherryPickSource};
 use crate::cli_explain::explain_operation;
 use crate::conflict::{ConflictFileSummary, ConflictManager, ConflictResolution, ConflictStages};
 use crate::exec::{ExecutionSnapshot, PlanExecutor};
@@ -472,6 +473,42 @@ pub async fn rollback_whole_plan(
         .await
         .map_err(ApiError::from)?;
     plan_outcome(&state, &repo_path, active_worktree, execution).await
+}
+
+#[tauri::command]
+pub fn analyze_cherry_pick(
+    repo_path: String,
+    source: CherryPickSource,
+    target_branch: String,
+    state: State<'_, AppState>,
+) -> Result<CherryPickAnalysis, ApiError> {
+    crate::cherrypick::analyze(
+        &state.adapter,
+        &PathBuf::from(&repo_path),
+        &source,
+        &target_branch,
+    )
+    .map_err(ApiError::from)
+}
+
+/// Patch-level "possibly equivalent" pass. It diffs up to
+/// `EQUIVALENT_WINDOW` commits on both sides, so it runs off the command
+/// thread and returns only the hashes that match.
+#[tauri::command]
+pub async fn find_cherry_pick_equivalents(
+    repo_path: String,
+    target_branch: String,
+    hashes: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, ApiError> {
+    let adapter = state.adapter.clone();
+    let path = PathBuf::from(repo_path);
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::cherrypick::find_equivalents(&adapter, &path, &target_branch, &hashes)
+    })
+    .await
+    .map_err(|e| ApiError::new("io_error").with_detail(e.to_string()))?
+    .map_err(ApiError::from)
 }
 
 #[tauri::command]

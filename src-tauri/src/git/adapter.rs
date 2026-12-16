@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
 
@@ -220,6 +221,69 @@ impl GitAdapter {
         args: &[&str],
         envs: &[(&str, &str)],
     ) -> Result<GitOutput, GitError> {
+        let output = self.command(cwd, args, envs).output()?;
+        let code = output.status.code().unwrap_or(-1);
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Ok(GitOutput { code, stdout, stderr })
+    }
+
+    /// Stream `producer`'s output into `consumer`'s stdin
+    /// (`git log -p … | git patch-id`) and return what `consumer` printed, so
+    /// large diffs never sit in memory.
+    pub fn pipe(
+        &self,
+        cwd: &Path,
+        producer: &[&str],
+        consumer: &[&str],
+        envs: &[(&str, &str)],
+    ) -> Result<GitOutput, GitError> {
+        let mut source = self.command(cwd, producer, envs);
+        source.stdout(Stdio::piped());
+        let mut source = source.spawn()?;
+        // Ownership moves to the consumer; drop it here so a consumer exit
+        // cannot leave us waiting on an open pipe.
+        let source_stdout = source.stdout.take().ok_or_else(|| {
+            GitError::ParseError("could not pipe git output".to_string())
+        })?;
+        let mut sink = self.command(cwd, consumer, envs);
+        sink.stdin(source_stdout)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let output = sink.output()?;
+        let _ = source.wait();
+        let code = output.status.code().unwrap_or(-1);
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Ok(GitOutput { code, stdout, stderr })
+    }
+
+    /// Run git with `input` on its stdin (`hash-object --stdin`). The input is
+    /// small enough that writing it before reading the output cannot deadlock.
+    pub fn run_with_stdin(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        envs: &[(&str, &str)],
+        input: &[u8],
+    ) -> Result<GitOutput, GitError> {
+        let mut child = self
+            .command(cwd, args, envs)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(input);
+        }
+        let output = child.wait_with_output()?;
+        let code = output.status.code().unwrap_or(-1);
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Ok(GitOutput { code, stdout, stderr })
+    }
+
+    fn command(&self, cwd: &Path, args: &[&str], envs: &[(&str, &str)]) -> Command {
         let mut cmd = Command::new("git");
         cmd.current_dir(cwd)
             .arg("-c")
@@ -228,11 +292,7 @@ impl GitAdapter {
         for (k, v) in envs {
             cmd.env(k, v);
         }
-        let output = cmd.output()?;
-        let code = output.status.code().unwrap_or(-1);
-        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        Ok(GitOutput { code, stdout, stderr })
+        cmd
     }
 
     pub fn check_version(&self) -> Result<GitVersion, GitError> {

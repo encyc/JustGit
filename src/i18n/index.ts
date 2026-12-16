@@ -412,6 +412,13 @@ const zhCN = {
     "仍有 {{count}} 个冲突文件未解决，请先解决并标记为 Resolved。",
   "errors.merge_target_not_checked_out":
     "目标分支 `{{branch}}` 未在任何 Worktree 中检出，无法执行 Merge。",
+  "errors.cherry_pick_target_not_checked_out":
+    "目标分支 `{{branch}}` 未在任何 Worktree 中检出，无法执行 Cherry-pick。",
+  "errors.worktree_not_clean":
+    "目标工作区 `{{path}}` 有 {{count}} 个未提交改动，Cherry-pick 前请先 Commit。",
+  "errors.operation_in_progress":
+    "工作区 `{{path}}` 有尚未完成的 Git 操作（Merge / Cherry-pick 等），请先处理。",
+  "errors.invalid_commit": "无效的提交 ID：`{{hash}}`。",
   "errors.io_error": "文件读写失败",
   "errors.folder_picker_failed": "无法打开文件夹选择器",
   "errors.settings_root_empty": "Worktree 根目录不能为空。",
@@ -520,6 +527,27 @@ const zhCN = {
   "sim.merge.conflicts":
     "预检发现 {{count}} 个文件存在合并冲突，Apply 时将暂停并进入三方冲突解决器。",
   "sim.merge.clean": "预计无冲突合入 `{{targetBranch}}`（{{count}} 个文件变更）",
+  "sim.cherryPick.noCommits": "至少选择一个要 Cherry-pick 的提交。",
+  "sim.cherryPick.targetDirty":
+    "目标分支 `{{targetBranch}}` 所在工作区有 {{count}} 个未提交改动，Cherry-pick 前请先 Commit。",
+  "sim.cherryPick.commitInvalid": "无效的提交 ID：`{{hash}}`。",
+  "sim.cherryPick.commitMissing": "提交 `{{hash}}` 不存在。",
+  "sim.cherryPick.mainlineRequired":
+    "`{{hash}}`（{{subject}}）是 Merge Commit，需要选择 Mainline Parent。",
+  "sim.cherryPick.mainlineInvalid":
+    "Mainline Parent `-m {{n}}` 超出范围：该 Merge Commit 只有 {{count}} 个父提交。",
+  "sim.cherryPick.noPrediction":
+    "当前 Git {{version}} 低于 2.40，无法预演 Cherry-pick 的冲突结果；仍可加入计划队列执行。",
+  "sim.cherryPick.gapWarning":
+    "所选提交之间跳过了 {{count}} 个提交，可能存在依赖遗漏。",
+  "sim.cherryPick.conflicts":
+    "预检发现 cherry-pick `{{hash}}`（{{subject}}）时有 {{count}} 个文件冲突，Apply 时将暂停并进入冲突解决器。",
+  "sim.cherryPick.emptySkipped":
+    "有 {{count}} 个提交的改动已存在，执行时将跳过（空提交）。",
+  "sim.cherryPick.readyNoCommit":
+    "预计应用 {{count}} 个提交的改动到 `{{targetBranch}}` 的暂存区（--no-commit，不创建提交）",
+  "sim.cherryPick.ready":
+    "预计 Cherry-pick {{count}} 个提交到 `{{targetBranch}}`（{{files}} 个文件变更）",
   "sim.worktreeAdd.dirExists": "目录 `{{path}}` 已存在。",
   "sim.worktreeAdd.branchExists": "分支 `{{branch}}` 已存在。",
   "sim.worktreeAdd.branchCheckedOut":
@@ -557,6 +585,17 @@ const zhCN = {
   "cli.stashDrop.title": "Stash Drop：删除第 {{index}} 条 Stash",
   "cli.stashDrop.consequence": "永久删除 `stash@{{{index}}}`，该条目中的改动通常只能通过 reflog 找回。",
   "cli.stashDrop.summary": "永久删除 Stash 条目",
+  "cli.cherryPick.title": "Cherry-pick {{count}} 个提交到 `{{target}}`",
+  "cli.cherryPick.consequence":
+    "按顺序把所选提交重新应用到 `{{target}}`；若有冲突会暂停并进入冲突解决器，可继续、跳过或中止。",
+  "cli.cherryPick.consequenceNoCommit":
+    "把所选提交的改动依次应用到 `{{target}}` 的暂存区，不创建提交（--no-commit）。",
+  "cli.cherryPick.summary": "应用所选提交的改动",
+  "cli.cherryPick.amendSummary": "改写最后一个提交的提交信息",
+  "cli.cherryPick.flagNoCommit": "只应用改动到暂存区，不创建提交",
+  "cli.cherryPick.flagAllowEmpty": "原本为空的提交也保留（--allow-empty）",
+  "cli.cherryPick.flagMainline": "对 Merge Commit 指定主线父提交",
+  "cli.cherryPick.flagAmend": "改写刚生成的提交信息",
   "sim.remote.unknown": "远端 `{{remote}}` 不存在，请先配置远端。",
   "sim.remote.fetch": "预计从 `{{remote}}` 获取远端更新（prune={{prune}}）。",
   "sim.remote.pull": "预计从 `{{remote}}` 拉取更新并合并到当前分支。",
@@ -586,6 +625,14 @@ const zhCN = {
   "exec.log.abortMerge": "中止 Merge",
   "exec.log.resetSquash": "重置 Squash Merge",
   "exec.log.abortCherryPick": "中止 Cherry-pick",
+  "exec.log.cherryPick": "执行 Cherry-pick",
+  "exec.log.cherryPickContinue": "继续完成 Cherry-pick",
+  "exec.log.cherryPickQuit": "结束 Cherry-pick 序列",
+  "exec.log.cherryPickSkip": "跳过空提交并继续 Cherry-pick",
+  "exec.log.cherryPickKeepEmpty": "保留空提交并继续 Cherry-pick",
+  "exec.log.cherryPickAmend": "改写 Cherry-pick 后的提交信息",
+  "exec.log.resetCherryPick": "重置无提交 Cherry-pick",
+  "exec.log.rollbackCherryPick": "回退 Cherry-pick 提交",
   "exec.log.stageFiles": "暂存勾选文件",
   "exec.log.commit": "创建 Commit 提交（仅提交勾选文件）",
   "exec.log.createBranch": "创建新分支",
@@ -1184,6 +1231,13 @@ const enUS = {
     "{{count}} conflicted file(s) are still unresolved. Resolve them and mark them as Resolved first.",
   "errors.merge_target_not_checked_out":
     "The target branch `{{branch}}` is not checked out in any worktree, so Merge cannot run.",
+  "errors.cherry_pick_target_not_checked_out":
+    "The target branch `{{branch}}` is not checked out in any worktree, so Cherry-pick cannot run.",
+  "errors.worktree_not_clean":
+    "The target worktree `{{path}}` has {{count}} uncommitted change(s); commit them before cherry-picking.",
+  "errors.operation_in_progress":
+    "The worktree `{{path}}` has an unfinished Git operation (merge, cherry-pick, etc.); finish or abort it first.",
+  "errors.invalid_commit": "Invalid commit id: `{{hash}}`.",
   "errors.io_error": "File I/O failed",
   "errors.folder_picker_failed": "Failed to open the folder picker",
   "errors.settings_root_empty": "The worktree root directory cannot be empty.",
@@ -1309,6 +1363,27 @@ const enUS = {
     "Preflight found merge conflicts in {{count}} file(s); Apply will pause and open the 3-way conflict resolver.",
   "sim.merge.clean":
     "Expected clean merge into `{{targetBranch}}` ({{count}} file change(s))",
+  "sim.cherryPick.noCommits": "Select at least one commit to cherry-pick.",
+  "sim.cherryPick.targetDirty":
+    "The worktree for target branch `{{targetBranch}}` has {{count}} uncommitted change(s); commit them before cherry-picking.",
+  "sim.cherryPick.commitInvalid": "Invalid commit id: `{{hash}}`.",
+  "sim.cherryPick.commitMissing": "Commit `{{hash}}` does not exist.",
+  "sim.cherryPick.mainlineRequired":
+    "`{{hash}}` ({{subject}}) is a merge commit; choose a mainline parent.",
+  "sim.cherryPick.mainlineInvalid":
+    "Mainline parent `-m {{n}}` is out of range: the merge commit has only {{count}} parent(s).",
+  "sim.cherryPick.noPrediction":
+    "Git {{version}} is older than 2.40, so cherry-pick conflicts cannot be predicted; the step can still run from the plan queue.",
+  "sim.cherryPick.gapWarning":
+    "{{count}} commit(s) were skipped between the selected ones; a dependency may be missing.",
+  "sim.cherryPick.conflicts":
+    "Preflight predicts {{count}} conflicted file(s) when cherry-picking `{{hash}}` ({{subject}}); Apply will pause into the conflict resolver.",
+  "sim.cherryPick.emptySkipped":
+    "{{count}} commit(s) add nothing new and will be skipped as empty.",
+  "sim.cherryPick.readyNoCommit":
+    "Will stage the changes of {{count}} commit(s) onto `{{targetBranch}}` (--no-commit, no commit created)",
+  "sim.cherryPick.ready":
+    "Will cherry-pick {{count}} commit(s) onto `{{targetBranch}}` ({{files}} file change(s))",
   "sim.worktreeAdd.dirExists": "Directory `{{path}}` already exists.",
   "sim.worktreeAdd.branchExists": "Branch `{{branch}}` already exists.",
   "sim.worktreeAdd.branchCheckedOut":
@@ -1347,6 +1422,17 @@ const enUS = {
   "cli.stashDrop.title": "Stash Drop: delete stash #{{index}}",
   "cli.stashDrop.consequence": "Permanently deletes `stash@{{{index}}}`; its changes are usually only recoverable via reflog.",
   "cli.stashDrop.summary": "Permanently delete a stash entry",
+  "cli.cherryPick.title": "Cherry-pick {{count}} commit(s) onto `{{target}}`",
+  "cli.cherryPick.consequence":
+    "Replays the selected commits onto `{{target}}` in order; conflicts pause into the resolver, where you can continue, skip, or abort.",
+  "cli.cherryPick.consequenceNoCommit":
+    "Stages the changes of the selected commits onto `{{target}}` without creating commits (--no-commit).",
+  "cli.cherryPick.summary": "Apply the selected commit changes",
+  "cli.cherryPick.amendSummary": "Rewrite the last commit message",
+  "cli.cherryPick.flagNoCommit": "Only stage the changes; do not create commits",
+  "cli.cherryPick.flagAllowEmpty": "Keep commits that were originally empty (--allow-empty)",
+  "cli.cherryPick.flagMainline": "Pick the mainline parent for a merge commit",
+  "cli.cherryPick.flagAmend": "Rewrite the message of the commit just created",
   "sim.remote.unknown": "Remote `{{remote}}` does not exist; configure a remote first.",
   "sim.remote.fetch": "Will fetch updates from `{{remote}}` (prune={{prune}}).",
   "sim.remote.pull": "Will pull from `{{remote}}` and merge into the current branch.",
@@ -1377,6 +1463,14 @@ const enUS = {
   "exec.log.abortMerge": "Abort Merge",
   "exec.log.resetSquash": "Reset Squash Merge",
   "exec.log.abortCherryPick": "Abort Cherry-pick",
+  "exec.log.cherryPick": "Cherry-pick commits",
+  "exec.log.cherryPickContinue": "Continue Cherry-pick",
+  "exec.log.cherryPickQuit": "Finish Cherry-pick sequence",
+  "exec.log.cherryPickSkip": "Skip empty pick and continue",
+  "exec.log.cherryPickKeepEmpty": "Keep empty pick and continue",
+  "exec.log.cherryPickAmend": "Rewrite the commit message after cherry-pick",
+  "exec.log.resetCherryPick": "Reset --no-commit cherry-pick",
+  "exec.log.rollbackCherryPick": "Roll back cherry-pick commit",
   "exec.log.stageFiles": "Stage selected files",
   "exec.log.commit": "Create commit (selected files only)",
   "exec.log.createBranch": "Create branch",

@@ -3,6 +3,7 @@
 //! 这里是 operation 语义的唯一来源：`cli_explain` 展示给用户的命令与
 //! `PlanExecutor` 真正执行的命令都从 [`invocations`] 取，因此不会各说各话。
 
+use crate::git::GitError;
 use crate::models::{GitOperation, MergeStrategy, OperationKind};
 
 fn s(items: &[&str]) -> Vec<String> {
@@ -13,6 +14,17 @@ fn with_paths(mut head: Vec<String>, files: &[String]) -> Vec<String> {
     head.push("--".to_string());
     head.extend(files.iter().cloned());
     head
+}
+
+/// Reject anything that is not a bare object id (4–64 hex digits), so a
+/// commit handed to git can never be read as an option or another ref.
+pub fn ensure_oid(rev: &str) -> Result<(), GitError> {
+    let plain_object_id = (4..=64).contains(&rev.len()) && rev.chars().all(|c| c.is_ascii_hexdigit());
+    if plain_object_id {
+        Ok(())
+    } else {
+        Err(GitError::ParseError(format!("invalid commit id: {rev}")))
+    }
 }
 
 pub fn stash_ref(index: u32) -> String {
@@ -39,6 +51,35 @@ fn discard_restore_args(files: &[String]) -> Vec<String> {
 /// `git restore` invocation that discards one file's index + worktree changes.
 pub fn discard_restore_file(file: &str) -> Vec<String> {
     discard_restore_args(&[file.to_string()])
+}
+
+/// `git cherry-pick` up to the commit arguments. Empty picks are kept with
+/// `--allow-empty`, which only means something when commits are made.
+pub fn cherry_pick_args(no_commit: bool, keep_empty: bool, mainline_parent: Option<u32>) -> Vec<String> {
+    let mut args = s(&["cherry-pick"]);
+    if no_commit {
+        args.push("--no-commit".to_string());
+    }
+    if keep_empty && !no_commit {
+        args.push("--allow-empty".to_string());
+    }
+    if let Some(n) = mainline_parent {
+        args.push("-m".to_string());
+        args.push(n.to_string());
+    }
+    args
+}
+
+/// The message that amends the single picked commit, when the caller asked
+/// for one. Nothing to amend in `--no-commit` mode, which creates no commit.
+pub fn amend_message(no_commit: bool, message: Option<&str>) -> Option<String> {
+    if no_commit {
+        return None;
+    }
+    message
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_string)
 }
 
 /// The exact argv sequence the executor runs for `op`, in order.
@@ -155,10 +196,136 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
         OperationKind::StashApply { index } => vec![s(&["stash", "apply", &stash_ref(*index)])],
         OperationKind::StashPop { index } => vec![s(&["stash", "pop", &stash_ref(*index)])],
         OperationKind::StashDrop { index } => vec![s(&["stash", "drop", &stash_ref(*index)])],
+        OperationKind::CherryPick {
+            commits,
+            mainline_parent,
+            no_commit,
+            message,
+            keep_empty,
+            ..
+        } => {
+            let base = cherry_pick_args(*no_commit, *keep_empty, *mainline_parent);
+            let mut invocations: Vec<Vec<String>> = if *no_commit {
+                // `git cherry-pick --continue` refuses to go on once `-n` has
+                // left changes staged, so each commit is one invocation (which
+                // `-n` allows on a dirty index) and conflicts resume with the
+                // next one.
+                commits
+                    .iter()
+                    .map(|c| {
+                        let mut args = base.clone();
+                        args.push(c.clone());
+                        args
+                    })
+                    .collect()
+            } else {
+                let mut args = base;
+                args.extend(commits.iter().cloned());
+                vec![args]
+            };
+            if let Some(text) = amend_message(*no_commit, message.as_deref()) {
+                let mut args = s(&["commit", "--amend", "-m"]);
+                args.push(text);
+                invocations.push(args);
+            }
+            invocations
+        }
     }
 }
 
 /// Borrow the i-th invocation's args as `&str`, the shape `GitAdapter::run` wants.
 pub fn args_of(argv: &[Vec<String>], index: usize) -> Vec<&str> {
     argv[index].iter().map(String::as_str).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn commit_ids_must_be_bare_hex_so_they_cannot_pose_as_options() {
+        assert!(ensure_oid("9bf51ea").is_ok());
+        assert!(ensure_oid(&"a".repeat(40)).is_ok());
+        assert!(ensure_oid(&"b".repeat(64)).is_ok());
+        for sneaky in ["--abort", "-m", "main", "HEAD", "a..b", "123", "", "abc"] {
+            assert!(ensure_oid(sneaky).is_err(), "{sneaky} should be rejected");
+        }
+    }
+
+    #[test]
+    fn cherry_pick_invocation_passes_commits_in_order_with_their_options() {
+        let op = |kind| GitOperation {
+            id: "1".into(),
+            worktree_path: PathBuf::from("/repo"),
+            kind,
+        };
+        let plain = invocations(&op(OperationKind::CherryPick {
+            commits: vec!["aaa".into(), "bbb".into()],
+            target_branch: "main".into(),
+            mainline_parent: None,
+            no_commit: false,
+            message: None,
+            keep_empty: false,
+        }));
+        assert_eq!(plain, vec![s(&["cherry-pick", "aaa", "bbb"])]);
+
+        let merge_keep = invocations(&op(OperationKind::CherryPick {
+            commits: vec!["mmm".into()],
+            target_branch: "main".into(),
+            mainline_parent: Some(2),
+            no_commit: false,
+            message: None,
+            keep_empty: true,
+        }));
+        assert_eq!(merge_keep, vec![s(&["cherry-pick", "--allow-empty", "-m", "2", "mmm"])]);
+    }
+
+    #[test]
+    fn no_commit_cherry_pick_is_one_invocation_per_commit_and_never_amends() {
+        let op = GitOperation {
+            id: "1".into(),
+            worktree_path: PathBuf::from("/repo"),
+            kind: OperationKind::CherryPick {
+                commits: vec!["aaa".into(), "bbb".into()],
+                target_branch: "main".into(),
+                mainline_parent: None,
+                no_commit: true,
+                message: Some("ignored".into()),
+                keep_empty: true,
+            },
+        };
+        assert_eq!(
+            invocations(&op),
+            vec![
+                s(&["cherry-pick", "--no-commit", "aaa"]),
+                s(&["cherry-pick", "--no-commit", "bbb"]),
+            ]
+        );
+    }
+
+    #[test]
+    fn custom_message_amends_the_pick_and_blank_messages_are_dropped() {
+        let op = |message: &str| GitOperation {
+            id: "1".into(),
+            worktree_path: PathBuf::from("/repo"),
+            kind: OperationKind::CherryPick {
+                commits: vec!["aaa".into()],
+                target_branch: "main".into(),
+                mainline_parent: None,
+                no_commit: false,
+                message: Some(message.into()),
+                keep_empty: false,
+            },
+        };
+        assert_eq!(
+            invocations(&op("  feat: reworded ")),
+            vec![
+                s(&["cherry-pick", "aaa"]),
+                s(&["commit", "--amend", "-m", "feat: reworded"]),
+            ]
+        );
+        assert_eq!(invocations(&op("   ")), vec![s(&["cherry-pick", "aaa"])]);
+        assert!(amend_message(true, Some("x")).is_none());
+    }
 }

@@ -1,11 +1,15 @@
+use crate::cherrypick::{resolve_commits, PickedCommit, ResolveError};
 use crate::conflict::ConflictManager;
-use crate::exec::journal::{ExecutionJournal, ExecutionState, StepUndoRecord, UndoKind};
+use crate::exec::journal::{
+    CherryPickCommitState, CherryPickCommitStatus, CherryPickRun, CompletedCherryPick,
+    ExecutionJournal, ExecutionState, StepUndoRecord, UndoKind,
+};
 use crate::git::exclude::ensure_worktree_excluded;
 use crate::git::paths::ensure_relative;
-use crate::git::{GitAdapter, GitError, OperationInProgress, RepoLockRegistry};
+use crate::git::{GitAdapter, GitError, GitOutput, OperationInProgress, RepoLockRegistry};
 use crate::i18n::{msg, ApiError, Message};
 use crate::models::{GitOperation, MergeStrategy, OperationKind};
-use crate::ops::{args_of, discard_restore_file, invocations};
+use crate::ops::{amend_message, args_of, cherry_pick_args, discard_restore_file, ensure_oid, invocations};
 use crate::sim::{RepoFingerprint, SimulationEngine};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -28,6 +32,14 @@ pub enum ExecError {
     UnresolvedConflicts(usize),
     #[error("merge target branch `{0}` is not checked out in any worktree")]
     MergeTargetNotCheckedOut(String),
+    #[error("cherry-pick target branch `{0}` is not checked out in any worktree")]
+    CherryPickTargetNotCheckedOut(String),
+    #[error("worktree `{0}` has {1} uncommitted change(s)")]
+    WorktreeNotClean(String, usize),
+    #[error("worktree `{0}` has a git operation in progress")]
+    OperationInProgress(String),
+    #[error("invalid commit id `{0}`")]
+    InvalidCommit(String),
     #[error("git operation failed: {0}")]
     Git(#[from] GitError),
     #[error("failed to read/write persistent data: {0}")]
@@ -58,6 +70,12 @@ pub struct ExecutionSnapshot {
     pub error_message: Option<Message>,
     pub error_detail: Option<String>,
     pub warnings: Vec<Message>,
+    /// Per-commit outcome while a cherry-pick step is paused, and after it.
+    #[serde(default)]
+    pub cherry_pick_progress: Option<Vec<CherryPickCommitState>>,
+    /// The branch a cherry-pick step was applying onto, alongside progress.
+    #[serde(default)]
+    pub cherry_pick_target: Option<String>,
 }
 
 pub struct PlanExecutor {
@@ -153,6 +171,9 @@ impl PlanExecutor {
             active_target_branch: None,
             active_squash_message: None,
             active_merge_strategy: None,
+            active_cherry_pick: None,
+            cherry_pick_progress: None,
+            completed_cherry_pick: None,
             undo_records: Vec::new(),
             error_message: None,
             error_detail: None,
@@ -182,6 +203,29 @@ impl PlanExecutor {
         let remaining = cm.verify_all_resolved(&active_wt)?;
         if !remaining.is_empty() {
             return Err(ExecError::UnresolvedConflicts(remaining.len()));
+        }
+
+        // A cherry-pick drives its own sequence: continuing it may stop again
+        // on a later pick, and its undo record is written when it is done.
+        let current_op = journal.operations.get(journal.current_index).cloned();
+        if let Some(op) = current_op.as_ref() {
+            if let OperationKind::CherryPick { no_commit, .. } = &op.kind {
+                let first_out = if *no_commit {
+                    // `-n` leaves nothing for git to continue: the resolved
+                    // pick is already staged, so the next one is next.
+                    None
+                } else {
+                    Some(self.run_logged(
+                        &active_wt,
+                        "cherryPick",
+                        msg("exec.log.cherryPickContinue"),
+                        &["cherry-pick", "--continue"],
+                        &[("GIT_EDITOR", "true")],
+                        true,
+                    )?)
+                };
+                return self.resume_cherry_pick(repo_path, op, &mut journal, first_out).await;
+            }
         }
 
         let in_prog = self.adapter.detect_operation_in_progress(&active_wt)?;
@@ -267,7 +311,7 @@ impl PlanExecutor {
             .clone()
             .unwrap_or_else(|| repo_path.to_path_buf());
 
-        self.abort_active_git_op(&active_wt)?;
+        self.abort_active_git_op(&active_wt, &journal)?;
         journal.state = ExecutionState::Aborted;
         journal.save(&self.journal_dir)?;
         Ok(self.snapshot(&journal, vec![]))
@@ -282,7 +326,7 @@ impl PlanExecutor {
             .ok_or(ExecError::NoActiveSession)?;
 
         if let Some(ref wt) = journal.active_worktree {
-            if let Err(e) = self.abort_active_git_op(wt) {
+            if let Err(e) = self.abort_active_git_op(wt, &journal) {
                 journal.state = ExecutionState::Recovery;
                 let api_err = ApiError::from(e);
                 journal.error_detail = api_err.detail.clone().or_else(|| Some(api_err.code.clone()));
@@ -308,12 +352,15 @@ impl PlanExecutor {
                     }
                     Ok(())
                 }
-                UndoKind::Merge => {
+                UndoKind::Merge | UndoKind::CherryPick => {
                     if let Some(ref head) = rec.pre_head {
                         self.run_logged(
                             &rec.worktree_path,
                             "rollback",
-                            msg("exec.log.rollbackMerge"),
+                            match rec.kind {
+                                UndoKind::CherryPick => msg("exec.log.rollbackCherryPick"),
+                                _ => msg("exec.log.rollbackMerge"),
+                            },
                             &["reset", "--hard", head],
                             &[],
                             false,
@@ -404,7 +451,19 @@ impl PlanExecutor {
         Ok(None)
     }
 
-    fn abort_active_git_op(&self, worktree_path: &Path) -> Result<(), ExecError> {
+    /// Undo the git operation the paused step left behind. Which operation it
+    /// is comes from git's own markers, except for `cherry-pick -n`: it writes
+    /// no marker git can abort from, and since the step required a clean
+    /// worktree, restoring the pre-step HEAD gives back exactly what was there.
+    fn abort_active_git_op(&self, worktree_path: &Path, journal: &ExecutionJournal) -> Result<(), ExecError> {
+        let paused_kind = journal.operations.get(journal.current_index).map(|op| &op.kind);
+        if matches!(paused_kind, Some(OperationKind::CherryPick { no_commit: true, .. })) {
+            self.run_logged(worktree_path, "abort", msg("exec.log.abortCherryPick"), &["cherry-pick", "--quit"], &[], false)?;
+            if let Some(head) = &journal.active_pre_head {
+                self.run_logged(worktree_path, "abort", msg("exec.log.resetCherryPick"), &["reset", "--hard", head], &[], false)?;
+            }
+            return Ok(());
+        }
         let in_prog = self.adapter.detect_operation_in_progress(worktree_path)?;
         match in_prog {
             OperationInProgress::Merge => {
@@ -439,6 +498,10 @@ impl PlanExecutor {
         journal: &mut ExecutionJournal,
     ) -> Result<ExecutionSnapshot, ExecError> {
         while journal.current_index < journal.operations.len() {
+            // Per-step scratch: nothing of the previous step's cherry-pick
+            // carries into the next one.
+            journal.active_cherry_pick = None;
+            journal.cherry_pick_progress = None;
             let op = journal.operations[journal.current_index].clone();
             match self.execute_single_op(repo_path, &op, journal) {
                 Ok(StepOutcome::Done) => {
@@ -872,7 +935,383 @@ impl PlanExecutor {
                 )?;
                 Ok(StepOutcome::Done)
             }
+            OperationKind::CherryPick { target_branch, .. } => {
+                let target_wt = self
+                    .adapter
+                    .list_worktrees(repo_path)?
+                    .into_iter()
+                    .find(|w| w.branch.as_deref() == Some(target_branch.as_str()))
+                    .map(|w| w.path)
+                    .ok_or_else(|| ExecError::CherryPickTargetNotCheckedOut(target_branch.clone()))?;
+
+                // A pick merges into the index and the worktree, and its undo
+                // is `reset --hard`: both need a worktree that held nothing.
+                let status = self.adapter.status(&target_wt)?;
+                if !status.files.is_empty() {
+                    return Err(ExecError::WorktreeNotClean(
+                        target_wt.display().to_string(),
+                        status.files.len(),
+                    ));
+                }
+                if status.operation_in_progress != OperationInProgress::None {
+                    return Err(ExecError::OperationInProgress(target_wt.display().to_string()));
+                }
+
+                let pre_head = self.current_head(&target_wt);
+                journal.active_worktree = Some(target_wt.clone());
+                journal.active_pre_head = pre_head.clone();
+                journal.active_target_branch = Some(target_branch.clone());
+                journal.active_merge_strategy = None;
+                journal.active_squash_message = None;
+                journal.active_cherry_pick = Some(CherryPickRun::default());
+                journal.cherry_pick_progress = None;
+                // Saved before the first git command, so a crash mid-sequence
+                // still knows the pre-step HEAD to roll back to.
+                journal.save(&self.journal_dir)?;
+
+                match self.run_cherry_pick_step(&target_wt, op, journal, false, None)? {
+                    CherryOutcome::Conflict(files) => Ok(StepOutcome::Conflict(target_wt, files)),
+                    CherryOutcome::Done => Ok(StepOutcome::Done),
+                }
+            }
         }
+    }
+
+    /// Run, or after a pause finish, one cherry-pick step: until it completes
+    /// or stops on a conflict that needs a human.
+    ///
+    /// Two shapes. Normally one `git cherry-pick` drives the whole sequence,
+    /// and git's own `--continue` / `--skip` / `--abort` carry their usual
+    /// meaning (an abort rewinds every pick the sequence made). With
+    /// `--no-commit` git refuses `--continue` once changes are staged and
+    /// writes no marker `--abort` can act on, so each pick is its own
+    /// invocation and conflicts resume with the next pick.
+    fn run_cherry_pick_step(
+        &self,
+        wt: &Path,
+        op: &GitOperation,
+        journal: &mut ExecutionJournal,
+        resuming: bool,
+        first_out: Option<GitOutput>,
+    ) -> Result<CherryOutcome, ExecError> {
+        let OperationKind::CherryPick {
+            commits,
+            target_branch,
+            mainline_parent,
+            no_commit,
+            message,
+            keep_empty,
+        } = &op.kind
+        else {
+            return Err(ExecError::InvalidState);
+        };
+        let picked = self.resolve_picks(wt, commits)?;
+        let pre_head = journal.active_pre_head.clone().or_else(|| self.current_head(wt));
+        let mut run = journal.active_cherry_pick.clone().unwrap_or_default();
+        let editor = [("GIT_EDITOR", "true")];
+
+        if *no_commit {
+            // Each pick lands on the dirty index the previous one left.
+            let start = if resuming { run.cursor + 1 } else { run.cursor };
+            for index in start..picked.len() {
+                let mut args = cherry_pick_args(true, false, *mainline_parent);
+                args.push(picked[index].oid.clone());
+                let out = self.run_logged(
+                    wt,
+                    "cherryPick",
+                    msg("exec.log.cherryPick"),
+                    &args.iter().map(String::as_str).collect::<Vec<_>>(),
+                    &editor,
+                    true,
+                )?;
+                if out.code != 0 {
+                    let conflicts = self.conflict_paths(wt)?;
+                    if conflicts.is_empty() {
+                        return Err(command_failed(out));
+                    }
+                    run.cursor = index;
+                    self.pause_cherry_pick(journal, wt, &picked, run, true, pre_head.as_deref())?;
+                    return Ok(CherryOutcome::Conflict(conflicts));
+                }
+                run.cursor = index + 1;
+                journal.active_cherry_pick = Some(run.clone());
+                journal.save(&self.journal_dir)?;
+            }
+            // `-n` leaves a MERGE_MSG behind that a later plain `git commit`
+            // would otherwise reuse as its message.
+            self.run_logged(wt, "cherryPick", msg("exec.log.cherryPickQuit"), &["cherry-pick", "--quit"], &[], false)?;
+        } else {
+            let mut out = match first_out {
+                Some(out) => out,
+                None => self.run_sequence(wt, &picked, 0, *keep_empty, *mainline_parent)?,
+            };
+            loop {
+                if out.code == 0 {
+                    // The whole sequence is in place: every pick is applied.
+                    run.cursor = picked.len();
+                    break;
+                }
+                let conflicts = self.conflict_paths(wt)?;
+                if !conflicts.is_empty() {
+                    run.cursor = self.stopped_pick(wt, &picked)?.unwrap_or(run.cursor);
+                    self.pause_cherry_pick(journal, wt, &picked, run, false, pre_head.as_deref())?;
+                    return Ok(CherryOutcome::Conflict(conflicts));
+                }
+                if resuming && self.cherry_pick_head(wt)?.is_none() {
+                    // The stopped pick was committed elsewhere (a terminal)
+                    // since the pause. git's sequence still lists it, so drop
+                    // the sequence rather than let `--continue` apply it twice.
+                    self.run_logged(wt, "cherryPick", msg("exec.log.cherryPickQuit"), &["cherry-pick", "--quit"], &[], false)?;
+                    run.cursor += 1;
+                    journal.active_cherry_pick = Some(run.clone());
+                    journal.save(&self.journal_dir)?;
+                    if run.cursor >= picked.len() {
+                        break;
+                    }
+                    out = self.run_sequence(wt, &picked, run.cursor, *keep_empty, *mainline_parent)?;
+                    continue;
+                }
+                if !self.is_empty_pick_stop(wt)? {
+                    return Err(command_failed(out));
+                }
+                run.cursor = self.stopped_pick(wt, &picked)?.unwrap_or(run.cursor);
+                if *keep_empty {
+                    // Git cannot be told to keep a pick that became empty
+                    // (only one that started empty), so commit it by hand and
+                    // take the rest of the sequence over from here.
+                    self.run_logged(
+                        wt,
+                        "cherryPick",
+                        msg("exec.log.cherryPickKeepEmpty"),
+                        &["commit", "--allow-empty", "--no-edit"],
+                        &[],
+                        false,
+                    )?;
+                    self.run_logged(wt, "cherryPick", msg("exec.log.cherryPickQuit"), &["cherry-pick", "--quit"], &[], false)?;
+                    run.cursor += 1;
+                } else {
+                    run.skipped.push(run.cursor);
+                    run.cursor += 1;
+                }
+                journal.active_cherry_pick = Some(run.clone());
+                journal.save(&self.journal_dir)?;
+
+                if run.cursor >= picked.len() {
+                    if *keep_empty {
+                        break;
+                    }
+                    // `--skip` on the last pick also closes the sequence.
+                    out = self.run_logged(wt, "cherryPick", msg("exec.log.cherryPickSkip"), &["cherry-pick", "--skip"], &editor, true)?;
+                    continue;
+                }
+                out = if *keep_empty {
+                    self.run_sequence(wt, &picked, run.cursor, *keep_empty, *mainline_parent)?
+                } else {
+                    // Skips the stopped pick and carries the sequence on.
+                    self.run_logged(wt, "cherryPick", msg("exec.log.cherryPickSkip"), &["cherry-pick", "--skip"], &editor, true)?
+                };
+            }
+            // Only rewrite a commit this step actually created: a pick that
+            // came out empty was skipped, and amending then would rewrite
+            // the branch's pre-existing HEAD.
+            let head_moved = pre_head.as_deref() != self.current_head(wt).as_deref();
+            if head_moved {
+                if let Some(text) = amend_message(false, message.as_deref()) {
+                    self.run_logged(
+                        wt,
+                        "commit",
+                        msg("exec.log.cherryPickAmend"),
+                        &["commit", "--amend", "-m", text.as_str()],
+                        &[],
+                        false,
+                    )?;
+                }
+            }
+        }
+
+        let states = self.cherry_pick_states(wt, &picked, false, run, *no_commit, pre_head.as_deref())?;
+        journal.completed_cherry_pick = Some(CompletedCherryPick {
+            target_branch: target_branch.clone(),
+            commits: states.clone(),
+        });
+        journal.cherry_pick_progress = Some(states);
+        journal.undo_records.push(StepUndoRecord {
+            op_id: op.id.clone(),
+            worktree_path: wt.to_path_buf(),
+            kind: UndoKind::CherryPick,
+            pre_head,
+            target_branch: Some(target_branch.clone()),
+            previous_branch: None,
+            created_branch: None,
+            created_worktree: None,
+        });
+        Ok(CherryOutcome::Done)
+    }
+
+    /// Finish a cherry-pick step that was paused on a conflict: either it
+    /// stops on a later pick, or the queue goes on.
+    async fn resume_cherry_pick(
+        &self,
+        repo_path: &Path,
+        op: &GitOperation,
+        journal: &mut ExecutionJournal,
+        first_out: Option<GitOutput>,
+    ) -> Result<ExecutionSnapshot, ExecError> {
+        let active_wt = journal
+            .active_worktree
+            .clone()
+            .unwrap_or_else(|| repo_path.to_path_buf());
+        match self.run_cherry_pick_step(&active_wt, op, journal, true, first_out)? {
+            CherryOutcome::Conflict(files) => {
+                journal.state = ExecutionState::ConflictPaused;
+                journal.save(&self.journal_dir)?;
+                Ok(self.snapshot(journal, files))
+            }
+            CherryOutcome::Done => {
+                journal.current_index += 1;
+                journal.state = ExecutionState::Executing;
+                journal.active_worktree = None;
+                journal.active_squash_message = None;
+                journal.active_merge_strategy = None;
+                journal.active_cherry_pick = None;
+                journal.save(&self.journal_dir)?;
+                self.drive_queue(repo_path, journal).await
+            }
+        }
+    }
+
+    /// The picked commits as git will see them: full ids, no repeats. This is
+    /// what the executor hands git, which is the picker's own list and so the
+    /// same thing `invocations` shows.
+    fn resolve_picks(&self, wt: &Path, commits: &[String]) -> Result<Vec<PickedCommit>, ExecError> {
+        for commit in commits {
+            if ensure_oid(commit).is_err() {
+                return Err(ExecError::InvalidCommit(commit.clone()));
+            }
+        }
+        resolve_commits(&self.adapter, wt, commits, &[]).map_err(|e| match e {
+            ResolveError::Invalid(hash) | ResolveError::Missing(hash) => ExecError::InvalidCommit(hash),
+            ResolveError::Git(e) => ExecError::Git(e),
+        })
+    }
+
+    /// `git cherry-pick <options> <picks from..>`: the whole sequence at once.
+    fn run_sequence(
+        &self,
+        wt: &Path,
+        picked: &[PickedCommit],
+        from: usize,
+        keep_empty: bool,
+        mainline_parent: Option<u32>,
+    ) -> Result<GitOutput, ExecError> {
+        let mut args = cherry_pick_args(false, keep_empty, mainline_parent);
+        args.extend(picked[from..].iter().map(|c| c.oid.clone()));
+        Ok(self.run_logged(
+            wt,
+            "cherryPick",
+            msg("exec.log.cherryPick"),
+            &args.iter().map(String::as_str).collect::<Vec<_>>(),
+            &[("GIT_EDITOR", "true")],
+            true,
+        )?)
+    }
+
+    /// Record where the sequence stopped, with the per-commit outcome so far.
+    fn pause_cherry_pick(
+        &self,
+        journal: &mut ExecutionJournal,
+        wt: &Path,
+        picked: &[PickedCommit],
+        run: CherryPickRun,
+        no_commit: bool,
+        pre_head: Option<&str>,
+    ) -> Result<(), ExecError> {
+        journal.cherry_pick_progress =
+            Some(self.cherry_pick_states(wt, picked, true, run.clone(), no_commit, pre_head)?);
+        journal.active_cherry_pick = Some(run);
+        Ok(())
+    }
+
+    /// How each pick fared. New commits are read back in one go and matched to
+    /// the picks that were meant to produce one, oldest first.
+    fn cherry_pick_states(
+        &self,
+        wt: &Path,
+        picked: &[PickedCommit],
+        paused: bool,
+        run: CherryPickRun,
+        no_commit: bool,
+        pre_head: Option<&str>,
+    ) -> Result<Vec<CherryPickCommitState>, ExecError> {
+        let new_commits: Vec<String> = match pre_head {
+            Some(head) if !no_commit => {
+                let out = self.adapter.run(wt, &["rev-list", "--reverse", &format!("{head}..HEAD")], &[])?;
+                out.stdout.lines().map(str::trim).filter(|l| !l.is_empty()).map(ToString::to_string).collect()
+            }
+            _ => Vec::new(),
+        };
+        let mut new_commits = new_commits.into_iter();
+        Ok(picked
+            .iter()
+            .enumerate()
+            .map(|(index, commit)| {
+                let skipped = run.skipped.contains(&index);
+                let status = if index < run.cursor {
+                    if skipped {
+                        CherryPickCommitStatus::Skipped
+                    } else if no_commit {
+                        CherryPickCommitStatus::Staged
+                    } else {
+                        CherryPickCommitStatus::Applied
+                    }
+                } else if paused && index == run.cursor {
+                    CherryPickCommitStatus::Conflicted
+                } else {
+                    CherryPickCommitStatus::Pending
+                };
+                let new_hash = if status == CherryPickCommitStatus::Applied {
+                    new_commits.next()
+                } else {
+                    None
+                };
+                CherryPickCommitState {
+                    hash: commit.oid.clone(),
+                    subject: commit.subject.clone(),
+                    status,
+                    new_hash,
+                }
+            })
+            .collect())
+    }
+
+    fn conflict_paths(&self, wt: &Path) -> Result<Vec<String>, ExecError> {
+        let conflicts = ConflictManager::new(self.adapter.clone()).list_conflicts(wt)?;
+        Ok(conflicts.into_iter().map(|c| c.path).collect())
+    }
+
+    /// The commit a stopped cherry-pick is sitting on, if any.
+    fn cherry_pick_head(&self, wt: &Path) -> Result<Option<String>, ExecError> {
+        let out = self.adapter.run_allow_exit(wt, &["rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD"], &[])?;
+        Ok((out.code == 0)
+            .then(|| out.stdout.trim().to_string())
+            .filter(|oid| !oid.is_empty()))
+    }
+
+    /// git stopped without conflicts and left nothing to commit: the pick came
+    /// out empty ("The previous cherry-pick is now empty").
+    fn is_empty_pick_stop(&self, wt: &Path) -> Result<bool, ExecError> {
+        if self.cherry_pick_head(wt)?.is_none() {
+            return Ok(false);
+        }
+        let unchanged = self.adapter.run_allow_exit(wt, &["diff", "--cached", "--quiet", "HEAD", "--"], &[])?;
+        Ok(unchanged.code == 0)
+    }
+
+    /// Which pick git stopped on, read from CHERRY_PICK_HEAD.
+    fn stopped_pick(&self, wt: &Path, picked: &[PickedCommit]) -> Result<Option<usize>, ExecError> {
+        Ok(self
+            .cherry_pick_head(wt)?
+            .and_then(|head| picked.iter().position(|c| c.oid == head)))
     }
 
     fn current_head(&self, wt: &Path) -> Option<String> {
@@ -894,6 +1333,34 @@ impl PlanExecutor {
             error_message: j.error_message.clone(),
             error_detail: j.error_detail.clone(),
             warnings: j.warnings.clone(),
+            cherry_pick_progress: if j.state == ExecutionState::ConflictPaused {
+                j.cherry_pick_progress.clone()
+            } else if j.state == ExecutionState::Completed {
+                j.completed_cherry_pick
+                    .as_ref()
+                    .map(|done| done.commits.clone())
+                    .or_else(|| j.cherry_pick_progress.clone())
+            } else {
+                None
+            },
+            cherry_pick_target: if j.state == ExecutionState::ConflictPaused {
+                if j.cherry_pick_progress.is_some() {
+                    j.active_target_branch.clone()
+                } else {
+                    None
+                }
+            } else if j.state == ExecutionState::Completed {
+                j.completed_cherry_pick
+                    .as_ref()
+                    .map(|done| done.target_branch.clone())
+                    .or_else(|| {
+                        j.cherry_pick_progress
+                            .as_ref()
+                            .and(j.active_target_branch.clone())
+                    })
+            } else {
+                None
+            },
         }
     }
 }
@@ -901,6 +1368,20 @@ impl PlanExecutor {
 enum StepOutcome {
     Done,
     Conflict(PathBuf, Vec<String>),
+}
+
+/// How a cherry-pick step handed control back.
+enum CherryOutcome {
+    Done,
+    Conflict(Vec<String>),
+}
+
+fn command_failed(out: GitOutput) -> ExecError {
+    ExecError::Git(GitError::CommandFailed {
+        code: out.code,
+        stderr: out.stderr,
+        stdout: out.stdout,
+    })
 }
 
 #[cfg(test)]
@@ -1403,6 +1884,443 @@ mod tests {
         assert_eq!(snap.state, ExecutionState::Completed);
         assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "b2\n");
         assert!(adapter.list_stashes(&dir).unwrap().is_empty());
+    }
+
+    fn init_cherry_repo() -> (TempDir, std::path::PathBuf, std::path::PathBuf, GitAdapter) {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        std::fs::write(dir.join("c.txt"), "c1\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+        (tmp, dir, journal_dir, adapter)
+    }
+
+    fn rev(dir: &Path, adapter: &GitAdapter, spec: &str) -> String {
+        adapter.run(dir, &["rev-parse", spec], &[]).unwrap().stdout.trim().to_string()
+    }
+
+    fn cherry_op(dir: &Path, commits: Vec<String>, target: &str) -> GitOperation {
+        GitOperation {
+            id: "cp".into(),
+            worktree_path: dir.to_path_buf(),
+            kind: OperationKind::CherryPick {
+                commits,
+                target_branch: target.into(),
+                mainline_parent: None,
+                no_commit: false,
+                message: None,
+                keep_empty: false,
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn cherry_pick_applies_commits_in_order_and_reports_old_to_new_hashes() {
+        let (tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a-f1\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "f1 a"], &[]).unwrap();
+        let f1 = rev(&dir, &adapter, "HEAD");
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "f2 b"], &[]).unwrap();
+        let f2 = rev(&dir, &adapter, "HEAD");
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        // Diverge main, so the picks get a different parent/time than on feat
+        // and must produce new commit ids.
+        std::fs::write(dir.join("c.txt"), "c-main\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "main diverge"], &[]).unwrap();
+        let pre = rev(&dir, &adapter, "HEAD");
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let snap = executor
+            .apply_plan(&dir, &fp, vec![cherry_op(&dir, vec![f1.clone(), f2.clone()], "main")])
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        let log = adapter.run(&dir, &["log", "--format=%s", "--reverse", "main~2..main"], &[]).unwrap();
+        assert_eq!(log.stdout.lines().collect::<Vec<_>>(), vec!["f1 a", "f2 b"]);
+        assert_eq!(
+            adapter.run(&dir, &["log", "--format=%s", "-n", "3"], &[]).unwrap().stdout.lines().collect::<Vec<_>>(),
+            vec!["f2 b", "f1 a", "main diverge"]
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "a-f1\n");
+        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "b\n");
+        let progress = snap.cherry_pick_progress.expect("progress");
+        assert_eq!(progress.len(), 2);
+        assert_eq!(progress[0].hash, f1);
+        assert_eq!(progress[0].status, CherryPickCommitStatus::Applied);
+        assert!(progress[0].new_hash.is_some());
+        assert_eq!(progress[1].hash, f2);
+        assert!(progress[1].new_hash.is_some());
+        assert_ne!(progress[1].new_hash.as_deref(), Some(f2.as_str()));
+        // new commits sit directly on the old main head
+        let parents = adapter.run(&dir, &["rev-list", "--parents", "-n", "1", "main~2"], &[]).unwrap();
+        assert!(parents.stdout.contains(&pre));
+        let _ = tmp;
+    }
+
+    #[tokio::test]
+    async fn cherry_pick_pauses_twice_resolves_each_conflict_and_finishes_the_sequence() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        for (i, file) in ["a.txt", "c.txt", "b.txt"].iter().enumerate() {
+            std::fs::write(dir.join(file), format!("feat-{file}-{i}\n")).unwrap();
+            adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+            adapter.run(&dir, &["commit", "-m", &format!("c{i}")], &[]).unwrap();
+        }
+        let commits: Vec<String> = (0..3)
+            .map(|i| rev(&dir, &adapter, &format!("HEAD~{}", 2 - i)))
+            .collect();
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        for file in ["a.txt", "c.txt"] {
+            std::fs::write(dir.join(file), format!("main-{file}\n")).unwrap();
+        }
+        adapter.run(&dir, &["commit", "-am", "main diverge"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let paused = executor
+            .apply_plan(&dir, &fp, vec![cherry_op(&dir, commits.clone(), "main")])
+            .await
+            .unwrap();
+        assert_eq!(paused.state, ExecutionState::ConflictPaused);
+        assert_eq!(paused.conflicted_files, vec!["a.txt"]);
+        let progress = paused.cherry_pick_progress.clone().expect("progress");
+        assert_eq!(progress[0].status, CherryPickCommitStatus::Conflicted);
+        assert_eq!(progress[1].status, CherryPickCommitStatus::Pending);
+        assert_eq!(progress[2].status, CherryPickCommitStatus::Pending);
+
+        let cm = ConflictManager::new(adapter.clone());
+        cm.resolve_file(&dir, "a.txt", ConflictResolution::KeepContent("merged-a\n".into())).unwrap();
+        let paused2 = executor.continue_after_conflict(&dir).await.unwrap();
+        assert_eq!(paused2.state, ExecutionState::ConflictPaused);
+        assert_eq!(paused2.conflicted_files, vec!["c.txt"]);
+        let progress = paused2.cherry_pick_progress.clone().expect("progress");
+        assert_eq!(progress[0].status, CherryPickCommitStatus::Applied);
+        assert!(progress[0].new_hash.is_some());
+        assert_eq!(progress[1].status, CherryPickCommitStatus::Conflicted);
+        assert_eq!(progress[2].status, CherryPickCommitStatus::Pending);
+
+        cm.resolve_file(&dir, "c.txt", ConflictResolution::KeepContent("merged-c\n".into())).unwrap();
+        let done = executor.continue_after_conflict(&dir).await.unwrap();
+        assert_eq!(done.state, ExecutionState::Completed);
+        let progress = done.cherry_pick_progress.clone().expect("progress");
+        assert!(progress.iter().all(|p| p.status == CherryPickCommitStatus::Applied));
+        let log = adapter.run(&dir, &["log", "--format=%s", "--reverse", "main~3..main"], &[]).unwrap();
+        assert_eq!(log.stdout.lines().collect::<Vec<_>>(), vec!["c0", "c1", "c2"]);
+        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "feat-b.txt-2\n");
+        assert_eq!(adapter.status(&dir).unwrap().operation_in_progress, OperationInProgress::None);
+    }
+
+    #[tokio::test]
+    async fn aborting_a_paused_cherry_pick_rewinds_the_whole_sequence() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "feat-a\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "f1"], &[]).unwrap();
+        std::fs::write(dir.join("c.txt"), "feat-c\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "f2"], &[]).unwrap();
+        let commits = vec![rev(&dir, &adapter, "feat~1"), rev(&dir, &adapter, "feat")];
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "main-a\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "main a"], &[]).unwrap();
+        let pre = rev(&dir, &adapter, "HEAD");
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let paused = executor
+            .apply_plan(&dir, &fp, vec![cherry_op(&dir, commits, "main")])
+            .await
+            .unwrap();
+        assert_eq!(paused.state, ExecutionState::ConflictPaused);
+
+        let aborted = executor.abort_current_step(&dir).await.unwrap();
+        assert_eq!(aborted.state, ExecutionState::Aborted);
+        assert_eq!(rev(&dir, &adapter, "HEAD"), pre);
+        assert_eq!(adapter.status(&dir).unwrap().operation_in_progress, OperationInProgress::None);
+        assert_eq!(adapter.status(&dir).unwrap().files.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn cherry_pick_skips_empty_picks_by_default_and_keeps_them_when_asked() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "add b"], &[]).unwrap();
+        let add_b = rev(&dir, &adapter, "HEAD");
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "main add b"], &[]).unwrap();
+        let pre = rev(&dir, &adapter, "HEAD");
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir.clone());
+        let skipped = executor
+            .apply_plan(&dir, &fp, vec![cherry_op(&dir, vec![add_b.clone()], "main")])
+            .await
+            .unwrap();
+        assert_eq!(skipped.state, ExecutionState::Completed);
+        assert_eq!(rev(&dir, &adapter, "HEAD"), pre);
+        let progress = skipped.cherry_pick_progress.clone().expect("progress");
+        assert_eq!(progress[0].status, CherryPickCommitStatus::Skipped);
+        assert!(progress[0].new_hash.is_none());
+
+        // keep_empty keeps a commit that came out empty on main
+        let mut keep_op = cherry_op(&dir, vec![add_b], "main");
+        if let OperationKind::CherryPick { keep_empty, .. } = &mut keep_op.kind {
+            *keep_empty = true;
+        }
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let kept = executor.apply_plan(&dir, &fp, vec![keep_op]).await.unwrap();
+        assert_eq!(kept.state, ExecutionState::Completed);
+        assert_ne!(rev(&dir, &adapter, "HEAD"), pre);
+        let progress = kept.cherry_pick_progress.clone().expect("progress");
+        assert_eq!(progress[0].status, CherryPickCommitStatus::Applied);
+        let msg = adapter.run(&dir, &["log", "-1", "--format=%s"], &[]).unwrap();
+        assert_eq!(msg.stdout.trim(), "add b");
+        let tree_diff = adapter.run(&dir, &["diff", "--name-only", &pre, "HEAD"], &[]).unwrap();
+        assert!(tree_diff.stdout.trim().is_empty());
+    }
+
+    #[tokio::test]
+    async fn cherry_pick_no_commit_stages_changes_and_resumes_after_conflict() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "feat-a\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "f1"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "f2"], &[]).unwrap();
+        let commits = vec![rev(&dir, &adapter, "feat~1"), rev(&dir, &adapter, "feat")];
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "main-a\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "main a"], &[]).unwrap();
+        let pre = rev(&dir, &adapter, "HEAD");
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let mut op = cherry_op(&dir, commits, "main");
+        if let OperationKind::CherryPick { no_commit, .. } = &mut op.kind {
+            *no_commit = true;
+        }
+        let paused = executor.apply_plan(&dir, &fp, vec![op]).await.unwrap();
+        assert_eq!(paused.state, ExecutionState::ConflictPaused);
+        assert_eq!(paused.conflicted_files, vec!["a.txt"]);
+        let progress = paused.cherry_pick_progress.clone().expect("progress");
+        assert_eq!(progress[0].status, CherryPickCommitStatus::Conflicted);
+        assert_eq!(progress[1].status, CherryPickCommitStatus::Pending);
+
+        let cm = ConflictManager::new(adapter.clone());
+        cm.resolve_file(&dir, "a.txt", ConflictResolution::KeepContent("merged-a\n".into())).unwrap();
+        let done = executor.continue_after_conflict(&dir).await.unwrap();
+        assert_eq!(done.state, ExecutionState::Completed);
+        assert_eq!(rev(&dir, &adapter, "HEAD"), pre, "no commit is made in -n mode");
+        let progress = done.cherry_pick_progress.clone().expect("progress");
+        assert!(progress.iter().all(|p| p.status == CherryPickCommitStatus::Staged));
+        let status = adapter.status(&dir).unwrap();
+        let staged: Vec<&str> = status
+            .files
+            .iter()
+            .filter(|f| f.index_status != '.' && f.index_status != '?')
+            .map(|f| f.path.as_str())
+            .collect();
+        assert!(staged.contains(&"a.txt"));
+        assert!(staged.contains(&"b.txt"));
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "merged-a\n");
+        // MERGE_MSG from the last pick was cleaned up
+        assert_eq!(adapter.status(&dir).unwrap().operation_in_progress, OperationInProgress::None);
+    }
+
+    #[tokio::test]
+    async fn aborting_a_paused_no_commit_cherry_pick_restores_the_clean_worktree() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "feat-a\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "f1"], &[]).unwrap();
+        std::fs::write(dir.join("c.txt"), "feat-c\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "f2"], &[]).unwrap();
+        let commits = vec![rev(&dir, &adapter, "feat~1"), rev(&dir, &adapter, "feat")];
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "main-a\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "main a"], &[]).unwrap();
+        let pre = rev(&dir, &adapter, "HEAD");
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let mut op = cherry_op(&dir, commits, "main");
+        if let OperationKind::CherryPick { no_commit, .. } = &mut op.kind {
+            *no_commit = true;
+        }
+        let paused = executor.apply_plan(&dir, &fp, vec![op]).await.unwrap();
+        assert_eq!(paused.state, ExecutionState::ConflictPaused);
+
+        let aborted = executor.abort_current_step(&dir).await.unwrap();
+        assert_eq!(aborted.state, ExecutionState::Aborted);
+        assert_eq!(rev(&dir, &adapter, "HEAD"), pre);
+        let status = adapter.status(&dir).unwrap();
+        assert!(status.files.is_empty());
+        assert_eq!(status.operation_in_progress, OperationInProgress::None);
+    }
+
+    #[tokio::test]
+    async fn an_empty_pick_that_is_skipped_does_not_amend_the_target_head() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "add b"], &[]).unwrap();
+        let pick = rev(&dir, &adapter, "HEAD");
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "main already has b"], &[]).unwrap();
+        let head_before = rev(&dir, &adapter, "HEAD");
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let mut op = cherry_op(&dir, vec![pick], "main");
+        if let OperationKind::CherryPick { message, .. } = &mut op.kind {
+            *message = Some("this message must not land on main's own commit".into());
+        }
+        let snap = executor.apply_plan(&dir, &fp, vec![op]).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(rev(&dir, &adapter, "HEAD"), head_before);
+        let msg = adapter.run(&dir, &["log", "-1", "--format=%s"], &[]).unwrap();
+        assert_eq!(msg.stdout.trim(), "main already has b");
+        let progress = snap.cherry_pick_progress.expect("progress");
+        assert_eq!(progress[0].status, CherryPickCommitStatus::Skipped);
+    }
+
+    #[tokio::test]
+    async fn cherry_pick_merge_commit_uses_the_selected_mainline_parent_and_amends_message() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "side"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "side adds b"], &[]).unwrap();
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("c.txt"), "c2\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "main c2"], &[]).unwrap();
+        adapter.run(&dir, &["merge", "--no-ff", "-m", "merge side", "side"], &[]).unwrap();
+        let merge = rev(&dir, &adapter, "HEAD");
+        // target is the merge's first parent on a branch of its own, so the
+        // pick onto it sees exactly what the side branch contributed.
+        adapter.run(&dir, &["switch", "-c", "target", "main~1"], &[]).unwrap();
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let mut op = cherry_op(&dir, vec![merge], "target");
+        if let OperationKind::CherryPick { mainline_parent, message, .. } = &mut op.kind {
+            *mainline_parent = Some(1);
+            *message = Some("picked: side adds b".into());
+        }
+        let snap = executor.apply_plan(&dir, &fp, vec![op]).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(dir.join("b.txt").exists());
+        assert_eq!(std::fs::read_to_string(dir.join("c.txt")).unwrap(), "c2\n");
+        let msg = adapter.run(&dir, &["log", "-1", "--format=%s"], &[]).unwrap();
+        assert_eq!(msg.stdout.trim(), "picked: side adds b");
+    }
+
+    #[tokio::test]
+    async fn rollback_after_completed_cherry_pick_restores_previous_head() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "f2 b"], &[]).unwrap();
+        let pick = rev(&dir, &adapter, "HEAD");
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        let pre = rev(&dir, &adapter, "HEAD");
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let done = executor
+            .apply_plan(&dir, &fp, vec![cherry_op(&dir, vec![pick], "main")])
+            .await
+            .unwrap();
+        assert_eq!(done.state, ExecutionState::Completed);
+        let rolled = executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(rolled.state, ExecutionState::Aborted);
+        assert_eq!(rev(&dir, &adapter, "HEAD"), pre);
+        assert!(!dir.join("b.txt").exists());
+    }
+
+    #[tokio::test]
+    async fn cherry_pick_result_survives_a_later_step_in_the_same_plan() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "f2 b"], &[]).unwrap();
+        let pick = rev(&dir, &adapter, "HEAD");
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let ops = vec![
+            cherry_op(&dir, vec![pick], "main"),
+            GitOperation {
+                id: "2".into(),
+                worktree_path: dir.clone(),
+                kind: OperationKind::BranchCreate {
+                    name: "after-pick".into(),
+                    start_point: "main".into(),
+                },
+            },
+        ];
+        let done = executor.apply_plan(&dir, &fp, ops).await.unwrap();
+        assert_eq!(done.state, ExecutionState::Completed);
+        let progress = done.cherry_pick_progress.expect("carried result");
+        assert_eq!(progress.len(), 1);
+        assert_eq!(progress[0].status, CherryPickCommitStatus::Applied);
+        assert!(progress[0].new_hash.is_some());
+        assert_eq!(done.cherry_pick_target.as_deref(), Some("main"));
+        assert!(adapter.list_branches(&dir).unwrap().iter().any(|b| b.name == "after-pick"));
+    }
+
+    #[tokio::test]
+    async fn cherry_pick_refuses_a_dirty_target_worktree() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "f2 b"], &[]).unwrap();
+        let pick = rev(&dir, &adapter, "HEAD");
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("dirty.txt"), "dirty\n").unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let snap = executor
+            .apply_plan(&dir, &fp, vec![cherry_op(&dir, vec![pick], "main")])
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Failed);
+        let err = snap.error_message.expect("error message");
+        assert_eq!(err.code, "worktree_not_clean");
+        assert_eq!(std::fs::read_to_string(dir.join("dirty.txt")).unwrap(), "dirty\n");
     }
 
     #[tokio::test]

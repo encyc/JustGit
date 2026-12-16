@@ -80,6 +80,24 @@ pub enum OperationKind {
     StashDrop {
         index: u32,
     },
+    /// Copy `commits` onto `target_branch` as new commits. They arrive in
+    /// application order (oldest first). `mainline_parent` is `-m <n>` and is
+    /// required when a picked commit is a merge; `message` amends the single
+    /// picked commit; `keep_empty` keeps picks that come out empty instead of
+    /// skipping them.
+    CherryPick {
+        #[serde(default)]
+        commits: Vec<String>,
+        target_branch: String,
+        #[serde(default)]
+        mainline_parent: Option<u32>,
+        #[serde(default)]
+        no_commit: bool,
+        #[serde(default)]
+        message: Option<String>,
+        #[serde(default)]
+        keep_empty: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
