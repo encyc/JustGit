@@ -21,6 +21,10 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+_Nothing recorded yet._
+
+## [0.1.5] - 2026-12-16
+
 ### Added
 
 - Cherry-pick: a commit's context menu in the Git graph, the new branch menu
@@ -124,7 +128,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/encyc/JustGit/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/encyc/JustGit/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/encyc/JustGit/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/encyc/JustGit/compare/v0.1.1...v0.1.2

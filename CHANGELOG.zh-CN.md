@@ -19,6 +19,10 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+_暂无记录。_
+
+## [0.1.5] - 2026-12-16
+
 ### 新增
 
 - Cherry-pick：图谱中提交的右键菜单、分支右键菜单、侧栏工具栏按钮三个入口。
@@ -104,7 +108,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/encyc/JustGit/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/encyc/JustGit/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/encyc/JustGit/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/encyc/JustGit/compare/v0.1.1...v0.1.2
