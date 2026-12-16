@@ -32,7 +32,8 @@ reversible it is (`safe`, recoverable via reflog, destructive). Each step shows
 its real `git` argv with flag-by-flag explanations, and every command that runs
 is written to a persistent CLI command log drawer (exit code, duration, output).
 
-**A real workspace.** Multi-project tabs; a commit graph with lanes and inline
+**A real workspace.** A project switcher in the top-left corner instead of a
+tab strip; a commit graph with lanes and inline
 file lists; an always-present diff viewer with inline/split views, file/diff
 scope, and a pixel-accurate overview minimap; markdown file preview; Image and
 binary fallbacks; three-way conflict resolver (base / ours / theirs / result)

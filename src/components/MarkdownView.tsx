@@ -121,6 +121,9 @@ export function MarkdownView({ content }: { content: string }) {
 
     while (i < lines.length) {
       const line = lines[i];
+      // Blocks carry the 1-based source line they start on (`data-source-line`),
+      // which scrolls them in step with the file's raw view.
+      const start = i + 1;
 
       const fence = /^```(\w+)?\s*$/.exec(line);
       if (fence) {
@@ -134,10 +137,21 @@ export function MarkdownView({ content }: { content: string }) {
         nodes.push(
           <pre
             key={`code-${key++}`}
+            data-source-line={start}
             className="my-2 p-2.5 rounded-[3px] bg-canvas border border-subtle overflow-x-auto font-mono leading-[1.55] whitespace-pre"
             style={{ fontSize: "0.92em" }}
           >
-            <code>{codeLines.join("\n")}</code>
+            <code className="block">
+              {codeLines.map((codeLine, ci) => (
+                <span
+                  key={ci}
+                  data-source-line={start + ci + 1}
+                  className="block"
+                >
+                  {codeLine || " "}
+                </span>
+              ))}
+            </code>
           </pre>
         );
         continue;
@@ -153,6 +167,7 @@ export function MarkdownView({ content }: { content: string }) {
         nodes.push(
           <HeadingTag
             key={`h-${key++}`}
+            data-source-line={start}
             className="mt-3 mb-1 font-semibold text-ink first:mt-0"
             style={{ fontSize: sizes[level - 1] }}
           >
@@ -165,7 +180,11 @@ export function MarkdownView({ content }: { content: string }) {
 
       if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(line)) {
         nodes.push(
-          <hr key={`hr-${key++}`} className="my-3 border-subtle" />
+          <hr
+            key={`hr-${key++}`}
+            data-source-line={start}
+            className="my-3 border-subtle"
+          />
         );
         i += 1;
         continue;
@@ -183,7 +202,9 @@ export function MarkdownView({ content }: { content: string }) {
             className="my-2 pl-3 border-l-2 border-subtle text-ink-muted"
           >
             {quote.map((q, qi) => (
-              <p key={qi}>{renderInline(q, `q-${key}-${qi}`)}</p>
+              <p key={qi} data-source-line={start + qi}>
+                {renderInline(q, `q-${key}-${qi}`)}
+              </p>
             ))}
           </blockquote>
         );
@@ -191,9 +212,9 @@ export function MarkdownView({ content }: { content: string }) {
       }
 
       if (/^\s*[-*+]\s+/.test(line)) {
-        const items: string[] = [];
+        const items: { line: number; text: string }[] = [];
         while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-          items.push(lines[i].replace(/^\s*[-*+]\s+/, ""));
+          items.push({ line: i + 1, text: lines[i].replace(/^\s*[-*+]\s+/, "") });
           i += 1;
         }
         nodes.push(
@@ -202,7 +223,9 @@ export function MarkdownView({ content }: { content: string }) {
             className="my-1.5 pl-5 list-disc space-y-0.5"
           >
             {items.map((item, ii) => (
-              <li key={ii}>{renderInline(item, `ul-${key}-${ii}`)}</li>
+              <li key={ii} data-source-line={item.line}>
+                {renderInline(item.text, `ul-${key}-${ii}`)}
+              </li>
             ))}
           </ul>
         );
@@ -210,9 +233,9 @@ export function MarkdownView({ content }: { content: string }) {
       }
 
       if (/^\s*\d+\.\s+/.test(line)) {
-        const items: string[] = [];
+        const items: { line: number; text: string }[] = [];
         while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-          items.push(lines[i].replace(/^\s*\d+\.\s+/, ""));
+          items.push({ line: i + 1, text: lines[i].replace(/^\s*\d+\.\s+/, "") });
           i += 1;
         }
         nodes.push(
@@ -221,7 +244,9 @@ export function MarkdownView({ content }: { content: string }) {
             className="my-1.5 pl-5 list-decimal space-y-0.5"
           >
             {items.map((item, ii) => (
-              <li key={ii}>{renderInline(item, `ol-${key}-${ii}`)}</li>
+              <li key={ii} data-source-line={item.line}>
+                {renderInline(item.text, `ol-${key}-${ii}`)}
+              </li>
             ))}
           </ol>
         );
@@ -236,19 +261,21 @@ export function MarkdownView({ content }: { content: string }) {
         const header = splitTableRow(line);
         i += 2;
         const rows: string[][] = [];
+        const rowLines: number[] = [];
         while (
           i < lines.length &&
           lines[i].trim().length > 0 &&
           lines[i].includes("|")
         ) {
           rows.push(splitTableRow(lines[i]));
+          rowLines.push(i + 1);
           i += 1;
         }
         nodes.push(
           <div key={`table-${key++}`} className="my-2 overflow-x-auto">
             <table className="border-collapse text-[0.92em]">
               <thead>
-                <tr>
+                <tr data-source-line={start}>
                   {header.map((cell, ci) => (
                     <th
                       key={ci}
@@ -261,7 +288,7 @@ export function MarkdownView({ content }: { content: string }) {
               </thead>
               <tbody>
                 {rows.map((r, ri) => (
-                  <tr key={ri}>
+                  <tr key={ri} data-source-line={rowLines[ri]}>
                     {r.map((cell, ci) => (
                       <td
                         key={ci}
@@ -297,7 +324,11 @@ export function MarkdownView({ content }: { content: string }) {
         i += 1;
       }
       nodes.push(
-        <p key={`p-${key++}`} className="my-1.5 leading-[1.65]">
+        <p
+          key={`p-${key++}`}
+          data-source-line={start}
+          className="my-1.5 leading-[1.65]"
+        >
           {para.map((p, pi) => (
             <span key={pi}>
               {renderInline(p, `p-${key}-${pi}`)}

@@ -56,6 +56,12 @@ const snapshot: RepoSnapshot = {
   recovery: null,
 };
 
+// The pane only borrows these boxes from the diff view, to scroll with it.
+const paneRefs = {
+  scrollRef: { current: null as HTMLDivElement | null },
+  contentRef: { current: null as HTMLDivElement | null },
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   useJustGitStore.setState({
@@ -83,7 +89,13 @@ describe("FilePreviewPane", () => {
       selectedFile: { source: "commit", hash: "bbb2222", path: "doc.md" },
     });
     const onClose = vi.fn();
-    render(<FilePreviewPane onClose={onClose} />);
+    render(
+      <FilePreviewPane
+        onClose={onClose}
+        scrollRef={paneRefs.scrollRef}
+        contentRef={paneRefs.contentRef}
+      />
+    );
 
     await waitFor(() =>
       expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
@@ -113,7 +125,7 @@ describe("FilePreviewPane", () => {
       binary: false,
       content: '{"b":1,"a":2}',
     });
-    const { rerender } = render(<FilePreviewPane onClose={() => {}} />);
+    const { rerender } = render(<FilePreviewPane onClose={() => {}} scrollRef={paneRefs.scrollRef} contentRef={paneRefs.contentRef} />);
     await waitFor(() =>
       expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
         { source: "wip", path: "data.json" },
@@ -130,7 +142,7 @@ describe("FilePreviewPane", () => {
     useJustGitStore.setState({
       selectedFile: { source: "wip", path: "table.csv" },
     });
-    rerender(<FilePreviewPane onClose={() => {}} />);
+    rerender(<FilePreviewPane onClose={() => {}} scrollRef={paneRefs.scrollRef} contentRef={paneRefs.contentRef} />);
     expect(await screen.findByRole("columnheader", { name: "name" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "alpha" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "2" })).toBeInTheDocument();
@@ -142,7 +154,7 @@ describe("FilePreviewPane", () => {
       binary: true,
       content: null,
     });
-    const { rerender } = render(<FilePreviewPane onClose={() => {}} />);
+    const { rerender } = render(<FilePreviewPane onClose={() => {}} scrollRef={paneRefs.scrollRef} contentRef={paneRefs.contentRef} />);
     expect(await screen.findByText("二进制文件暂不支持预览。")).toBeInTheDocument();
 
     vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
@@ -153,7 +165,7 @@ describe("FilePreviewPane", () => {
     useJustGitStore.setState({
       selectedFile: { source: "wip", path: "deleted.ts" },
     });
-    rerender(<FilePreviewPane onClose={() => {}} />);
+    rerender(<FilePreviewPane onClose={() => {}} scrollRef={paneRefs.scrollRef} contentRef={paneRefs.contentRef} />);
     expect(
       await screen.findByText(/当前版本中找不到该文件/)
     ).toBeInTheDocument();

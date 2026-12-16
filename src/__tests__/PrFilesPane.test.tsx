@@ -4,7 +4,7 @@ import { act, render, screen, fireEvent } from "@testing-library/react";
 import { PrFilesPane } from "../components/github/PrFilesPane";
 import { useGithubStore } from "../store/useGithubStore";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
-import { prDetail } from "./helpers";
+import { dragSeparator, prDetail } from "./helpers";
 
 vi.mock("../api/github", () => ({
   ghStatus: vi.fn(),
@@ -57,6 +57,25 @@ describe("PrFilesPane", () => {
     expect(screen.getByText("const b = 3;")).toBeInTheDocument();
     fireEvent.click(screen.getAllByTestId("pr-file-item")[1]);
     expect(screen.getByText("export const b = 1;")).toBeInTheDocument();
+  });
+
+  it("lets the file list be dragged and remembers its width", () => {
+    useGithubStore.setState({
+      activePrTab: 12,
+      detail: prDetail({
+        number: 12,
+        files: [{ path: "a.ts", additions: 1, deletions: 1 }],
+      }),
+      diffText: PATCH_WITH_TWO_FILES,
+    });
+    render(<PrFilesPane worktreePath="/repo" />);
+
+    dragSeparator(
+      screen.getByRole("separator", { name: /拖动调整 PR 文件列表宽度/ }),
+      220,
+      320
+    );
+    expect(useJustGitStore.getState().paneWidths.prFiles).toBe(320);
   });
 
   it("explains when a file has no diff text in the patch", () => {

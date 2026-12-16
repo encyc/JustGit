@@ -1,8 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { ProjectHub } from "../components/ProjectHub";
-import { ProjectTabBar } from "../components/ProjectTabBar";
+import { ProjectSwitcher } from "../components/ProjectSwitcher";
 import { Sidebar } from "../components/Sidebar";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
@@ -141,7 +141,6 @@ beforeEach(() => {
   useJustGitStore.setState({
     activeView: "workspace",
     recentProjects: [],
-    openTabs: [],
     repoPath: "/Users/mac/JustGit",
     activeWorktreePath: "/Users/mac/JustGit",
     selectedTarget: { type: "wip" },
@@ -210,101 +209,125 @@ describe("ProjectHub", () => {
   });
 });
 
-describe("ProjectTabBar", () => {
-  it("renders project tabs, switches tabs, closes tab, and shows git version", async () => {
+describe("ProjectSwitcher", () => {
+  const recents = [
+    {
+      path: "/Users/mac/JustGit",
+      name: "JustGit",
+      lastOpenedAt: "2026-12-16T10:00:00Z",
+    },
+    { path: "/repoB", name: "repoB", lastOpenedAt: "2026-12-15T10:00:00Z" },
+  ];
+
+  it("names the current project and switches to a recent one from the menu", async () => {
     useJustGitStore.setState({
       activeView: "workspace",
-      repoPath: "/repoA",
-      openTabs: [
-        { path: "/repoA", name: "repoA", lastOpenedAt: "2026-12-15T10:00:00Z" },
-        { path: "/repoB", name: "repoB", lastOpenedAt: "2026-12-15T10:00:00Z" },
-      ],
+      repoPath: "/Users/mac/JustGit",
+      recentProjects: recents,
     });
-    render(<ProjectTabBar onOpenSettings={() => {}} />);
+    render(<ProjectSwitcher />);
 
-    expect(screen.getByText("git 2.54.0")).toBeInTheDocument();
-    expect(screen.getByText("repoA")).toBeInTheDocument();
-    expect(screen.getByText("repoB")).toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: "JustGit", expanded: false });
+    fireEvent.click(trigger);
 
-    fireEvent.click(screen.getByText("repoB"));
+    const menu = screen.getByRole("menu", { name: "切换项目" });
+    expect(
+      within(menu).getByRole("menuitemradio", { name: /JustGit/ })
+    ).toHaveAttribute("aria-checked", "true");
+    expect(within(menu).getByText("/repoB")).toBeInTheDocument();
+
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: /repoB/ }));
     await waitFor(() =>
       expect(tauriApi.openRepository).toHaveBeenCalledWith("/repoB")
     );
-
-    fireEvent.click(screen.getByLabelText("关闭 repoB"));
     await waitFor(() =>
-      expect(useJustGitStore.getState().openTabs.map((t) => t.path)).toEqual([
-        "/repoA",
-      ])
+      expect(screen.getByRole("button", { name: "repoB" })).toHaveAttribute(
+        "aria-expanded",
+        "false"
+      )
     );
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "项目" }));
+  it("opens the folder picker, browses to all projects, and closes on Escape or outside click", async () => {
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      recentProjects: recents,
+      errorBanner: null,
+    });
+    vi.mocked(tauriApi.pickRepositoryFolder).mockResolvedValue("/picked");
+    render(<ProjectSwitcher />);
+    const trigger = screen.getByRole("button", { name: "JustGit" });
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "打开其他项目…" }));
+    await waitFor(() =>
+      expect(tauriApi.openRepository).toHaveBeenCalledWith("/picked")
+    );
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "所有项目…" }));
     expect(useJustGitStore.getState().activeView).toBe("projects");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  it("toggles the plan sidebar and applies the queue from the title bar", async () => {
-    const op = {
-      id: "op-1",
-      worktreePath: "/repo",
-      kind: { type: "branchCreate" as const, name: "feat/x", startPoint: "main" },
-    };
+  it("surfaces a failed folder picker as an error banner", async () => {
     useJustGitStore.setState({
-      repoPath: "/repo",
-      planQueue: [op],
-      simulation: { ...readySimulation, canApply: false },
-      planSidebarOpen: true,
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      recentProjects: recents,
+      errorBanner: null,
     });
-    const { unmount } = render(<ProjectTabBar onOpenSettings={() => {}} />);
-    expect(screen.getByRole("button", { name: /Apply \(1\)/ })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: /计划 \(1\)/ }));
-    expect(useJustGitStore.getState().planSidebarOpen).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: /计划 \(1\)/ }));
-    expect(useJustGitStore.getState().planSidebarOpen).toBe(true);
-    unmount();
+    vi.mocked(tauriApi.pickRepositoryFolder).mockRejectedValue("no dialog");
+    render(<ProjectSwitcher />);
 
-    useJustGitStore.setState({
-      repoPath: "/repo",
-      planQueue: [op],
-      simulation: { ...readySimulation, canApply: true },
-    });
-    render(<ProjectTabBar onOpenSettings={() => {}} />);
-    const applyBtn = screen.getByRole("button", { name: /Apply \(1\)/ });
-    expect(applyBtn).toBeEnabled();
-    fireEvent.click(applyBtn);
-    await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
-  });
+    fireEvent.click(screen.getByRole("button", { name: "JustGit" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "打开其他项目…" }));
 
-  it("hides Apply capsule when queue is empty", () => {
-    useJustGitStore.setState({ planQueue: [], repoPath: "/repo" });
-    render(<ProjectTabBar onOpenSettings={() => {}} />);
-    expect(screen.queryByRole("button", { name: /Apply/ })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(useJustGitStore.getState().errorBanner).toContain("no dialog")
+    );
+    expect(tauriApi.openRepository).not.toHaveBeenCalled();
   });
 });
 
 describe("Sidebar (Source Control)", () => {
-  it("shows source control header actions and invokes modal callbacks", () => {
+  it("shows the current project plus header actions and invokes modal callbacks", () => {
     const onOpenBranchCreate = vi.fn();
     const onOpenMerge = vi.fn();
     const onOpenWorktreeAdd = vi.fn();
-    const onOpenProjectSettings = vi.fn();
+    const onOpenSettings = vi.fn();
     render(
       <Sidebar
         onOpenBranchCreate={onOpenBranchCreate}
         onOpenMerge={onOpenMerge}
         onOpenWorktreeAdd={onOpenWorktreeAdd}
-        onOpenProjectSettings={onOpenProjectSettings}
+        onOpenSettings={onOpenSettings}
       />
     );
 
-    expect(screen.getByText("源代码管理")).toBeInTheDocument();
+    expect(screen.getByTestId("project-switcher")).toHaveTextContent(
+      "JustGit"
+    );
     fireEvent.click(screen.getByRole("button", { name: "新建分支" }));
     fireEvent.click(screen.getByRole("button", { name: "合并分支" }));
     fireEvent.click(screen.getByRole("button", { name: "新建 Worktree" }));
-    fireEvent.click(screen.getByRole("button", { name: "项目设置" }));
+    fireEvent.click(screen.getByRole("button", { name: "设置" }));
     expect(onOpenBranchCreate).toHaveBeenCalled();
     expect(onOpenMerge).toHaveBeenCalled();
     expect(onOpenWorktreeAdd).toHaveBeenCalled();
-    expect(onOpenProjectSettings).toHaveBeenCalled();
+    expect(onOpenSettings).toHaveBeenCalled();
   });
 
   it("embeds Changes and Graph and switches worktrees read-only", async () => {

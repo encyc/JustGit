@@ -6,6 +6,7 @@ import { splitPrDiff } from "../../utils/prDiff";
 import { parseUnifiedDiff } from "../../utils/diff";
 import { DiffContent } from "../DiffContent";
 import { DiffOverviewBar } from "../DiffOverviewBar";
+import { ResizableRail, usePaneWidth } from "../ResizableRail";
 import { useDiffOverview } from "../useDiffOverview";
 import { InlineCommentBox, PrThreadBlock } from "./PrCommentBox";
 import type { DiffLine } from "../../utils/diff";
@@ -19,6 +20,7 @@ export function PrFilesPane({
   const detail = useGithubStore((s) => s.detail);
   const diffText = useGithubStore((s) => s.diffText);
   const viewMode = useJustGitStore((s) => s.settings.global.diffViewMode);
+  const filesPane = usePaneWidth("prFiles");
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [openTarget, setOpenTarget] = useState<string | null>(null);
 
@@ -100,31 +102,39 @@ export function PrFilesPane({
 
   return (
     <div data-testid="pr-files-pane" className="flex-1 min-h-0 flex">
-      <ul className="w-[220px] shrink-0 border-r border-subtle overflow-auto p-1.5 space-y-0.5">
-        {files.map((file) => {
-          const active = file.path === currentPath;
-          return (
-            <li key={file.path}>
-              <button
-                type="button"
-                data-testid="pr-file-item"
-                aria-pressed={active}
-                onClick={() => setSelectedPath(file.path)}
-                className={`w-full flex items-center justify-between gap-1 rounded-[2px] px-1.5 py-1 text-[11px] text-left transition cursor-pointer ${
-                  active
-                    ? "bg-surface text-ink"
-                    : "text-ink-muted hover:text-ink hover:bg-surface/60"
-                }`}
-              >
-                <span className="truncate font-mono">{file.path}</span>
-                <span className="shrink-0 text-[10px] text-ink-dim font-mono">
-                  +{file.additions} -{file.deletions}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <ResizableRail
+        id="prFiles"
+        side="left"
+        className="relative"
+        label={t("github.filesResize")}
+        {...filesPane}
+      >
+        <ul className="h-full border-r border-subtle overflow-auto p-1.5 space-y-0.5">
+          {files.map((file) => {
+            const active = file.path === currentPath;
+            return (
+              <li key={file.path}>
+                <button
+                  type="button"
+                  data-testid="pr-file-item"
+                  aria-pressed={active}
+                  onClick={() => setSelectedPath(file.path)}
+                  className={`w-full flex items-center justify-between gap-1 rounded-[2px] px-1.5 py-1 text-[11px] text-left transition cursor-pointer ${
+                    active
+                      ? "bg-surface text-ink"
+                      : "text-ink-muted hover:text-ink hover:bg-surface/60"
+                  }`}
+                >
+                  <span className="truncate font-mono">{file.path}</span>
+                  <span className="shrink-0 text-[10px] text-ink-dim font-mono">
+                    +{file.additions} -{file.deletions}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </ResizableRail>
       <div className="flex-1 min-w-0 min-h-0 flex">
         <div
           ref={scrollRef}

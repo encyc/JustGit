@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import type { ExecutionSnapshot, PlanOutcome, RepoSnapshot } from "../types/git";
 import type { PrDetail, PrPrefill, PrSummary } from "../types/github";
 
@@ -93,4 +94,29 @@ export function prPrefill(overrides: Partial<PrPrefill> = {}): PrPrefill {
     headPushed: true,
     ...overrides,
   };
+}
+
+/**
+ * Drags a resizable pane's separator from `fromX` to `toX`. jsdom has no
+ * PointerEvent, so the pointer events travel as mouse events carrying the
+ * same button / clientX and no pointerId.
+ */
+export function dragSeparator(
+  separator: HTMLElement,
+  fromX: number,
+  toX: number
+) {
+  const pointer = (type: string, clientX: number) =>
+    fireEvent(
+      separator,
+      new MouseEvent(type, {
+        button: 0,
+        clientX,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  pointer("pointerdown", fromX);
+  pointer("pointermove", toX);
+  pointer("pointerup", toX);
 }

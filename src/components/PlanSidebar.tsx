@@ -31,9 +31,12 @@ export function PlanSidebar() {
   return (
     <aside
       data-testid="plan-sidebar"
-      className="w-[320px] shrink-0 border-l border-subtle bg-surface flex flex-col h-full min-h-0"
+      className="border-l border-subtle bg-surface flex flex-col h-full min-w-0"
     >
-      <div className="h-[35px] px-3 border-b border-subtle flex items-center justify-between shrink-0">
+      <div
+        data-tauri-drag-region="deep"
+        className="h-[34px] px-3 border-b border-subtle flex items-center justify-between shrink-0 select-none"
+      >
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted flex items-center gap-2">
             <span>{t("plan.title")}</span>

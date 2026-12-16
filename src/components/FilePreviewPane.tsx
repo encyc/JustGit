@@ -1,4 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type RefObject,
+} from "react";
 import { X } from "lucide-react";
 import { fetchFileContent } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
@@ -28,13 +33,25 @@ import { MarkdownView, parseDelimited } from "./MarkdownView";
 
 export { parseDelimited };
 
-function SourceLines({ content }: { content: string }) {
+/** `sourceLines` marks each row with its line in the file, for the scroll sync
+ *  with the diff; a pretty-printed JSON has no such lines to point at. */
+function SourceLines({
+  content,
+  sourceLines = false,
+}: {
+  content: string;
+  sourceLines?: boolean;
+}) {
   const lines = content.replace(/\r\n/g, "\n").split("\n");
   if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
   return (
     <div className="font-mono leading-[1.55]">
       {lines.map((line, i) => (
-        <div key={i} className="flex">
+        <div
+          key={i}
+          data-source-line={sourceLines ? i + 1 : undefined}
+          className="flex"
+        >
           <span className="w-[42px] pr-3 shrink-0 text-right text-ink-dim select-none">
             {i + 1}
           </span>
@@ -47,7 +64,18 @@ function SourceLines({ content }: { content: string }) {
   );
 }
 
-export function FilePreviewPane({ onClose }: { onClose: () => void }) {
+interface FilePreviewPaneProps {
+  onClose: () => void;
+  /** The pane's scroll box and the content inside it, for the scroll sync with the diff. */
+  scrollRef: RefObject<HTMLDivElement | null>;
+  contentRef: RefObject<HTMLDivElement | null>;
+}
+
+export function FilePreviewPane({
+  onClose,
+  scrollRef,
+  contentRef,
+}: FilePreviewPaneProps) {
   const {
     selectedFile,
     repoPath,
@@ -225,7 +253,7 @@ export function FilePreviewPane({ onClose }: { onClose: () => void }) {
       );
     }
 
-    return <SourceLines content={content} />;
+    return <SourceLines content={content} sourceLines />;
   }, [
     selectedFile,
     loading,
@@ -242,7 +270,7 @@ export function FilePreviewPane({ onClose }: { onClose: () => void }) {
   return (
     <aside
       data-testid="file-preview-pane"
-      className="w-[360px] shrink-0 border-l border-subtle bg-surface flex flex-col min-h-0 min-w-0"
+      className="h-full border-l border-subtle bg-surface flex flex-col min-h-0 min-w-0"
     >
       <div className="h-[26px] px-2 border-b border-subtle/60 flex items-center justify-between gap-2 shrink-0">
         <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted truncate">
@@ -287,8 +315,14 @@ export function FilePreviewPane({ onClose }: { onClose: () => void }) {
           </button>
         </div>
       </div>
-      <div className="flex-1 min-h-0 overflow-auto p-3">
-        <div style={{ fontSize: `${(12 * zoom) / 100}px` }}>{body}</div>
+      <div
+        ref={scrollRef}
+        data-testid="preview-scroll-container"
+        className="flex-1 min-h-0 overflow-auto p-3"
+      >
+        <div ref={contentRef} style={{ fontSize: `${(12 * zoom) / 100}px` }}>
+          {body}
+        </div>
       </div>
     </aside>
   );

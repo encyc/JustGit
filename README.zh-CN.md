@@ -26,7 +26,7 @@ journal，失败可回滚。
 **每个操作都有解释。** 每个选项都说明后果与可逆性（安全 / 可经 reflog 恢复 / 破坏性）；每一步
 展示真实 `git` argv 和逐 flag 解释，每条真正执行的命令写入持久化的命令日志抽屉（退出码、耗时、输出）。
 
-**完整工作台。** 多项目标签；带 swimlane 的提交图谱与行内文件列表；常驻 Diff 查看器（Inline / Split、
+**完整工作台。** 左上角一个项目切换按钮（不再有多项目标签）；带 swimlane 的提交图谱与行内文件列表；常驻 Diff 查看器（Inline / Split、
 diff / 整个文件、像素级对齐的 overview minimap）；Markdown 文件预览、图片与二进制兜底；三方冲突解决器
 （base / ours / theirs / result）与 continue、abort、整计划回滚。
 

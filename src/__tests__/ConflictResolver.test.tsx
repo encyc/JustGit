@@ -2,9 +2,9 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ConflictResolver } from "../components/ConflictResolver";
-import { useJustGitStore } from "../store/useJustGitStore";
+import { useJustGitStore, defaultPaneWidths } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
-import { emptySnapshot, planOutcome } from "./helpers";
+import { dragSeparator, emptySnapshot, planOutcome } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
   checkGitVersion: vi.fn(),
@@ -24,6 +24,7 @@ vi.mock("../api/tauri", () => ({
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
+  pickRepositoryFolder: vi.fn(),
 }));
 
 describe("ConflictResolver", () => {
@@ -92,6 +93,50 @@ describe("ConflictResolver", () => {
     await waitFor(() => {
       expect(tauriApi.rollbackWholePlan).toHaveBeenCalledWith("/repo", "/repo");
     });
+  });
+
+  it("toggles the left sidebar from its header and docks the switcher when collapsed", () => {
+    useJustGitStore.setState({ sidebarOpen: true });
+    render(<ConflictResolver />);
+
+    expect(screen.queryByTestId("project-switcher")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "收起左侧栏" }));
+    expect(useJustGitStore.getState().sidebarOpen).toBe(false);
+    expect(screen.getByTestId("project-switcher")).toHaveTextContent("repo");
+
+    fireEvent.click(screen.getByRole("button", { name: "展开左侧栏" }));
+    expect(useJustGitStore.getState().sidebarOpen).toBe(true);
+    expect(screen.queryByTestId("project-switcher")).not.toBeInTheDocument();
+  });
+
+  it("resizes the file list and the stage columns from their dividers", async () => {
+    useJustGitStore.setState({ paneWidths: defaultPaneWidths() });
+    render(<ConflictResolver />);
+    await screen.findByText("const v = 2; // current");
+
+    const fileList = screen.getByText("冲突文件列表").closest("[style]");
+    expect(fileList).toHaveStyle({ width: "224px" });
+    dragSeparator(
+      screen.getByRole("separator", { name: /拖动调整冲突文件列表宽度/ }),
+      224,
+      304
+    );
+    expect(useJustGitStore.getState().paneWidths.conflictFiles).toBe(304);
+
+    // Stage columns keep a share of the row: 128px of jsdom's 1024px fallback
+    // is an eighth more of it.
+    dragSeparator(
+      screen.getByRole("separator", { name: /拖动调整 Base 列宽度/ }),
+      100,
+      228
+    );
+    expect(useJustGitStore.getState().paneWidths.conflictBase).toBeCloseTo(
+      1 / 3 + 0.125,
+      4
+    );
+    expect(
+      screen.getByRole("separator", { name: /拖动调整 Current 列宽度/ })
+    ).toBeInTheDocument();
   });
 
   it("reloads conflicts when currentIndex advances on same worktreePath", async () => {

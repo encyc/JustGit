@@ -14,12 +14,14 @@ const zhCN = {
   "common.moveDown": "下移第 {{index}} 步",
   "common.deleteStep": "删除第 {{index}} 步",
 
-  // Project tab bar & global settings
-  "tabbar.projects": "项目",
-  "tabbar.openNewProject": "打开新本地项目",
-  "tabbar.closeTab": "关闭 {{name}}",
-  "tabbar.checkingGit": "检测 Git…",
-  "tabbar.settings": "设置",
+  // Project switcher & global settings
+  "project.switcher": "切换项目",
+  "project.none": "项目",
+  "project.currentTitle": "当前项目：{{name}}。点击切换",
+  "project.recent": "最近的项目",
+  "project.noRecents": "暂无最近的项目",
+  "project.openOther": "打开其他项目…",
+  "project.allProjects": "所有项目…",
   "settings.title": "设置",
   "settings.close": "关闭设置",
   "settings.group.global": "全局",
@@ -96,13 +98,9 @@ const zhCN = {
   "top.newWorktree": "新建 Worktree",
   "top.refresh": "刷新",
   "top.refreshTitle": "刷新仓库状态",
-  "top.projectSettings": "项目设置",
+  "top.settings": "设置",
   "top.planCount": "计划 ({{count}})",
-  "top.applyCount": "Apply ({{count}})",
-  "top.applyTitleOk": "按顺序执行计划队列中的全部操作",
-  "top.applyTitleEmpty": "计划队列为空",
-  "top.applyTitleSimulating": "正在推演最新计划…",
-  "top.applyTitleBlocked": "预演显示存在不可执行或预计冲突的步骤，请先检查右侧计划面板",
+  "status.checkingGit": "检测 Git…",
 
   // Sidebar
   "sidebar.worktrees": "工作区（Worktrees）",
@@ -150,6 +148,9 @@ const zhCN = {
   "sidebar.switchConfirmAction": "确认切换",
   "sidebar.collapseSection": "折叠 {{name}}",
   "sidebar.expandSection": "展开 {{name}}",
+  "sidebar.collapse": "收起左侧栏",
+  "sidebar.expand": "展开左侧栏",
+  "sidebar.resize": "拖动调整左侧栏宽度，双击恢复默认",
 
   // Context menus
   "menu.copyPath": "复制路径",
@@ -224,6 +225,7 @@ const zhCN = {
   "diff.previewToggleTitle": "打开/关闭文件预览",
   "preview.title": "文件预览",
   "preview.close": "关闭预览",
+  "preview.resize": "拖动调整文件预览宽度，双击恢复默认",
   "preview.loading": "正在加载文件预览…",
   "preview.empty": "文件内容为空。",
   "preview.binary": "二进制文件暂不支持预览。",
@@ -255,6 +257,7 @@ const zhCN = {
   "plan.predictedConflicts": "预测冲突文件: {{files}}",
   "plan.collapse": "收起计划侧栏",
   "plan.expand": "展开计划侧栏",
+  "plan.resize": "拖动调整计划侧栏宽度，双击恢复默认",
 
   // CLI log drawer
   "cli.noCommand": "暂无待执行或最近执行的 Git 命令",
@@ -274,6 +277,9 @@ const zhCN = {
   "conflict.rollbackPlan": "回滚整个计划",
   "conflict.continue": "Continue 继续执行",
   "conflict.fileList": "冲突文件列表",
+  "conflict.resizeFiles": "拖动调整冲突文件列表宽度，双击恢复默认",
+  "conflict.resizeBase": "拖动调整 Base 列宽度，双击恢复默认",
+  "conflict.resizeCurrent": "拖动调整 Current 列宽度，双击恢复默认",
   "conflict.allResolved": "所有冲突已解决！点击右上角 Continue 继续执行剩余计划。",
   "conflict.base": "Base（共同祖先）",
   "conflict.baseMissing": "(此阶段文件不存在)",
@@ -340,7 +346,6 @@ const zhCN = {
   "modal.worktree.branchPlaceholder": "分支名称，例如: feat/agent-1",
   "modal.worktree.createBranch": "同时新建该分支（git worktree add -b）",
   // VSCode-style workbench additions
-  "sidebar.sourceControl": "源代码管理",
   "changes.title": "更改 ({{count}})",
   "changes.messagePlaceholder": "消息（⌘Enter 提交到 \"{{branch}}\"）",
   "changes.commit": "提交到 {{branch}}",
@@ -668,6 +673,7 @@ const zhCN = {
   "github.comment.submitAria": "行内评论",
   "github.comment.placeholder": "写下评论…",
   "github.outdatedThreads": "过时的评论",
+  "github.filesResize": "拖动调整 PR 文件列表宽度，双击恢复默认",
   "github.merge.method.merge": "Merge 提交",
   "github.merge.method.squash": "Squash",
   "github.merge.method.rebase": "Rebase",
@@ -753,12 +759,14 @@ const enUS = {
   "common.moveDown": "Move step {{index}} down",
   "common.deleteStep": "Delete step {{index}}",
 
-  // Project tab bar & global settings
-  "tabbar.projects": "Projects",
-  "tabbar.openNewProject": "Open a new local project",
-  "tabbar.closeTab": "Close {{name}}",
-  "tabbar.checkingGit": "Checking Git…",
-  "tabbar.settings": "Settings",
+  // Project switcher & global settings
+  "project.switcher": "Switch project",
+  "project.none": "Project",
+  "project.currentTitle": "Current project: {{name}}. Click to switch",
+  "project.recent": "Recent projects",
+  "project.noRecents": "No recent projects yet",
+  "project.openOther": "Open another project…",
+  "project.allProjects": "All projects…",
   "settings.title": "Settings",
   "settings.close": "Close settings",
   "settings.group.global": "Global",
@@ -839,14 +847,9 @@ const enUS = {
   "top.newWorktree": "New Worktree",
   "top.refresh": "Refresh",
   "top.refreshTitle": "Refresh repository status",
-  "top.projectSettings": "Project settings",
+  "top.settings": "Settings",
   "top.planCount": "Plan ({{count}})",
-  "top.applyCount": "Apply ({{count}})",
-  "top.applyTitleOk": "Run every operation in the plan queue in order",
-  "top.applyTitleEmpty": "Plan queue is empty",
-  "top.applyTitleSimulating": "Simulating the latest plan…",
-  "top.applyTitleBlocked":
-    "Preview shows invalid or conflicting steps; check the plan sidebar first",
+  "status.checkingGit": "Checking Git…",
 
   // Sidebar
   "sidebar.worktrees": "Worktrees",
@@ -898,6 +901,9 @@ const enUS = {
   "sidebar.switchConfirmAction": "Switch now",
   "sidebar.collapseSection": "Collapse {{name}}",
   "sidebar.expandSection": "Expand {{name}}",
+  "sidebar.collapse": "Collapse left sidebar",
+  "sidebar.expand": "Show left sidebar",
+  "sidebar.resize": "Drag to resize the left sidebar. Double-click to reset",
 
   // Context menus
   "menu.copyPath": "Copy path",
@@ -973,6 +979,7 @@ const enUS = {
   "diff.previewToggleTitle": "Open/close file preview",
   "preview.title": "File preview",
   "preview.close": "Close preview",
+  "preview.resize": "Drag to resize the file preview. Double-click to reset",
   "preview.loading": "Loading file preview…",
   "preview.empty": "This file is empty.",
   "preview.binary": "Binary files cannot be previewed.",
@@ -1004,6 +1011,7 @@ const enUS = {
   "plan.predictedConflicts": "Predicted conflict files: {{files}}",
   "plan.collapse": "Collapse plan sidebar",
   "plan.expand": "Expand plan sidebar",
+  "plan.resize": "Drag to resize the plan sidebar. Double-click to reset",
 
   // CLI log drawer
   "cli.noCommand": "No pending or recent Git commands",
@@ -1024,6 +1032,12 @@ const enUS = {
   "conflict.rollbackPlan": "Roll back whole plan",
   "conflict.continue": "Continue execution",
   "conflict.fileList": "Conflicted files",
+  "conflict.resizeFiles":
+    "Drag to resize the conflicted-file list. Double-click to reset",
+  "conflict.resizeBase":
+    "Drag to resize the Base column. Double-click to reset",
+  "conflict.resizeCurrent":
+    "Drag to resize the Current column. Double-click to reset",
   "conflict.allResolved":
     "All conflicts resolved! Click Continue at the top right to finish the remaining plan.",
   "conflict.base": "Base (common ancestor)",
@@ -1094,7 +1108,6 @@ const enUS = {
   "modal.worktree.createBranch": "Create this branch as well (git worktree add -b)",
 
   // VSCode-style workbench additions
-  "sidebar.sourceControl": "Source Control",
   "changes.title": "Changes ({{count}})",
   "changes.messagePlaceholder": "Message (⌘Enter to commit on \"{{branch}}\")",
   "changes.commit": "Commit to {{branch}}",
@@ -1447,6 +1460,8 @@ const enUS = {
   "github.comment.submitAria": "Inline comment",
   "github.comment.placeholder": "Write a comment…",
   "github.outdatedThreads": "Outdated comments",
+  "github.filesResize":
+    "Drag to resize the pull request file list. Double-click to reset",
   "github.merge.method.merge": "Merge commit",
   "github.merge.method.squash": "Squash",
   "github.merge.method.rebase": "Rebase",

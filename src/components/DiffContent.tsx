@@ -23,6 +23,9 @@ function marker(type: DiffLine["type"]): string {
   return " ";
 }
 
+// Rows carry their new-file line for the scroll sync with the file preview
+// (`data-source-line`); a hunk header sits half a line above its first line.
+
 export function DiffContent({
   parsed,
   viewMode,
@@ -40,7 +43,10 @@ export function DiffContent({
       >
         {parsed.hunks.map((hunk, hi) => (
           <div key={hi}>
-            <div className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]">
+            <div
+              data-source-line={hunk.newStart - 0.5}
+              className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]"
+            >
               {hunk.header}
             </div>
             {hunk.lines.map((line, li) => (
@@ -53,6 +59,7 @@ export function DiffContent({
                       : undefined
                   }
                   data-line={line.newLine ?? undefined}
+                  data-source-line={line.newLine ?? undefined}
                   className={`flex items-start ${lineClass(line.type)}`}
                 >
                   <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
@@ -89,7 +96,10 @@ export function DiffContent({
     >
       {parsed.hunks.map((hunk, hi) => (
         <div key={hi}>
-          <div className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]">
+          <div
+            data-source-line={hunk.newStart - 0.5}
+            className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]"
+          >
             {hunk.header}
           </div>
           {sideBySideRows(hunk).map((row, ri) => {
@@ -107,6 +117,9 @@ export function DiffContent({
                   data-testid="diff-split-row"
                   data-kind={rowKind}
                   data-line={row.right?.newLine ?? row.left?.newLine ?? undefined}
+                  data-source-line={
+                    row.right?.newLine ?? row.left?.newLine ?? undefined
+                  }
                   className="flex items-stretch border-b border-subtle/20"
                 >
                   {[row.left, row.right].map((cell, side) => (

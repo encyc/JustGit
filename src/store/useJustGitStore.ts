@@ -24,6 +24,43 @@ import type {
 
 export type AppView = "projects" | "workspace";
 
+export interface PaneWidthPreset {
+  /** Width limits, in the unit below. */
+  min: number;
+  max: number;
+  default: number;
+  /** "fraction" widths are a share of the pane's container, so they survive resizes. */
+  unit: "px" | "fraction";
+  /** What the other panes of the container keep, in the same unit. */
+  room: number;
+}
+
+/** Sizing of every resizable pane; the chosen width is remembered per id. */
+export const PANE_WIDTHS = {
+  sidebar: { min: 300, max: 720, default: 380, unit: "px", room: 480 },
+  plan: { min: 240, max: 560, default: 320, unit: "px", room: 480 },
+  preview: { min: 220, max: 720, default: 360, unit: "px", room: 280 },
+  prFiles: { min: 150, max: 480, default: 220, unit: "px", room: 320 },
+  conflictFiles: { min: 160, max: 480, default: 224, unit: "px", room: 360 },
+  conflictBase: {
+    min: 0.15,
+    max: 0.6,
+    default: 1 / 3,
+    unit: "fraction",
+    room: 0.15,
+  },
+  conflictCurrent: {
+    min: 0.15,
+    max: 0.6,
+    default: 1 / 3,
+    unit: "fraction",
+    room: 0.15,
+  },
+} satisfies Record<string, PaneWidthPreset>;
+
+export type PaneId = keyof typeof PANE_WIDTHS;
+export type PaneWidths = Record<PaneId, number>;
+
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   global: {
@@ -49,6 +86,8 @@ export function projectSettingsFor(
 }
 
 const STORAGE_KEY = "justgit:recent-projects";
+const SIDEBAR_KEY = "justgit:sidebar-open";
+const PANE_WIDTHS_KEY = "justgit:pane-widths";
 
 function loadRecentProjects(): ProjectRecord[] {
   try {
@@ -77,6 +116,61 @@ function isApiError(value: unknown, code: string): boolean {
   );
 }
 
+function loadSidebarOpen(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(SIDEBAR_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function saveSidebarOpen(open: boolean) {
+  try {
+    globalThis.localStorage?.setItem(SIDEBAR_KEY, open ? "1" : "0");
+  } catch {
+    // ignore storage errors in test environments
+  }
+}
+
+function clampPaneWidth(id: PaneId, width: number): number {
+  const { min, max, unit } = PANE_WIDTHS[id];
+  const clamped = Math.min(max, Math.max(min, width));
+  return unit === "px" ? Math.round(clamped) : Number(clamped.toFixed(4));
+}
+
+const PANE_IDS = Object.keys(PANE_WIDTHS) as PaneId[];
+
+export function defaultPaneWidths(): PaneWidths {
+  const widths = {} as PaneWidths;
+  for (const id of PANE_IDS) widths[id] = PANE_WIDTHS[id].default;
+  return widths;
+}
+
+function loadPaneWidths(): PaneWidths {
+  const widths = defaultPaneWidths();
+  try {
+    const saved: Partial<Record<PaneId, unknown>> =
+      JSON.parse(globalThis.localStorage?.getItem(PANE_WIDTHS_KEY) ?? "{}") ?? {};
+    for (const id of PANE_IDS) {
+      const value = saved[id];
+      if (typeof value === "number" && Number.isFinite(value)) {
+        widths[id] = clampPaneWidth(id, value);
+      }
+    }
+  } catch {
+    // ignore storage errors in test environments
+  }
+  return widths;
+}
+
+function savePaneWidths(widths: PaneWidths) {
+  try {
+    globalThis.localStorage?.setItem(PANE_WIDTHS_KEY, JSON.stringify(widths));
+  } catch {
+    // ignore storage errors in test environments
+  }
+}
+
 export type UpdatePhase =
   | "idle"
   | "checking"
@@ -92,13 +186,16 @@ interface JustGitState {
   settings: Settings;
   activeView: AppView;
   recentProjects: ProjectRecord[];
-  openTabs: ProjectRecord[];
   repoPath: string | null;
   activeWorktreePath: string | null;
   selectedTarget: InspectorTarget;
   selectedFile: SelectedDiffFile | null;
   diffTabs: SelectedDiffFile[];
   focusedBranch: string | null;
+  sidebarOpen: boolean;
+  setSidebarOpen: (open: boolean) => void;
+  paneWidths: PaneWidths;
+  setPaneWidth: (id: PaneId, width: number) => void;
   planSidebarOpen: boolean;
   snapshot: RepoSnapshot | null;
   planQueue: GitOperation[];
@@ -122,8 +219,6 @@ interface JustGitState {
   resetGlobalSettings: () => Promise<boolean>;
   goHomeProjects: () => void;
   openRepo: (repoPath: string) => Promise<void>;
-  switchProjectTab: (repoPath: string) => Promise<void>;
-  closeProjectTab: (repoPath: string) => Promise<void>;
   removeRecentProject: (repoPath: string) => void;
   refreshRepo: (changedPaths?: string[]) => Promise<void>;
   setActiveWorktree: (path: string) => Promise<void>;
@@ -198,13 +293,14 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     settings: DEFAULT_SETTINGS,
     activeView: "projects",
     recentProjects: loadRecentProjects(),
-    openTabs: [],
     repoPath: null,
     activeWorktreePath: null,
     selectedTarget: { type: "wip" },
     selectedFile: null,
     diffTabs: [],
     focusedBranch: null,
+    sidebarOpen: loadSidebarOpen(),
+    paneWidths: loadPaneWidths(),
     planSidebarOpen: true,
     snapshot: null,
     planQueue: [],
@@ -401,9 +497,6 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           ...get().recentProjects.filter((p) => p.path !== repoPath),
         ].slice(0, 12);
         saveRecentProjects(recent);
-        const tabs = get().openTabs.some((t) => t.path === repoPath)
-          ? get().openTabs
-          : [...get().openTabs, record];
 
         const mainWorktree =
           snapshot.worktrees.find((w) => w.isMain)?.path ??
@@ -413,7 +506,6 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         set({
           activeView: "workspace",
           recentProjects: recent,
-          openTabs: tabs,
           repoPath,
           activeWorktreePath: mainWorktree,
           selectedTarget: defaultTargetFor(snapshot),
@@ -431,35 +523,6 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         await get().loadCliLogs();
       } catch (e) {
         set({ errorBanner: errorText(e) });
-      }
-    },
-
-    switchProjectTab: async (repoPath: string) => {
-      if (get().repoPath === repoPath && get().activeView === "workspace") return;
-      await get().openRepo(repoPath);
-    },
-
-    closeProjectTab: async (repoPath: string) => {
-      const remaining = get().openTabs.filter((t) => t.path !== repoPath);
-      if (get().repoPath !== repoPath) {
-        set({ openTabs: remaining });
-        return;
-      }
-      if (remaining.length === 0) {
-        set({
-          openTabs: [],
-          activeView: "projects",
-          repoPath: null,
-          snapshot: null,
-          planQueue: [],
-          simulation: null,
-          selectedFile: null,
-          diffTabs: [],
-          focusedBranch: null,
-        });
-      } else {
-        set({ openTabs: remaining });
-        await get().openRepo(remaining[remaining.length - 1].path);
       }
     },
 
@@ -555,6 +618,17 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     setFocusedBranch: (branch) => set({ focusedBranch: branch }),
+
+    setSidebarOpen: (open) => {
+      saveSidebarOpen(open);
+      set({ sidebarOpen: open });
+    },
+
+    setPaneWidth: (id, width) => {
+      const paneWidths = { ...get().paneWidths, [id]: clampPaneWidth(id, width) };
+      savePaneWidths(paneWidths);
+      set({ paneWidths });
+    },
 
     setPlanSidebarOpen: (open) => set({ planSidebarOpen: open }),
 

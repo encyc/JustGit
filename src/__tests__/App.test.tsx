@@ -2,7 +2,11 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import App from "../App";
-import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
+import {
+  useJustGitStore,
+  DEFAULT_SETTINGS,
+  defaultPaneWidths,
+} from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import * as ghApi from "../api/github";
 import { useGithubStore } from "../store/useGithubStore";
@@ -156,7 +160,6 @@ beforeEach(() => {
   useJustGitStore.setState({
     activeView: "projects",
     recentProjects: [],
-    openTabs: [],
     repoPath: null,
     activeWorktreePath: null,
     snapshot: null,
@@ -172,6 +175,7 @@ beforeEach(() => {
     selectedTarget: { type: "wip" },
     selectedFile: null,
     focusedBranch: null,
+    sidebarOpen: true,
     planSidebarOpen: true,
     settings: {
       version: 1,
@@ -188,7 +192,8 @@ describe("App shell", () => {
     expect(
       screen.getByRole("button", { name: /打开本地仓库文件夹/ })
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "项目" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "设置" })).toBeInTheDocument();
+    expect(screen.queryByTestId("project-switcher")).not.toBeInTheDocument();
     expect(screen.queryByTestId("diff-viewer")).not.toBeInTheDocument();
   });
 
@@ -198,19 +203,15 @@ describe("App shell", () => {
       repoPath: "/Users/mac/JustGit",
       activeWorktreePath: "/Users/mac/JustGit",
       snapshot,
-      openTabs: [
-        {
-          path: "/Users/mac/JustGit",
-          name: "JustGit",
-          lastOpenedAt: "2026-12-15T10:00:00Z",
-        },
-      ],
       gitVersion: { major: 2, minor: 54, patch: 0, raw: "git version 2.54.0" },
     });
     render(<App />);
 
     expect(screen.getByTestId("source-control-sidebar")).toBeInTheDocument();
-    expect(screen.getByText("源代码管理")).toBeInTheDocument();
+    expect(screen.getByTestId("project-switcher")).toHaveTextContent(
+      "JustGit"
+    );
+    expect(screen.getByTestId("status-bar")).toHaveTextContent("git 2.54.0");
     expect(screen.getByText("工作区（Worktrees）")).toBeInTheDocument();
     expect(screen.getByTestId("changes-section")).toBeInTheDocument();
     expect(screen.getByText("更改 (1)")).toBeInTheDocument();
@@ -279,23 +280,95 @@ describe("App shell", () => {
     });
   });
 
-  it("opens settings on the worktree tab from the sidebar shortcut and saves a validated root", async () => {
+  it("collapses the left sidebar from the tab row, keeping the project switcher in reach", () => {
     useJustGitStore.setState({
       activeView: "workspace",
       repoPath: "/Users/mac/JustGit",
       activeWorktreePath: "/Users/mac/JustGit",
       snapshot,
-      openTabs: [
-        {
-          path: "/Users/mac/JustGit",
-          name: "JustGit",
-          lastOpenedAt: "2026-12-15T10:00:00Z",
-        },
-      ],
+      sidebarOpen: true,
     });
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "项目设置" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "收起左侧栏" }));
+    expect(
+      screen.queryByTestId("source-control-sidebar")
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("project-switcher")).toHaveTextContent(
+      "JustGit"
+    );
+    expect(screen.getByTestId("diff-viewer")).toBeInTheDocument();
+    expect(useJustGitStore.getState().sidebarOpen).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "展开左侧栏" }));
+    expect(screen.getByTestId("source-control-sidebar")).toBeInTheDocument();
+    expect(screen.getAllByTestId("project-switcher")).toHaveLength(1);
+    expect(useJustGitStore.getState().sidebarOpen).toBe(true);
+  });
+
+  it("sizes both sidebars from the remembered widths and exposes their edges", () => {
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      activeWorktreePath: "/Users/mac/JustGit",
+      snapshot,
+      paneWidths: { ...defaultPaneWidths(), sidebar: 420, plan: 280 },
+    });
+    render(<App />);
+
+    expect(screen.getByTestId("source-control-sidebar").parentElement).toHaveStyle(
+      { width: "420px" }
+    );
+    expect(screen.getByTestId("plan-sidebar").parentElement).toHaveStyle({
+      width: "280px",
+    });
+    expect(
+      screen.getByRole("separator", { name: /拖动调整左侧栏宽度/ })
+    ).toHaveAttribute("data-testid", "resize-sidebar");
+    expect(
+      screen.getByRole("separator", { name: /拖动调整计划侧栏宽度/ })
+    ).toHaveAttribute("data-testid", "resize-plan");
+  });
+
+  it("toggles the plan sidebar from the workspace tab row", () => {
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      activeWorktreePath: "/Users/mac/JustGit",
+      snapshot,
+      planQueue: [
+        {
+          id: "op-1",
+          worktreePath: "/Users/mac/JustGit",
+          kind: { type: "branchCreate", name: "feat/x", startPoint: "main" },
+        },
+      ],
+      planSidebarOpen: true,
+    });
+    render(<App />);
+
+    const toggle = screen.getByRole("button", { name: "计划 (1)" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(toggle);
+    expect(useJustGitStore.getState().planSidebarOpen).toBe(false);
+    expect(screen.queryByTestId("plan-sidebar")).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(useJustGitStore.getState().planSidebarOpen).toBe(true);
+    expect(screen.getByTestId("plan-sidebar")).toBeInTheDocument();
+  });
+
+  it("opens settings from the sidebar gear and saves a validated worktree root", async () => {
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      activeWorktreePath: "/Users/mac/JustGit",
+      snapshot,
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "设置" }));
     expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("settings-tab-project.worktree"));
     expect(screen.getByTestId("settings-pane")).toHaveTextContent("Worktree");
     expect(screen.getByText("Worktree 默认目录")).toBeInTheDocument();
 

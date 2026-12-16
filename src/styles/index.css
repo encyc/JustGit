@@ -24,6 +24,24 @@
   --font-mono: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
+/* Left inset of the first row. On macOS the window controls sit there because
+   the native title bar is hidden; elsewhere the native title bar stays. */
+:root {
+  --titlebar-inset: 8px;
+}
+
+:root[data-os="mac"] {
+  --titlebar-inset: 80px;
+}
+
+/* While a sidebar edge is being dragged the pointer is captured, so the
+   resize cursor and the no-selection rule have to cover everything. */
+body.is-resizing,
+body.is-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
 /* VSCode Dark Modern palette */
 :root,
 [data-theme="dark"] {

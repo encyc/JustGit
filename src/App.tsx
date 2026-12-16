@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { AlertOctagon, CheckCircle2, GitBranch } from "lucide-react";
-import { useJustGitStore } from "./store/useJustGitStore";
 import { useGithubStore } from "./store/useGithubStore";
 import type { RepoChangedEvent } from "./types/git";
 import { baseName } from "./utils/paths";
 import { useI18n } from "./i18n/useI18n";
-import { ProjectTabBar } from "./components/ProjectTabBar";
 import { ProjectHub } from "./components/ProjectHub";
 import { Sidebar } from "./components/Sidebar";
 import { EditorTabs } from "./components/EditorTabs";
@@ -15,6 +13,8 @@ import { DiffViewer } from "./components/DiffViewer";
 import { PlanSidebar } from "./components/PlanSidebar";
 import { CliLogDrawer } from "./components/CliLogDrawer";
 import { ConflictResolver } from "./components/ConflictResolver";
+import { ResizableRail, usePaneWidth } from "./components/ResizableRail";
+import { useJustGitStore } from "./store/useJustGitStore";
 import { SettingsModal, type SettingsTab } from "./components/settings/SettingsModal";
 import {
   BranchCreateModal,
@@ -23,7 +23,7 @@ import {
 } from "./components/GuidedModals";
 
 function StatusBar() {
-  const { snapshot, activeWorktreePath, planQueue, settings } =
+  const { snapshot, activeWorktreePath, planQueue, settings, gitVersion } =
     useJustGitStore();
   const branchPr = useGithubStore((s) => s.branchPr);
   const { t } = useI18n();
@@ -64,6 +64,11 @@ function StatusBar() {
             {`${t("github.statusPr", { number: branchPr.number })}${prChecksMark}`}
           </span>
         )}
+        <span className="font-mono">
+          {gitVersion
+            ? `git ${gitVersion.major}.${gitVersion.minor}.${gitVersion.patch}`
+            : t("status.checkingGit")}
+        </span>
         <span>{settings.global.locale === "zh-CN" ? "中文" : "English"}</span>
         <span>{settings.global.theme}</span>
       </div>
@@ -79,6 +84,7 @@ export default function App() {
     execution,
     errorBanner,
     toast,
+    sidebarOpen,
     planSidebarOpen,
     clearError,
     clearToast,
@@ -89,6 +95,8 @@ export default function App() {
     setPlanSidebarOpen,
   } = useJustGitStore();
   const { t, pick } = useI18n();
+  const sidebarPane = usePaneWidth("sidebar");
+  const planPane = usePaneWidth("plan");
 
   const [mergeOpen, setMergeOpen] = useState(false);
   const [mergeSource, setMergeSource] = useState<string | null>(null);
@@ -186,8 +194,6 @@ export default function App() {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-canvas text-ink overflow-hidden">
-      <ProjectTabBar onOpenSettings={() => setSettingsOpen(true)} />
-
       {gitVersionError && (
         <div className="px-3 py-1.5 bg-danger/10 border-b border-danger/40 text-xs text-danger flex items-center gap-2 shrink-0">
           <AlertOctagon className="w-4 h-4 shrink-0" />
@@ -208,7 +214,7 @@ export default function App() {
       )}
 
       {activeView === "projects" ? (
-        <ProjectHub />
+        <ProjectHub onOpenSettings={() => setSettingsOpen(true)} />
       ) : (
         <>
           {needsRecovery && execution && (
@@ -236,29 +242,37 @@ export default function App() {
 
           <div className="flex-1 min-h-0 flex flex-col">
             <div className="flex-1 min-h-0 flex relative">
-              <Sidebar
-                onOpenBranchCreate={(startPoint) => {
-                  setBranchStartPoint(startPoint ?? null);
-                  setBranchOpen(true);
-                }}
-                onOpenMerge={(sourceBranch, targetBranch) => {
-                  setMergeSource(sourceBranch ?? null);
-                  setMergeTarget(targetBranch ?? null);
-                  setMergeOpen(true);
-                }}
-                onOpenWorktreeAdd={(branch) => {
-                  setWorktreeBranch(branch ?? null);
-                  setWorktreeOpen(true);
-                }}
-                onOpenProjectSettings={() => {
-                  setSettingsTab("project.worktree");
-                  setSettingsOpen(true);
-                }}
-                onOpenGithubSettings={() => {
-                  setSettingsTab("github");
-                  setSettingsOpen(true);
-                }}
-              />
+              {sidebarOpen && (
+                <ResizableRail
+                  id="sidebar"
+                  side="left"
+                  className="relative"
+                  reserved={planSidebarOpen ? planPane.width : 0}
+                  label={t("sidebar.resize")}
+                  {...sidebarPane}
+                >
+                  <Sidebar
+                    onOpenBranchCreate={(startPoint) => {
+                      setBranchStartPoint(startPoint ?? null);
+                      setBranchOpen(true);
+                    }}
+                    onOpenMerge={(sourceBranch, targetBranch) => {
+                      setMergeSource(sourceBranch ?? null);
+                      setMergeTarget(targetBranch ?? null);
+                      setMergeOpen(true);
+                    }}
+                    onOpenWorktreeAdd={(branch) => {
+                      setWorktreeBranch(branch ?? null);
+                      setWorktreeOpen(true);
+                    }}
+                    onOpenSettings={() => setSettingsOpen(true)}
+                    onOpenGithubSettings={() => {
+                      setSettingsTab("github");
+                      setSettingsOpen(true);
+                    }}
+                  />
+                </ResizableRail>
+              )}
               <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas">
                 {isConflict ? (
                   <div className="flex-1 min-h-0 min-w-0">
@@ -275,15 +289,20 @@ export default function App() {
               </main>
 
               {planSidebarOpen && (
-                <div
+                <ResizableRail
+                  id="plan"
+                  side="right"
                   className={
                     narrow
-                      ? "absolute right-0 top-0 bottom-0 z-30 shadow-2xl"
+                      ? "absolute inset-y-0 right-0 z-30 shadow-2xl"
                       : "relative z-10"
                   }
+                  reserved={sidebarOpen ? sidebarPane.width : 0}
+                  label={t("plan.resize")}
+                  {...planPane}
                 >
                   <PlanSidebar />
-                </div>
+                </ResizableRail>
               )}
             </div>
             <CliLogDrawer />

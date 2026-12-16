@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
+import { useJustGitStore, DEFAULT_SETTINGS, defaultPaneWidths } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
 import { planOutcome } from "./helpers";
@@ -126,7 +126,6 @@ describe("useJustGitStore", () => {
     useJustGitStore.setState({
       activeView: "projects",
       recentProjects: [],
-      openTabs: [],
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       selectedTarget: { type: "wip" },
@@ -136,6 +135,53 @@ describe("useJustGitStore", () => {
       errorBanner: null,
       staleWarning: null,
       toast: null,
+      sidebarOpen: true,
+      paneWidths: defaultPaneWidths(),
+    });
+  });
+
+  it("setSidebarOpen remembers the collapsed sidebar", () => {
+    expect(useJustGitStore.getState().sidebarOpen).toBe(true);
+    useJustGitStore.getState().setSidebarOpen(false);
+    expect(useJustGitStore.getState().sidebarOpen).toBe(false);
+    expect(localStorage.getItem("justgit:sidebar-open")).toBe("0");
+    useJustGitStore.getState().setSidebarOpen(true);
+    expect(localStorage.getItem("justgit:sidebar-open")).toBe("1");
+  });
+
+  it("setPaneWidth clamps to the pane's limits and remembers every width", () => {
+    const setPaneWidth = useJustGitStore.getState().setPaneWidth;
+
+    setPaneWidth("sidebar", 460.4);
+    expect(useJustGitStore.getState().paneWidths.sidebar).toBe(460);
+    setPaneWidth("sidebar", 5000);
+    expect(useJustGitStore.getState().paneWidths.sidebar).toBe(720);
+
+    setPaneWidth("plan", 100);
+    expect(useJustGitStore.getState().paneWidths.plan).toBe(240);
+
+    setPaneWidth("conflictBase", 0.45678);
+    expect(useJustGitStore.getState().paneWidths.conflictBase).toBe(0.4568);
+
+    expect(JSON.parse(storageMap.get("justgit:pane-widths")!)).toMatchObject({
+      sidebar: 720,
+      plan: 240,
+      conflictBase: 0.4568,
+    });
+  });
+
+  it("restores remembered pane widths on startup, dropping bad values", async () => {
+    storageMap.set(
+      "justgit:pane-widths",
+      JSON.stringify({ sidebar: 500, plan: 9999, preview: "wide" })
+    );
+    vi.resetModules();
+
+    const fresh = await import("../store/useJustGitStore");
+    expect(fresh.useJustGitStore.getState().paneWidths).toMatchObject({
+      sidebar: 500,
+      plan: 560,
+      preview: 360,
     });
   });
 
@@ -153,7 +199,7 @@ describe("useJustGitStore", () => {
     expect(tauriApi.simulatePlan).toHaveBeenCalledTimes(1);
   });
 
-  it("openRepo records recent project, opens tab, and selects WIP when dirty", async () => {
+  it("openRepo records the recent project and selects WIP when dirty", async () => {
     vi.mocked(tauriApi.openRepository).mockResolvedValue(makeSnapshot("/repo"));
 
     await useJustGitStore.getState().openRepo("/repo");
@@ -162,8 +208,6 @@ describe("useJustGitStore", () => {
     expect(state.activeView).toBe("workspace");
     expect(state.repoPath).toBe("/repo");
     expect(state.activeWorktreePath).toBe("/repo");
-    expect(state.openTabs).toHaveLength(1);
-    expect(state.openTabs[0].name).toBe("repo");
     expect(state.recentProjects).toHaveLength(1);
     expect(state.selectedTarget).toEqual({ type: "wip" });
     const saved = JSON.parse(localStorage.getItem("justgit:recent-projects") ?? "[]");
@@ -182,25 +226,20 @@ describe("useJustGitStore", () => {
     expect(recentProjects[0].path).toBe("/repo-13");
   });
 
-  it("switches and closes project tabs, returning to Project Hub when last closes", async () => {
+  it("switches between recent projects and returns to the Project Hub", async () => {
     vi.mocked(tauriApi.openRepository).mockImplementation(async (p: string) =>
       makeSnapshot(p)
     );
 
     await useJustGitStore.getState().openRepo("/repoA");
     await useJustGitStore.getState().openRepo("/repoB");
-    expect(useJustGitStore.getState().openTabs).toHaveLength(2);
     expect(useJustGitStore.getState().repoPath).toBe("/repoB");
+    expect(
+      useJustGitStore.getState().recentProjects.map((p) => p.path)
+    ).toEqual(["/repoB", "/repoA"]);
 
-    await useJustGitStore.getState().closeProjectTab("/repoB");
-    expect(useJustGitStore.getState().repoPath).toBe("/repoA");
-    expect(useJustGitStore.getState().openTabs).toHaveLength(1);
-
-    await useJustGitStore.getState().closeProjectTab("/repoA");
-    const state = useJustGitStore.getState();
-    expect(state.openTabs).toHaveLength(0);
-    expect(state.activeView).toBe("projects");
-    expect(state.repoPath).toBeNull();
+    useJustGitStore.getState().goHomeProjects();
+    expect(useJustGitStore.getState().activeView).toBe("projects");
   });
 
   it("refreshRepo narrows to the active status when only worktree files changed", async () => {

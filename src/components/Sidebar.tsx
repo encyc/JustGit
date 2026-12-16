@@ -8,13 +8,14 @@ import {
   GitMerge,
   Layers,
   RefreshCw,
-  Settings2,
+  Settings,
   Trash2,
   Github,
 } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { baseName } from "../utils/paths";
 import { useI18n } from "../i18n/useI18n";
+import { ProjectSwitcher } from "./ProjectSwitcher";
 import { ChangesSection } from "./ChangesSection";
 import { PrListSection } from "./github/PrListSection";
 import { GitGraph } from "./GitGraph";
@@ -68,7 +69,7 @@ interface SidebarProps {
   onOpenBranchCreate?: (startPoint?: string) => void;
   onOpenMerge?: (sourceBranch?: string, targetBranch?: string) => void;
   onOpenWorktreeAdd?: (branch?: string) => void;
-  onOpenProjectSettings?: () => void;
+  onOpenSettings?: () => void;
   onOpenGithubSettings?: () => void;
 }
 
@@ -76,7 +77,7 @@ export function Sidebar({
   onOpenBranchCreate,
   onOpenMerge,
   onOpenWorktreeAdd,
-  onOpenProjectSettings,
+  onOpenSettings,
   onOpenGithubSettings,
 }: SidebarProps = {}) {
   const {
@@ -156,13 +157,16 @@ export function Sidebar({
   return (
     <aside
       data-testid="source-control-sidebar"
-      className="w-[380px] shrink-0 border-r border-subtle bg-surface flex flex-col h-full min-w-0"
+      className="border-r border-subtle bg-surface flex flex-col h-full min-w-0"
     >
-      <div className="h-[35px] px-3 flex items-center justify-between gap-2 border-b border-subtle shrink-0">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted truncate">
-          {t("sidebar.sourceControl")}
-        </span>
-        <div className="flex items-center gap-0.5 shrink-0">
+      {/* First row of the window: on macOS the traffic lights occupy
+          --titlebar-inset at its left, and its empty areas drag the window. */}
+      <div
+        data-tauri-drag-region="deep"
+        className="h-[34px] pl-(--titlebar-inset) pr-2 flex items-center gap-1 border-b border-subtle shrink-0 select-none"
+      >
+        <ProjectSwitcher />
+        <div className="ml-auto flex items-center gap-0.5 shrink-0">
           <button
             onClick={() => onOpenBranchCreate?.()}
             title={t("top.newBranch")}
@@ -175,10 +179,9 @@ export function Sidebar({
             onClick={() => onOpenMerge?.()}
             title={t("top.mergeBranch")}
             aria-label={t("top.mergeBranch")}
-            className="h-[22px] px-1.5 rounded-[2px] flex items-center gap-1 text-[11px] text-ink-muted hover:text-ink hover:bg-elevated transition cursor-pointer shrink-0"
+            className={iconBtn}
           >
             <GitMerge className="w-3.5 h-3.5" />
-            <span>{t("top.mergeBranch")}</span>
           </button>
           <button
             onClick={() => onOpenWorktreeAdd?.()}
@@ -198,12 +201,12 @@ export function Sidebar({
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
           <button
-            onClick={onOpenProjectSettings}
-            title={t("top.projectSettings")}
-            aria-label={t("top.projectSettings")}
+            onClick={onOpenSettings}
+            title={t("top.settings")}
+            aria-label={t("top.settings")}
             className={iconBtn}
           >
-            <Settings2 className="w-3.5 h-3.5" />
+            <Settings className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>

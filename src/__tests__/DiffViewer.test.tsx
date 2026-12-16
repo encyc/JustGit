@@ -1,10 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { DiffViewer } from "../components/DiffViewer";
-import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
+import { useJustGitStore, DEFAULT_SETTINGS, defaultPaneWidths } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
+import { dragSeparator } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
@@ -325,6 +326,100 @@ describe("DiffViewer", () => {
 
     fireEvent.click(screen.getByLabelText("关闭预览"));
     expect(screen.queryByTestId("file-preview-pane")).not.toBeInTheDocument();
+  });
+
+  it("lets the file preview be dragged and remembers its width", async () => {
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
+      exists: true,
+      binary: false,
+      content: "hello",
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "a.md" },
+      paneWidths: { ...defaultPaneWidths(), preview: 300 },
+    });
+    render(<DiffViewer />);
+    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "预览" }));
+    const preview = await screen.findByTestId("file-preview-pane");
+    expect(preview.parentElement).toHaveStyle({ width: "300px" });
+
+    // Dragging left makes a pane on the right wider.
+    dragSeparator(
+      screen.getByRole("separator", { name: /拖动调整文件预览宽度/ }),
+      1000,
+      880
+    );
+    expect(useJustGitStore.getState().paneWidths.preview).toBe(420);
+  });
+
+  it("scrolls the file preview with the diff, line for line", async () => {
+    // jsdom lays nothing out: give every source line a 10px slot in its scroll
+    // box (rectangles are reported in viewport coordinates, as in a browser).
+    const rects = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const scroller = this.parentElement?.closest<HTMLElement>(
+          '[data-testid$="-scroll-container"]'
+        );
+        const line = Number(this.getAttribute("data-source-line") ?? 0);
+        return { top: line * 10 - (scroller?.scrollTop ?? 0) } as DOMRect;
+      });
+    // Nor does it tell when content arrives or reflows: the test reports it.
+    const reflows: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          reflows.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    const reflow = () =>
+      act(() => {
+        reflows.forEach((callback) => callback());
+      });
+    try {
+      vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
+        exists: true,
+        binary: false,
+        content: "# Preview Title\n\nHello **world**\n",
+      });
+      useJustGitStore.setState({
+        selectedFile: { source: "wip", path: "a.md" },
+      });
+      render(<DiffViewer />);
+      expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "预览" }));
+      await screen.findByRole("heading", { name: "Preview Title" });
+      reflow();
+      const diff = screen.getByTestId("diff-scroll-container");
+      const preview = screen.getByTestId("preview-scroll-container");
+      // The diff sits above its first line, where the preview's title starts.
+      expect(preview.scrollTop).toBe(10);
+
+      diff.scrollTop = 20;
+      fireEvent.scroll(diff);
+      // The diff's line 2 is the middle of the preview's "Hello" paragraph.
+      expect(preview.scrollTop).toBe(20);
+
+      preview.scrollTop = 30;
+      fireEvent.scroll(preview);
+      expect(diff.scrollTop).toBe(20);
+      // The preview keeps where the user scrolled it; the diff lines up with it.
+      expect(preview.scrollTop).toBe(30);
+
+      // The browser reporting the diff's move does not move the preview again.
+      fireEvent.scroll(diff);
+      expect(preview.scrollTop).toBe(20);
+    } finally {
+      rects.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("handles binary and empty diffs", async () => {

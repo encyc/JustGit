@@ -9,7 +9,9 @@ import { parseUnifiedDiff } from "../utils/diff";
 import { FilePreviewPane } from "./FilePreviewPane";
 import { DiffOverviewBar } from "./DiffOverviewBar";
 import { DiffContent } from "./DiffContent";
+import { ResizableRail, usePaneWidth } from "./ResizableRail";
 import { useDiffOverview } from "./useDiffOverview";
+import { useScrollSync } from "./useScrollSync";
 
 
 export function DiffViewer() {
@@ -21,6 +23,9 @@ export function DiffViewer() {
     settings,
   } = useJustGitStore();
   const { t, errorText } = useI18n();
+  const previewPane = usePaneWidth("preview");
+  const previewScrollRef = useRef<HTMLDivElement>(null);
+  const previewContentRef = useRef<HTMLDivElement>(null);
   const [rawDiff, setRawDiff] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +107,14 @@ export function DiffViewer() {
     loading,
     previewOpen,
   ]);
+
+  // The diff and its preview scroll together: whichever moves brings the other
+  // to the same source line.
+  useScrollSync(
+    { scroll: scrollRef, content: contentRef },
+    { scroll: previewScrollRef, content: previewContentRef },
+    [previewOpen, selectedPath, rawDiff, viewMode, fullFile]
+  );
 
   const pathSegments = selectedPath
     ? selectedPath.replace(/\\/g, "/").split("/").filter(Boolean)
@@ -264,7 +277,19 @@ export function DiffViewer() {
           )}
         </div>
         {previewOpen && selectedFile && (
-          <FilePreviewPane onClose={() => setPreviewOpen(false)} />
+          <ResizableRail
+            id="preview"
+            side="right"
+            className="relative"
+            label={t("preview.resize")}
+            {...previewPane}
+          >
+            <FilePreviewPane
+              onClose={() => setPreviewOpen(false)}
+              scrollRef={previewScrollRef}
+              contentRef={previewContentRef}
+            />
+          </ResizableRail>
         )}
       </div>
     </section>
