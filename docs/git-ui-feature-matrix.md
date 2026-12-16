@@ -1,0 +1,180 @@
+# JustGit — Git UI 功能覆盖清单与跟踪表
+
+> 用于持续跟踪 JustGit 从 **UI 界面** 层面已实现、部分实现（后端已支持但 UI 未暴露）以及尚未实现的 Git 操作能力。  
+> 最后核对日期：2026-12-16（基于 `src/` 与 `src-tauri/src/` 当前代码实现）。
+
+## 状态图例
+
+- `[x]` **已完成**：后端与 UI 入口均已打通可用
+- `[-]` **部分实现**：后端已有字段/能力，但 UI 尚未暴露完整入口或选项
+- `[ ]` **未实现**：后端与 UI 均未实现
+
+---
+
+## 一、仓库生命周期与项目切换
+
+| 状态 | 功能 | 对应 Git 命令 | UI 入口 / 备注 |
+| :---: | --- | --- | --- |
+| `[x]` | 打开本地仓库 / 最近项目列表 | — | 启动页 `ProjectHub` / 左上角 `ProjectSwitcher` |
+| `[x]` | Git 版本检查（≥ 2.38） | `git --version` | 启动时自动检测 |
+| `[x]` | 文件监听与手动刷新仓库快照 | `git status` 等 | 顶栏刷新按钮 + 后台 watcher |
+| `[ ]` | 克隆远端仓库 | `git clone` | `ProjectHub` 暂无 Clone 入口 |
+| `[ ]` | 初始化新本地仓库 | `git init` | `ProjectHub` 暂无 Init 入口 |
+| `[ ]` | 仓库级配置编辑（姓名/邮箱等） | `git config --local` | 设置页 `GitTab` 目前仅存 JustGit 自身行为偏好 |
+
+---
+
+## 二、工作区变更、暂存区与提交（Working Tree & Commit）
+
+| 状态 | 功能 | 对应 Git 命令 | UI 入口 / 备注 |
+| :---: | --- | --- | --- |
+| `[x]` | 查看工作区变更树（Staged / Unstaged 分组） | `git status --porcelain` | 侧栏 `ChangesSection` |
+| `[x]` | 单文件暂存 / 取消暂存 | `git add <file>` / `git restore --staged <file>` | 文件行悬停按钮（+/-）与右键菜单 |
+| `[x]` | 单文件丢弃变更（带二次确认） | `git restore` / 删除未跟踪文件 | 文件行悬停按钮与右键菜单 |
+| `[x]` | 按勾选文件提交（支持立刻执行或加入计划） | `git add` + `git commit -m` | `ChangesSection` 勾选框 + 输入框 + `Cmd/Ctrl+Enter` |
+| `[x]` | 修改上次提交（Amend） | `git commit --amend` | `ChangesSection` Amend 勾选框 |
+| `[ ]` | 批量一键 Stage All / Unstage All / Discard All | `git add -A` / `git reset` / `git restore .` | 目前仅支持逐个文件操作 |
+| `[ ]` | Hunk 级 / 行级 Stage、Unstage、Discard | `git add -p` / `git apply --cached` | `DiffViewer` 目前为纯只读展示 |
+| `[ ]` | 快捷添加到 `.gitignore` / `.git/info/exclude` | 编辑 ignore 文件 | 文件右键菜单暂无忽略选项 |
+| `[ ]` | 清理未跟踪文件 | `git clean -fd` | 暂无入口 |
+| `[ ]` | 空提交 / 签名提交（GPG / SSH） | `git commit --allow-empty` / `-S` | 暂无选项与签名状态展示 |
+| `[ ]` | 多行 Commit Message 模板 / 历史提交信息复用 | — | 当前为单行 `<input>` |
+
+---
+
+## 三、分支管理（Branches）
+
+| 状态 | 功能 | 对应 Git 命令 | UI 入口 / 备注 |
+| :---: | --- | --- | --- |
+| `[x]` | 本地分支列表、搜索过滤与分支聚焦（图谱高亮） | `git branch` | 侧栏 Branches 区域 + 搜索框 |
+| `[x]` | 新建分支（指定起点：分支 / 远端分支 / 任意提交） | `git branch <name> <start>` | 顶栏按钮、分支/远端分支/提交右键菜单 -> `BranchCreateModal` |
+| `[x]` | 切换分支（带二次确认） | `git switch <branch>` | 分支悬停按钮、右键菜单；Merge/Cherry-pick 弹窗可一键前置切换 |
+| `[x]` | 安全删除本地分支 | `git branch -d <branch>` | 分支悬停删除按钮、右键菜单（走计划队列） |
+| `[-]` | 强制删除未合并的本地分支 | `git branch -D <branch>` | 后端 `BranchDelete { force }` 已支持，UI 目前硬编码 `force: false` |
+| `[ ]` | 重命名分支 | `git branch -m <old> <new>` | 暂无入口 |
+| `[ ]` | 删除远端分支 | `git push <remote> --delete <branch>` | 仅 PR 合并后可删，纯 Git 远端分支列表暂不支持 |
+| `[ ]` | 设置 / 修改 Upstream 跟踪分支 | `git branch --set-upstream-to` | 暂无入口 |
+| `[ ]` | 检出指定提交（Detached HEAD） | `git switch --detach <hash>` | 图谱提交右键菜单暂无 Checkout |
+
+---
+
+## 四、合并、挑选与历史改写（Merge / Cherry-Pick / Rebase / Reset / Revert）
+
+| 状态 | 功能 | 对应 Git 命令 | UI 入口 / 备注 |
+| :---: | --- | --- | --- |
+| `[x]` | 分支合并（`--ff-only` / `--no-ff` / `--squash`） | `git merge` | 顶栏按钮、分支/Worktree 右键菜单 -> `MergeModal` |
+| `[x]` | Cherry-Pick（单提交、多选提交、跨分支挑选） | `git cherry-pick` | 顶栏按钮、图谱多选/右键、分支右键 -> `CherryPickModal` |
+| `[x]` | Cherry-Pick 进阶选项（`-m` 主线、`-n`、`--keep-empty`、单提交改写信息、等价补丁检测） | `git cherry-pick -m/-n/--keep-empty` | `CherryPickModal` 已完整支持 |
+| `[ ]` | 安全回滚提交（Revert） | `git revert <hash>` | 图谱提交右键菜单暂无 Revert |
+| `[ ]` | 重置分支指针（Reset：`--soft` / `--mixed` / `--hard`） | `git reset --soft/--mixed/--hard` | 图谱提交右键菜单暂无 Reset |
+| `[ ]` | 变基（Rebase 到目标分支） | `git rebase <branch>` | 暂无入口 |
+| `[ ]` | 交互式变基（Interactive Rebase：squash / fixup / reword / drop / reorder） | `git rebase -i` | 暂无入口 |
+| `[ ]` | Reflog 查看与误操作恢复 | `git reflog` | 解释器文案提到可经 reflog 恢复，但 UI 尚无 Reflog 面板 |
+
+---
+
+## 五、Worktree 管理
+
+| 状态 | 功能 | 对应 Git 命令 | UI 入口 / 备注 |
+| :---: | --- | --- | --- |
+| `[x]` | Worktree 列表、搜索过滤、脏状态角标与切换上下文 | `git worktree list` | 侧栏 Worktrees 区域 |
+| `[x]` | 新建 Worktree（新建或复用分支、自动写入 `.git/info/exclude`） | `git worktree add` | 顶栏按钮、分支右键菜单 -> `WorktreeAddModal` |
+| `[x]` | 移除干净的 Worktree | `git worktree remove <path>` | Worktree 悬停按钮、右键菜单（走计划队列） |
+| `[-]` | 强制移除含未提交变更的 Worktree | `git worktree remove --force` | 后端 `WorktreeRemove { force }` 已支持，UI 目前硬编码 `force: false` |
+| `[ ]` | 清理失效 Worktree 元数据 | `git worktree prune` | 暂无入口 |
+| `[ ]` | 锁定 / 解锁 / 移动 Worktree | `git worktree lock/unlock/move` | 暂无入口 |
+
+---
+
+## 六、远端同步与 Remote 配置（Remote）
+
+| 状态 | 功能 | 对应 Git 命令 | UI 入口 / 备注 |
+| :---: | --- | --- | --- |
+| `[x]` | 选择 Remote 并 Fetch（支持 `--prune`） | `git fetch <remote> [--prune]` | `RemoteStashPanel` |
+| `[x]` | Pull 当前分支 | `git pull <remote>` | `RemoteStashPanel`（固定默认策略） |
+| `[x]` | Push 当前分支（支持 `-u` 设置 upstream） | `git push [-u] <remote> <branch>` | `RemoteStashPanel` |
+| `[x]` | 查看远端分支列表 & 基于远端分支建本地分支 | `git branch -r` | `RemoteStashPanel` 右键菜单 |
+| `[ ]` | Pull 策略选择（`--rebase` / `--ff-only` / merge） | `git pull --rebase` / `--ff-only` | 目前无法在 UI 切换拉取策略 |
+| `[ ]` | Fetch All / Fetch Tags | `git fetch --all` / `--tags` | 暂无选项 |
+| `[ ]` | 安全强推（`--force-with-lease`，配合 Amend/Rebase） | `git push --force-with-lease` | 当前安全规则禁止 force push，后续可评估受控开放 |
+| `[ ]` | 管理 Remote（新增 / 修改 URL / 重命名 / 删除） | `git remote add/set-url/rename/remove` | 目前仅只读列出已有 remote |
+
+---
+
+## 七、储藏（Stash）
+
+| 状态 | 功能 | 对应 Git 命令 | UI 入口 / 备注 |
+| :---: | --- | --- | --- |
+| `[x]` | 储藏整个工作区（自定义备注 + `--include-untracked`） | `git stash push [-m] [-u]` | `RemoteStashPanel` |
+| `[x]` | 储藏单个文件 | `git stash push -u -- <file>` | `ChangesSection` 文件行悬停按钮与右键菜单 |
+| `[x]` | 查看 Stash 列表并执行 Apply / Pop / Drop | `git stash apply/pop/drop` | `RemoteStashPanel` 行内按钮与右键菜单 |
+| `[ ]` | 预览 Stash 内的文件列表与 Diff | `git stash show -p stash@{n}` | 当前无法在点击 Apply/Pop 前查看内容 |
+| `[ ]` | 从 Stash 创建新分支 | `git stash branch <name> stash@{n}` | 暂无入口 |
+| `[ ]` | 清空全部 Stash | `git stash clear` | 暂无入口 |
+
+---
+
+## 八、冲突解决与计划预演（JustGit 特色核心能力）
+
+| 状态 | 功能 | 对应 Git 命令 / 机制 | UI 入口 / 备注 |
+| :---: | --- | --- | --- |
+| `[x]` | 操作计划队列（增删、排序、零拷贝预演、图谱虚拟节点预览） | `simulate_plan` | 右侧 `PlanSidebar` + `GitGraph` Before/After 切换 |
+| `[x]` | 每个操作的真实 CLI 命令与 Flag 解释 | `explain_git_operation` | 各操作弹窗内嵌解释面板 |
+| `[x]` | 持久化 CLI 命令日志抽屉（搜索、退出码、耗时） | `query_cli_logs` | 底部 `CliLogDrawer` |
+| `[x]` | 三方冲突解决器（Base / Current / Incoming / Result + 删除冲突处理） | `git ls-files -u` / `git show :1/:2/:3` / `git add` | 冲突时自动切换 `ConflictResolver` |
+| `[x]` | 冲突态恢复：Continue / Abort 当前步 / 回滚整个计划 | `git merge/cherry-pick --continue/--abort` + Journal 回滚 | `ConflictResolver` 顶部操作栏 |
+| `[ ]` | 逐冲突块（Hunk 级）选择 Ours / Theirs / Both | — | 当前为整文件级别替换 + 手动编辑 textarea |
+
+---
+
+## 九、标签、历史检索与代码分析（Tags & History & Inspection）
+
+| 状态 | 功能 | 对应 Git 命令 | UI 入口 / 备注 |
+| :---: | --- | --- | --- |
+| `[x]` | 提交图谱（Swimlane DAG）与单提交改动文件展开 | `git log --all` / `git show --name-status` | 侧栏 `GitGraph` |
+| `[x]` | Diff 查看器（Inline / Split、局部 / 全文件、Hunk 跳转、Minimap、语法高亮） | `git diff` | 主区域 `DiffViewer` |
+| `[x]` | 源码 / Markdown / 图片 / 二进制文件预览 | `git show <ref>:<path>` | `DiffViewer` 联动 `FilePreviewPane` |
+| `[ ]` | **Tag 标签管理全套**（列表、新建轻量/附注 Tag、删除、推送 Tag） | `git tag` / `git push --tags` | 暂无独立面板与操作（图谱 ref 胶囊仅被动显示） |
+| `[ ]` | 提交历史搜索与筛选（按信息 / 作者 / Hash / 路径） | `git log --grep / --author / -- <path>` | 当前搜索框仅过滤 Worktree 和 Branch |
+| `[ ]` | 单文件提交历史（File History） | `git log --follow -- <file>` | 暂无入口 |
+| `[ ]` | 逐行代码追溯（Blame / Annotate） | `git blame` | 暂无入口 |
+| `[ ]` | 任意两个 Commit / Branch 对比 Diff | `git diff <refA>..<refB>` | 当前仅支持单 Commit 或 WIP Diff |
+| `[ ]` | Patch 导入 / 导出 | `git format-patch` / `git apply` | 暂无入口 |
+| `[ ]` | 二分查错（Bisect） | `git bisect` | 暂无入口 |
+
+---
+
+## 十、进阶 / 扩展（Submodules / LFS / 托管平台）
+
+| 状态 | 功能 | 对应 Git 命令 / 机制 | UI 入口 / 备注 |
+| :---: | --- | --- | --- |
+| `[x]` | 托管平台 PR / MR 集成（GitHub `gh`、GitLab、Gitee） | 平台 CLI / API | 侧栏 `PrListSection`、`PrView`、设置 `ProvidersPanel` |
+| `[ ]` | Submodule 管理（列表、init、update、sync） | `git submodule` | 暂无支持 |
+| `[ ]` | Git LFS 文件状态与拉取 | `git lfs` | 暂无支持 |
+
+---
+
+## 推荐迭代优先级（Roadmap 建议）
+
+### P0 — 零/低成本补齐（已有后端或极高频痛点）
+- [ ] 暴露 `BranchDelete { force: true }`（强制删除未合并分支，带二次确认）
+- [ ] 暴露 `WorktreeRemove { force: true }`（强制移除脏 Worktree，带二次确认）
+- [ ] `ChangesSection` 增加批量 **Stage All / Unstage All / Discard All**
+- [ ] `RemoteStashPanel` 支持 **查看 Stash Diff 详情**
+- [ ] 提交右键菜单补齐 **Revert** 与 **Reset（soft / mixed / hard）**
+
+### P1 — 日常高频核心能力
+- [ ] **Branch 重命名** & **删除远端分支**
+- [ ] **Tag 管理**（查看、创建、删除、推送）
+- [ ] **Rebase**（普通 Rebase + 冲突接入现有 `ConflictResolver`）
+- [ ] **Commit 搜索与筛选**（按消息 / 作者 / Hash）
+- [ ] **Pull 策略选择**（`--rebase` / `--ff-only`）与 **Remote 增删改**
+- [ ] **Clone / Init** 仓库入口
+
+### P2 — 进阶效率与深度分析
+- [ ] **Hunk / 行级 Stage & Discard**
+- [ ] **单文件历史（File History）** 与 **Blame**
+- [ ] **任意双 Commit / Branch 对比 Diff**
+- [ ] **Reflog 浏览器与恢复**
+- [ ] **交互式 Rebase（Interactive Rebase）**
+- [ ] 冲突解决器升级为 **Hunk 级冲突块选择**

@@ -71,6 +71,10 @@ version in place and restarts the app — no reinstall.
 and `gh` invocations are argv-only (no shell); destructive actions ask for
 confirmation; failed writes roll the UI back to the saved state.
 
+**Feature matrix & roadmap.** See [Git UI Feature Matrix](docs/git-ui-feature-matrix.md)
+for the live checklist of implemented, partially implemented, and planned Git UI
+operations.
+
 ## Requirements
 
 - **Git ≥ 2.38** (checked at startup)
@@ -141,6 +145,7 @@ git tag v0.1.0 && git push origin v0.1.0
 | `src-tauri/src/exec/` | Plan executor, journal, rollback, conflict state machine |
 | `src-tauri/src/github/` | `gh` client, binary lookup, auth parsing, PR reading/writing argv builders |
 | `src-tauri/src/commands/` | Tauri IPC commands (git, settings, logs, gh) |
+| `docs/git-ui-feature-matrix.md` | Live checklist & roadmap of Git UI operations (implemented vs. planned) |
 | `docs/superpowers/` | Design specs and implementation plans (Chinese) |
 
 ## License

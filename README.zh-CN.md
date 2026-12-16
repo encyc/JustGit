@@ -51,6 +51,9 @@ Worktree）持久化到 `~/.justgit/settings.json`；深色 / 浅色 / 跟随系
 **安全规则。** 不做隐式 stash、不自动 push、不 force push；所有 git 与 `gh` 调用都走 argv（不经 shell）；
 破坏性操作二次确认；写入失败会把界面状态回滚到已保存的值。
 
+**功能清单与路线图。** 已实现、部分实现与待开发的 Git UI 操作进度统一在
+[Git UI 功能覆盖清单](docs/git-ui-feature-matrix.md) 中跟踪维护。
+
 ## 环境要求
 
 - **Git ≥ 2.38**（启动时检查）
@@ -114,6 +117,7 @@ git tag v0.1.0 && git push origin v0.1.0
 | `src-tauri/src/exec/` | 计划执行器、journal、回滚、冲突状态机 |
 | `src-tauri/src/github/` | `gh` 客户端、二进制查找、auth 解析、PR 读写 argv 构造 |
 | `src-tauri/src/commands/` | Tauri IPC 命令（git、设置、日志、gh） |
+| `docs/git-ui-feature-matrix.md` | Git UI 功能覆盖清单与迭代跟踪表 |
 | `docs/superpowers/` | 设计文档与实现计划 |
 
 ## 许可
