@@ -6,6 +6,7 @@ import { baseName } from "../utils/paths";
 import { isStagedOnly, rootFor } from "../workspace/intent";
 import { useI18n } from "../i18n/useI18n";
 import { parseUnifiedDiff } from "../utils/diff";
+import { languageForPath } from "../utils/highlight";
 import { FilePreviewPane } from "./FilePreviewPane";
 import { DiffOverviewBar } from "./DiffOverviewBar";
 import { DiffContent } from "./DiffContent";
@@ -257,6 +258,7 @@ export function DiffViewer() {
             parsed={parsed}
             viewMode={viewMode}
             contentRef={contentRef}
+            language={languageForPath(selectedPath)}
           />
         )}
         </div>

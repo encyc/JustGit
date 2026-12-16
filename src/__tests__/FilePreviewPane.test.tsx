@@ -5,6 +5,7 @@ import { FilePreviewPane } from "../components/FilePreviewPane";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
+import { textContentIs } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
@@ -105,7 +106,12 @@ describe("FilePreviewPane", () => {
     );
     expect(await screen.findByRole("heading", { name: "Title" })).toBeInTheDocument();
     expect(screen.getByText("bold").tagName).toBe("STRONG");
-    expect(screen.getByText("const x = 1;")).toBeInTheDocument();
+    const codeBlock = screen.getByText(textContentIs("const x = 1;"), {
+      selector: "pre code",
+    });
+    expect(codeBlock).toBeInTheDocument();
+    // The fence tag names the grammar, so the block is tokenized.
+    expect(codeBlock.querySelector(".hljs-keyword")).toHaveTextContent("const");
     expect(screen.getByRole("link", { name: "link" })).toHaveAttribute(
       "href",
       "https://example.com"
@@ -132,7 +138,7 @@ describe("FilePreviewPane", () => {
         "/repo"
       )
     );
-    expect(await screen.findByText('"b": 1,')).toBeInTheDocument();
+    expect(await screen.findByText(textContentIs('"b": 1,'))).toBeInTheDocument();
 
     vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
       exists: true,
@@ -169,5 +175,51 @@ describe("FilePreviewPane", () => {
     expect(
       await screen.findByText(/当前版本中找不到该文件/)
     ).toBeInTheDocument();
+  });
+  it("highlights source files by extension and leaves unknown types plain", async () => {
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
+      exists: true,
+      binary: false,
+      content: "const x = 1;\nfunction f(): number {\n  return x;\n}\n",
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "src/app.ts" },
+    });
+    const { container } = render(
+      <FilePreviewPane
+        onClose={() => {}}
+        scrollRef={paneRefs.scrollRef}
+        contentRef={paneRefs.contentRef}
+      />
+    );
+    await waitFor(() =>
+      expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
+        { source: "wip", path: "src/app.ts" },
+        "/repo"
+      )
+    );
+    expect(await screen.findByText(textContentIs("const x = 1;"))).toBeInTheDocument();
+    const keywords = container.querySelectorAll(".hljs-keyword");
+    expect(keywords.length).toBeGreaterThanOrEqual(2);
+    expect(keywords[0]).toHaveTextContent("const");
+
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
+      exists: true,
+      binary: false,
+      content: "just a <plain> note\n",
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "notes.txt" },
+    });
+    await waitFor(() =>
+      expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
+        { source: "wip", path: "notes.txt" },
+        "/repo"
+      )
+    );
+    expect(
+      await screen.findByText((_c, el) => el?.textContent === "just a <plain> note")
+    ).toBeInTheDocument();
+    expect(container.querySelector(".hljs-keyword")).toBeNull();
   });
 });

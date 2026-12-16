@@ -74,6 +74,15 @@ body.is-resizing * {
   --sel-border: rgba(255, 255, 255, 0.3);
   --scroll-thumb: rgba(121, 121, 121, 0.4);
   --scroll-thumb-hover: rgba(160, 160, 160, 0.55);
+  --hl-keyword: #569cd6;
+  --hl-string: #ce9178;
+  --hl-number: #b5cea8;
+  --hl-comment: #6a9955;
+  --hl-function: #dcdcaa;
+  --hl-type: #4ec9b0;
+  --hl-variable: #9cdcfe;
+  --hl-meta: #c586c0;
+  --hl-regexp: #d16969;
   color-scheme: dark;
 }
 
@@ -108,6 +117,15 @@ body.is-resizing * {
   --sel-border: rgba(0, 0, 0, 0.18);
   --scroll-thumb: rgba(100, 100, 100, 0.35);
   --scroll-thumb-hover: rgba(100, 100, 100, 0.55);
+  --hl-keyword: #0000ff;
+  --hl-string: #a31515;
+  --hl-number: #098658;
+  --hl-comment: #008000;
+  --hl-function: #795e26;
+  --hl-type: #267f99;
+  --hl-variable: #001080;
+  --hl-meta: #af00db;
+  --hl-regexp: #811f3f;
   color-scheme: light;
 }
 
@@ -166,4 +184,93 @@ pre,
 
 .diff-line-meta {
   color: var(--diff-meta);
+}
+
+/* highlight.js emits hljs-* token classes; the colours come from the theme
+   palette above so highlighted code sits in the same UI as everything else. */
+.hljs-comment,
+.hljs-quote {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag,
+.hljs-template-tag,
+.hljs-name {
+  color: var(--hl-keyword);
+}
+
+.hljs-string,
+.hljs-template-variable,
+.hljs-char,
+.hljs-char.escape_,
+.hljs-link {
+  color: var(--hl-string);
+}
+
+.hljs-number,
+.hljs-bullet,
+.hljs-symbol,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--hl-number);
+}
+
+.hljs-title,
+.hljs-title.class_,
+.hljs-title.function_,
+.hljs-section {
+  color: var(--hl-function);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-title.class_.inherited__ {
+  color: var(--hl-type);
+}
+
+.hljs-variable,
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-params,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+  color: var(--hl-variable);
+}
+
+.hljs-meta,
+.hljs-meta .hljs-keyword,
+.hljs-meta .hljs-string,
+.hljs-comment.hljs-preproc {
+  color: var(--hl-meta);
+}
+
+.hljs-regexp {
+  color: var(--hl-regexp);
+}
+
+.hljs-punctuation,
+.hljs-operator {
+  color: inherit;
+}
+
+.hljs-addition {
+  color: var(--diff-add-fg);
+}
+
+.hljs-deletion {
+  color: var(--diff-del-fg);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 600;
 }

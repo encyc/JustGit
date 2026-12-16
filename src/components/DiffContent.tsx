@@ -1,12 +1,38 @@
-import { Fragment, type ReactNode, type Ref } from "react";
+import { Fragment, useMemo, type ReactNode, type Ref } from "react";
 import { sideBySideRows, type DiffLine, type ParsedDiff } from "../utils/diff";
 import { useI18n } from "../i18n/useI18n";
+import { highlightLine } from "../utils/highlight";
 
 export interface DiffContentProps {
   parsed: ParsedDiff;
   viewMode: "inline" | "split";
   contentRef?: Ref<HTMLDivElement>;
   renderAfterLine?: (line: DiffLine, side: "left" | "right") => ReactNode;
+  /** highlight.js language of the file, or null to render plain text. */
+  language?: string | null;
+}
+
+/** A diff row is one line on its own, so it is tokenized on its own: a block
+ *  comment's continuation line gets no comment colour, which is the usual
+ *  trade-off in diff views and keeps the hunk reconstruction simple. */
+function useLineHighlights(parsed: ParsedDiff, language: string | null | undefined) {
+  return useMemo(() => {
+    if (!language) return null;
+    const cache = new Map<string, string>();
+    for (const hunk of parsed.hunks) {
+      for (const line of hunk.lines) {
+        if (line.type === "meta" || cache.has(line.content)) continue;
+        cache.set(line.content, highlightLine(line.content, language));
+      }
+    }
+    return cache;
+  }, [parsed, language]);
+}
+
+function codeProps(text: string, html: string | undefined) {
+  return html !== undefined
+    ? { dangerouslySetInnerHTML: { __html: html || " " } }
+    : { children: text || " " };
 }
 
 function lineClass(type: DiffLine["type"]): string {
@@ -31,8 +57,10 @@ export function DiffContent({
   viewMode,
   contentRef,
   renderAfterLine,
+  language = null,
 }: DiffContentProps) {
   const { t } = useI18n();
+  const highlights = useLineHighlights(parsed, language);
 
   if (viewMode === "inline") {
     return (
@@ -71,13 +99,21 @@ export function DiffContent({
                   <span className="w-[18px] shrink-0 text-center select-none text-ink-dim">
                     {marker(line.type)}
                   </span>
-                  <span className="flex-1 whitespace-pre-wrap break-all pr-4">
-                    {line.type === "meta"
-                      ? line.content.includes("No newline")
+                  {line.type === "meta" ? (
+                    <span className="flex-1 whitespace-pre-wrap break-all pr-4">
+                      {line.content.includes("No newline")
                         ? t("diff.noNewline")
-                        : line.content
-                      : line.content || " "}
-                  </span>
+                        : line.content}
+                    </span>
+                  ) : (
+                    <span
+                      className="flex-1 whitespace-pre-wrap break-all pr-4"
+                      {...codeProps(
+                        line.content,
+                        highlights?.get(line.content)
+                      )}
+                    />
+                  )}
                 </div>
                 {renderAfterLine?.(line, "right")}
               </Fragment>
@@ -139,11 +175,19 @@ export function DiffContent({
                           <span className="w-[18px] shrink-0 text-center select-none text-ink-dim">
                             {marker(cell.type)}
                           </span>
-                          <span className="flex-1 whitespace-pre-wrap break-all pr-3">
-                            {cell.type === "meta"
-                              ? t("diff.noNewline")
-                              : cell.content || " "}
-                          </span>
+                          {cell.type === "meta" ? (
+                            <span className="flex-1 whitespace-pre-wrap break-all pr-3">
+                              {t("diff.noNewline")}
+                            </span>
+                          ) : (
+                            <span
+                              className="flex-1 whitespace-pre-wrap break-all pr-3"
+                              {...codeProps(
+                                cell.content,
+                                highlights?.get(cell.content)
+                              )}
+                            />
+                          )}
                         </>
                       ) : (
                         <span className="px-2 text-ink-dim/50 select-none">

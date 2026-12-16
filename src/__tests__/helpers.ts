@@ -120,3 +120,15 @@ export function dragSeparator(
   pointer("pointermove", toX);
   pointer("pointerup", toX);
 }
+
+/**
+ * Matches an element whose full text, including syntax-highlighting token
+ * spans, is exactly `text`. Plain `getByText` only compares an element's own
+ * text nodes, so it cannot see through highlight.js spans.
+ */
+export function textContentIs(text: string) {
+  const expected = text.replace(/\s+/g, " ").trim();
+  return (_content: string, element: Element | null) =>
+    element !== null &&
+    (element.textContent ?? "").replace(/\s+/g, " ").trim() === expected;
+}

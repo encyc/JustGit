@@ -9,6 +9,7 @@ import { fetchFileContent } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { rootFor } from "../workspace/intent";
 import { useI18n } from "../i18n/useI18n";
+import { highlightLines, languageForPath } from "../utils/highlight";
 import type { FileContentPreview } from "../types/git";
 
 export type PreviewKind =
@@ -38,12 +39,19 @@ export { parseDelimited };
 function SourceLines({
   content,
   sourceLines = false,
+  language = null,
 }: {
   content: string;
   sourceLines?: boolean;
+  language?: string | null;
 }) {
-  const lines = content.replace(/\r\n/g, "\n").split("\n");
+  const normalized = content.replace(/\r\n/g, "\n");
+  const lines = normalized.split("\n");
   if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  const highlighted = useMemo(
+    () => (language ? highlightLines(normalized, language) : null),
+    [normalized, language]
+  );
   return (
     <div className="font-mono leading-[1.55]">
       {lines.map((line, i) => (
@@ -55,9 +63,20 @@ function SourceLines({
           <span className="w-[42px] pr-3 shrink-0 text-right text-ink-dim select-none">
             {i + 1}
           </span>
-          <span className="whitespace-pre-wrap break-all flex-1">
-            {line || " "}
-          </span>
+          {highlighted ? (
+            <span
+              data-testid="source-line-text"
+              className="whitespace-pre-wrap break-all flex-1"
+              dangerouslySetInnerHTML={{ __html: highlighted[i] || " " }}
+            />
+          ) : (
+            <span
+              data-testid="source-line-text"
+              className="whitespace-pre-wrap break-all flex-1"
+            >
+              {line || " "}
+            </span>
+          )}
         </div>
       ))}
     </div>
@@ -189,7 +208,7 @@ export function FilePreviewPane({
       } catch {
         // keep raw content when invalid JSON
       }
-      return <SourceLines content={pretty} />;
+      return <SourceLines content={pretty} language="json" />;
     }
 
     if (kind === "jsonl") {
@@ -206,7 +225,7 @@ export function FilePreviewPane({
           }
         })
         .join("\n\n");
-      return <SourceLines content={pretty} />;
+      return <SourceLines content={pretty} language="json" />;
     }
 
     if (kind === "csv" || kind === "tsv") {
@@ -253,7 +272,13 @@ export function FilePreviewPane({
       );
     }
 
-    return <SourceLines content={content} sourceLines />;
+    return (
+      <SourceLines
+        content={content}
+        sourceLines
+        language={languageForPath(selectedPath)}
+      />
+    );
   }, [
     selectedFile,
     loading,

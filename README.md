@@ -35,8 +35,10 @@ is written to a persistent CLI command log drawer (exit code, duration, output).
 **A real workspace.** A project switcher in the top-left corner instead of a
 tab strip; a commit graph with lanes and inline
 file lists; an always-present diff viewer with inline/split views, file/diff
-scope, and a pixel-accurate overview minimap; markdown file preview; Image and
-binary fallbacks; three-way conflict resolver (base / ours / theirs / result)
+scope, and a pixel-accurate overview minimap; syntax highlighting for diffs,
+source files and markdown code blocks (Python, TypeScript, JavaScript, Rust,
+Go, C/C++, Java and more); markdown file preview; Image and binary fallbacks;
+three-way conflict resolver (base / ours / theirs / result)
 with continue, skip, abort and whole-plan rollback.
 
 **Worktrees first.** Create worktrees under a configurable per-project root

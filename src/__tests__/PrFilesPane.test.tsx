@@ -4,7 +4,7 @@ import { act, render, screen, fireEvent } from "@testing-library/react";
 import { PrFilesPane } from "../components/github/PrFilesPane";
 import { useGithubStore } from "../store/useGithubStore";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
-import { dragSeparator, prDetail } from "./helpers";
+import { dragSeparator, prDetail, textContentIs } from "./helpers";
 
 vi.mock("../api/github", () => ({
   ghStatus: vi.fn(),
@@ -54,9 +54,9 @@ describe("PrFilesPane", () => {
       diffText: PATCH_WITH_TWO_FILES,
     });
     render(<PrFilesPane worktreePath="/repo" />);
-    expect(screen.getByText("const b = 3;")).toBeInTheDocument();
+    expect(screen.getByText(textContentIs("const b = 3;"))).toBeInTheDocument();
     fireEvent.click(screen.getAllByTestId("pr-file-item")[1]);
-    expect(screen.getByText("export const b = 1;")).toBeInTheDocument();
+    expect(screen.getByText(textContentIs("export const b = 1;"))).toBeInTheDocument();
   });
 
   it("lets the file list be dragged and remembers its width", () => {
@@ -124,7 +124,7 @@ describe("PrFilesPane selection", () => {
     render(<PrFilesPane worktreePath="/repo" />);
     const items = screen.getAllByTestId("pr-file-item");
     fireEvent.click(items[1]);
-    expect(screen.getByText("const fromB = 1;")).toBeInTheDocument();
+    expect(screen.getByText(textContentIs("const fromB = 1;"))).toBeInTheDocument();
 
     act(() => {
       useGithubStore.setState({
@@ -136,6 +136,6 @@ describe("PrFilesPane selection", () => {
         diffText: "diff --git a/c.ts b/c.ts\n@@ -0,0 +1 @@\n+const fromC = 1;\n",
       });
     });
-    expect(screen.getByText("const fromC = 1;")).toBeInTheDocument();
+    expect(screen.getByText(textContentIs("const fromC = 1;"))).toBeInTheDocument();
   });
 });

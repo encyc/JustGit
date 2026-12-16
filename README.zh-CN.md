@@ -27,7 +27,8 @@ journal，失败可回滚。
 展示真实 `git` argv 和逐 flag 解释，每条真正执行的命令写入持久化的命令日志抽屉（退出码、耗时、输出）。
 
 **完整工作台。** 左上角一个项目切换按钮（不再有多项目标签）；带 swimlane 的提交图谱与行内文件列表；常驻 Diff 查看器（Inline / Split、
-diff / 整个文件、像素级对齐的 overview minimap）；Markdown 文件预览、图片与二进制兜底；三方冲突解决器
+diff / 整个文件、像素级对齐的 overview minimap）；Diff、源码文件与 Markdown 代码块支持语法高亮
+（Python、TypeScript、JavaScript、Rust、Go、C/C++、Java 等）；Markdown 文件预览、图片与二进制兜底；三方冲突解决器
 （base / ours / theirs / result）与 continue、abort、整计划回滚。
 
 **Worktree 优先。** 在可配置的项目级根目录（默认 `.worktrees/`，自动加入 `.git/info/exclude`）下创建

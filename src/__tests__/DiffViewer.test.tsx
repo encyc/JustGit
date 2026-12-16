@@ -5,7 +5,7 @@ import { DiffViewer } from "../components/DiffViewer";
 import { useJustGitStore, DEFAULT_SETTINGS, defaultPaneWidths } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
-import { dragSeparator } from "./helpers";
+import { dragSeparator, textContentIs } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
@@ -145,14 +145,14 @@ describe("DiffViewer", () => {
         { staged: false, fullContext: false }
       )
     );
-    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
-    expect(screen.getByText("const b = 2;")).toBeInTheDocument();
+    expect(await screen.findByText(textContentIs("const b = 3;"))).toBeInTheDocument();
+    expect(screen.getByText(textContentIs("const b = 2;"))).toBeInTheDocument();
     expect(screen.getAllByTestId("diff-line").length).toBeGreaterThanOrEqual(3);
 
     fireEvent.click(screen.getByRole("button", { name: "Side by Side" }));
     expect(screen.getAllByTestId("diff-split-row").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("const b = 2;")).toBeInTheDocument();
-    expect(screen.getByText("const b = 3;")).toBeInTheDocument();
+    expect(screen.getByText(textContentIs("const b = 2;"))).toBeInTheDocument();
+    expect(screen.getByText(textContentIs("const b = 3;"))).toBeInTheDocument();
   });
 
   it("loads commit diff via fetchDiff", async () => {
@@ -167,7 +167,7 @@ describe("DiffViewer", () => {
         { staged: false, fullContext: false }
       )
     );
-    expect(await screen.findByText("const a = 1;")).toBeInTheDocument();
+    expect(await screen.findByText(textContentIs("const a = 1;"))).toBeInTheDocument();
   });
 
   it("switches between diff-only and whole-file context for WIP and commit diffs", async () => {
@@ -176,7 +176,7 @@ describe("DiffViewer", () => {
     });
     render(<DiffViewer />);
 
-    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+    expect(await screen.findByText(textContentIs("const b = 3;"))).toBeInTheDocument();
     const diffOnly = screen.getByRole("button", { name: "仅 Diff 区域" });
     const whole = screen.getByRole("button", { name: "整个文件" });
     expect(diffOnly).toHaveAttribute("aria-pressed", "true");
@@ -228,7 +228,7 @@ describe("DiffViewer", () => {
       selectedFile: { source: "wip", path: "a.ts" },
     });
     render(<DiffViewer />);
-    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+    expect(await screen.findByText(textContentIs("const b = 3;"))).toBeInTheDocument();
 
     const overview = await screen.findByTestId("diff-overview");
     const markers = within(overview).getAllByTestId("diff-overview-marker");
@@ -282,7 +282,7 @@ describe("DiffViewer", () => {
       selectedFile: { source: "wip", path: "a.ts" },
     });
     render(<DiffViewer />);
-    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+    expect(await screen.findByText(textContentIs("const b = 3;"))).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Side by Side" }));
     const overview = screen.getByTestId("diff-overview");
@@ -309,7 +309,7 @@ describe("DiffViewer", () => {
       selectedFile: { source: "commit", hash: "bbb2222cccc", path: "a.md" },
     });
     render(<DiffViewer />);
-    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+    expect(await screen.findByText(textContentIs("const b = 3;"))).toBeInTheDocument();
 
     const toggle = screen.getByRole("button", { name: "预览" });
     fireEvent.click(toggle);
@@ -339,7 +339,7 @@ describe("DiffViewer", () => {
       paneWidths: { ...defaultPaneWidths(), preview: 300 },
     });
     render(<DiffViewer />);
-    expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+    expect(await screen.findByText(textContentIs("const b = 3;"))).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "预览" }));
     const preview = await screen.findByTestId("file-preview-pane");
@@ -392,7 +392,7 @@ describe("DiffViewer", () => {
         selectedFile: { source: "wip", path: "a.md" },
       });
       render(<DiffViewer />);
-      expect(await screen.findByText("const b = 3;")).toBeInTheDocument();
+      expect(await screen.findByText(textContentIs("const b = 3;"))).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "预览" }));
       await screen.findByRole("heading", { name: "Preview Title" });

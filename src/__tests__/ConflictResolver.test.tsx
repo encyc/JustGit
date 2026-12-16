@@ -4,7 +4,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ConflictResolver } from "../components/ConflictResolver";
 import { useJustGitStore, defaultPaneWidths } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
-import { dragSeparator, emptySnapshot, planOutcome } from "./helpers";
+import { dragSeparator, emptySnapshot, planOutcome, textContentIs } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
   checkGitVersion: vi.fn(),
@@ -68,8 +68,8 @@ describe("ConflictResolver", () => {
     render(<ConflictResolver />);
 
     await waitFor(() => {
-      expect(screen.getByText("const v = 2; // current")).toBeInTheDocument();
-      expect(screen.getByText("const v = 3; // incoming")).toBeInTheDocument();
+      expect(screen.getByText(textContentIs("const v = 2; // current"))).toBeInTheDocument();
+      expect(screen.getByText(textContentIs("const v = 3; // incoming"))).toBeInTheDocument();
     });
 
     const continueBtn = screen.getByRole("button", { name: /Continue/ });
@@ -112,7 +112,7 @@ describe("ConflictResolver", () => {
   it("resizes the file list and the stage columns from their dividers", async () => {
     useJustGitStore.setState({ paneWidths: defaultPaneWidths() });
     render(<ConflictResolver />);
-    await screen.findByText("const v = 2; // current");
+    await screen.findByText(textContentIs("const v = 2; // current"));
 
     const fileList = screen.getByText("冲突文件列表").closest("[style]");
     expect(fileList).toHaveStyle({ width: "224px" });

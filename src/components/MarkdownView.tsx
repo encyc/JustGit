@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from "react";
+import { highlightLines, languageForFence } from "../utils/highlight";
 
 export function parseDelimited(text: string, delimiter: string): string[][] {
   const rows: string[][] = [];
@@ -125,7 +126,7 @@ export function MarkdownView({ content }: { content: string }) {
       // which scrolls them in step with the file's raw view.
       const start = i + 1;
 
-      const fence = /^```(\w+)?\s*$/.exec(line);
+      const fence = /^```([\w+#.-]+)?\s*$/.exec(line);
       if (fence) {
         const codeLines: string[] = [];
         i += 1;
@@ -134,10 +135,15 @@ export function MarkdownView({ content }: { content: string }) {
           i += 1;
         }
         if (i < lines.length) i += 1;
+        const language = languageForFence(fence[1]);
+        const highlighted = language
+          ? highlightLines(codeLines.join("\n"), language)
+          : null;
         nodes.push(
           <pre
             key={`code-${key++}`}
             data-source-line={start}
+            data-language={language ?? undefined}
             className="my-2 p-2.5 rounded-[3px] bg-canvas border border-subtle overflow-x-auto font-mono leading-[1.55] whitespace-pre"
             style={{ fontSize: "0.92em" }}
           >
@@ -147,9 +153,14 @@ export function MarkdownView({ content }: { content: string }) {
                   key={ci}
                   data-source-line={start + ci + 1}
                   className="block"
-                >
-                  {codeLine || " "}
-                </span>
+                  {...(highlighted
+                    ? {
+                        dangerouslySetInnerHTML: {
+                          __html: highlighted[ci] || " ",
+                        },
+                      }
+                    : { children: codeLine || " " })}
+                />
               ))}
             </code>
           </pre>

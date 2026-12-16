@@ -4,6 +4,7 @@ import { useJustGitStore } from "../../store/useJustGitStore";
 import { useI18n } from "../../i18n/useI18n";
 import { splitPrDiff } from "../../utils/prDiff";
 import { parseUnifiedDiff } from "../../utils/diff";
+import { languageForPath } from "../../utils/highlight";
 import { DiffContent } from "../DiffContent";
 import { DiffOverviewBar } from "../DiffOverviewBar";
 import { ResizableRail, usePaneWidth } from "../ResizableRail";
@@ -163,6 +164,7 @@ export function PrFilesPane({
               viewMode={viewMode}
               renderAfterLine={renderAfterLine}
               contentRef={contentRef}
+              language={languageForPath(currentPath)}
             />
           ) : (
             <p className="p-3 text-xs text-ink-dim">{t("github.fileNoDiff")}</p>

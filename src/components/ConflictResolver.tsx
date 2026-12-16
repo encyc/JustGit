@@ -11,6 +11,30 @@ import { useI18n } from "../i18n/useI18n";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { SidebarToggle } from "./SidebarToggle";
 import { ResizableRail, usePaneWidth } from "./ResizableRail";
+import { highlightToHtml, languageForPath } from "../utils/highlight";
+
+/** One side of the conflict, highlighted as the language of the file. */
+function StageBlock({
+  text,
+  fallback,
+  language,
+  className,
+}: {
+  text: string | null;
+  fallback: string;
+  language: string | null;
+  className: string;
+}) {
+  if (text === null) {
+    return <pre className={className}>{fallback}</pre>;
+  }
+  return (
+    <pre
+      className={className}
+      dangerouslySetInnerHTML={{ __html: highlightToHtml(text, language) }}
+    />
+  );
+}
 
 export function ConflictResolver() {
   const {
@@ -30,6 +54,7 @@ export function ConflictResolver() {
   const [files, setFiles] = useState<ConflictFileSummary[]>([]);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [stages, setStages] = useState<ConflictStages | null>(null);
+  const language = languageForPath(stages?.path ?? null);
   const [resultText, setResultText] = useState("");
   const [rollbackConfirm, setRollbackConfirm] = useState(false);
 
@@ -177,9 +202,12 @@ export function ConflictResolver() {
                   <div className="px-2 py-1 text-[11px] font-medium bg-elevated text-ink-muted border-b border-subtle">
                     {t("conflict.base")}
                   </div>
-                  <pre className="p-2 text-xs font-mono text-ink-muted overflow-auto flex-1">
-                    {stages.base ?? t("conflict.baseMissing")}
-                  </pre>
+                  <StageBlock
+                    text={stages.base}
+                    fallback={t("conflict.baseMissing")}
+                    language={language}
+                    className="p-2 text-xs font-mono text-ink-muted overflow-auto flex-1"
+                  />
                 </div>
               </ResizableRail>
               <ResizableRail
@@ -200,9 +228,12 @@ export function ConflictResolver() {
                       {t("conflict.acceptCurrent")}
                     </button>
                   </div>
-                  <pre className="p-2 text-xs font-mono text-ink overflow-auto flex-1">
-                    {stages.current ?? t("conflict.currentMissing")}
-                  </pre>
+                  <StageBlock
+                    text={stages.current}
+                    fallback={t("conflict.currentMissing")}
+                    language={language}
+                    className="p-2 text-xs font-mono text-ink overflow-auto flex-1"
+                  />
                 </div>
               </ResizableRail>
               <div className="flex-1 min-w-0 border border-lane-1/40 rounded-md bg-surface flex flex-col overflow-hidden">
@@ -215,9 +246,12 @@ export function ConflictResolver() {
                     {t("conflict.acceptIncoming")}
                   </button>
                 </div>
-                <pre className="p-2 text-xs font-mono text-ink overflow-auto flex-1">
-                  {stages.incoming ?? t("conflict.incomingMissing")}
-                </pre>
+                <StageBlock
+                  text={stages.incoming}
+                  fallback={t("conflict.incomingMissing")}
+                  language={language}
+                  className="p-2 text-xs font-mono text-ink overflow-auto flex-1"
+                />
               </div>
             </div>
 

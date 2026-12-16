@@ -23,6 +23,11 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ### Added
 
+- Syntax highlighting for diffs, the source-file preview and markdown code
+  blocks, covering Python, TypeScript/JavaScript, Rust, Go, C/C++, Java,
+  Kotlin, Swift, Ruby, PHP, C#, Bash, JSON, YAML, TOML, Markdown, CSS/Sass,
+  HTML/XML, SQL, Dockerfile, Makefile and a few more. Colours follow the active
+  light or dark theme; unknown file types stay plain text.
 - The sidebar has a search box that filters worktrees (branch or path) and
   local branches as you type; matches open even inside collapsed sections, and
   Escape or the clear button empties it.

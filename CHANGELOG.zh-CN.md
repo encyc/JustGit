@@ -21,6 +21,10 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ### 新增
 
+- Diff、源码文件预览和 Markdown 代码块支持语法高亮，覆盖 Python、TypeScript/JavaScript、
+  Rust、Go、C/C++、Java、Kotlin、Swift、Ruby、PHP、C#、Bash、JSON、YAML、TOML、
+  Markdown、CSS/Sass、HTML/XML、SQL、Dockerfile、Makefile 等；配色跟随明暗主题，
+  未知文件类型保持纯文本。
 - 左侧栏新增搜索框，输入即按分支名或路径过滤 worktree 和本地分支；折叠的小节里有
   匹配项也会自动展开，按 Esc 或点清空按钮恢复。
 
