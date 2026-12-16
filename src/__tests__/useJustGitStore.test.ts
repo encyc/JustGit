@@ -450,6 +450,54 @@ describe("useJustGitStore", () => {
     expect(useJustGitStore.getState().cliLogExpanded).toBe(true);
   });
 
+  it("records a cherry-pick result only when a completed plan carries progress", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
+    vi.mocked(tauriApi.applyPlan).mockResolvedValue(
+      planOutcome(makeSnapshot("/repo", false), {
+        sessionId: "s1",
+        cherryPickTarget: "main",
+        cherryPickProgress: [
+          { hash: "a1", subject: "pick a", status: "applied", newHash: "n1" },
+          { hash: "a2", subject: "pick b", status: "skipped", newHash: null },
+        ],
+      })
+    );
+    await useJustGitStore.getState().executeNow({
+      id: "op-1",
+      worktreePath: "/repo",
+      kind: {
+        type: "cherryPick",
+        commits: ["a1", "a2"],
+        targetBranch: "main",
+      },
+    });
+    expect(useJustGitStore.getState().cherryPickResult).toEqual({
+      target: "main",
+      commits: [
+        { hash: "a1", subject: "pick a", status: "applied", newHash: "n1" },
+        { hash: "a2", subject: "pick b", status: "skipped", newHash: null },
+      ],
+    });
+
+    // A paused conflict keeps progress on the execution snapshot, not a result dialog.
+    vi.mocked(tauriApi.applyPlan).mockResolvedValue(
+      planOutcome(makeSnapshot("/repo", false), {
+        sessionId: "s2",
+        state: "conflictPaused",
+        conflictedFiles: ["a.txt"],
+        cherryPickTarget: "main",
+        cherryPickProgress: [{ hash: "a1", subject: "pick a", status: "conflicted" }],
+      })
+    );
+    await useJustGitStore.getState().executeNow({
+      id: "op-2",
+      worktreePath: "/repo",
+      kind: { type: "cherryPick", commits: ["a1"], targetBranch: "main" },
+    });
+    expect(useJustGitStore.getState().cherryPickResult).toBeNull();
+    expect(useJustGitStore.getState().execution?.cherryPickProgress).toHaveLength(1);
+  });
+
   it("openLogOnApply off leaves the log drawer state alone", async () => {
     vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
     vi.mocked(tauriApi.applyPlan).mockResolvedValue(

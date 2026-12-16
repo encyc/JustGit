@@ -21,6 +21,8 @@ import {
   MergeModal,
   WorktreeAddModal,
 } from "./components/GuidedModals";
+import { CherryPickModal } from "./components/CherryPickModal";
+import { CherryPickResultDialog } from "./components/CherryPickResultDialog";
 
 function StatusBar() {
   const { snapshot, activeWorktreePath, planQueue, settings, gitVersion } =
@@ -105,6 +107,9 @@ export default function App() {
   const [branchStartPoint, setBranchStartPoint] = useState<string | null>(null);
   const [worktreeOpen, setWorktreeOpen] = useState(false);
   const [worktreeBranch, setWorktreeBranch] = useState<string | null>(null);
+  const [cherryPickOpen, setCherryPickOpen] = useState(false);
+  const [cherryPickCommits, setCherryPickCommits] = useState<string[] | null>(null);
+  const [cherryPickSource, setCherryPickSource] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("appearance");
   const [narrow, setNarrow] = useState(
@@ -261,6 +266,11 @@ export default function App() {
                       setMergeTarget(targetBranch ?? null);
                       setMergeOpen(true);
                     }}
+                    onOpenCherryPick={(commits, sourceBranch) => {
+                      setCherryPickCommits(commits ?? null);
+                      setCherryPickSource(sourceBranch ?? null);
+                      setCherryPickOpen(true);
+                    }}
                     onOpenWorktreeAdd={(branch) => {
                       setWorktreeBranch(branch ?? null);
                       setWorktreeOpen(true);
@@ -347,6 +357,17 @@ export default function App() {
         }}
         initialBranch={worktreeBranch}
       />
+      <CherryPickModal
+        isOpen={cherryPickOpen}
+        onClose={() => {
+          setCherryPickOpen(false);
+          setCherryPickCommits(null);
+          setCherryPickSource(null);
+        }}
+        initialCommits={cherryPickCommits}
+        initialSourceBranch={cherryPickSource}
+      />
+      <CherryPickResultDialog />
       <SettingsModal
         isOpen={settingsOpen}
         tab={settingsTab}

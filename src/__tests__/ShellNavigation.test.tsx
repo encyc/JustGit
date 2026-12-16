@@ -306,12 +306,14 @@ describe("Sidebar (Source Control)", () => {
   it("shows the current project plus header actions and invokes modal callbacks", () => {
     const onOpenBranchCreate = vi.fn();
     const onOpenMerge = vi.fn();
+    const onOpenCherryPick = vi.fn();
     const onOpenWorktreeAdd = vi.fn();
     const onOpenSettings = vi.fn();
     render(
       <Sidebar
         onOpenBranchCreate={onOpenBranchCreate}
         onOpenMerge={onOpenMerge}
+        onOpenCherryPick={onOpenCherryPick}
         onOpenWorktreeAdd={onOpenWorktreeAdd}
         onOpenSettings={onOpenSettings}
       />
@@ -322,10 +324,12 @@ describe("Sidebar (Source Control)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "新建分支" }));
     fireEvent.click(screen.getByRole("button", { name: "合并分支" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cherry-pick 提交" }));
     fireEvent.click(screen.getByRole("button", { name: "新建 Worktree" }));
     fireEvent.click(screen.getByRole("button", { name: "设置" }));
     expect(onOpenBranchCreate).toHaveBeenCalled();
     expect(onOpenMerge).toHaveBeenCalled();
+    expect(onOpenCherryPick).toHaveBeenCalled();
     expect(onOpenWorktreeAdd).toHaveBeenCalled();
     expect(onOpenSettings).toHaveBeenCalled();
   });

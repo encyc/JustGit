@@ -43,7 +43,7 @@ const MERGE_CARDS: {
   },
 ];
 
-function ModalShell({
+export function ModalShell({
   title,
   onClose,
   children,
@@ -58,9 +58,9 @@ function ModalShell({
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
       <div
-        className={`bg-surface border border-subtle rounded-xl w-full ${widthClass} p-5 space-y-4 shadow-2xl`}
+        className={`bg-surface border border-subtle rounded-xl w-full ${widthClass} p-5 flex flex-col gap-4 max-h-[calc(100vh-2rem)] shadow-2xl`}
       >
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between shrink-0">
           <h3 className="text-sm font-semibold text-ink">{title}</h3>
           <button
             onClick={onClose}
@@ -69,26 +69,30 @@ function ModalShell({
             {t("modal.close")}
           </button>
         </div>
-        {children}
+        <div className="min-h-0 flex-1 flex flex-col gap-4 overflow-y-auto">
+          {children}
+        </div>
       </div>
     </div>
   );
 }
 
-function ModalFooter({
+export function ModalFooter({
   onCancel,
   onQueue,
   onApply,
   disabled,
+  applyDisabled,
 }: {
   onCancel: () => void;
   onQueue: () => void;
   onApply: () => void;
   disabled: boolean;
+  applyDisabled?: boolean;
 }) {
   const { t } = useI18n();
   return (
-    <div className="flex justify-end gap-2 pt-3 border-t border-subtle">
+    <div className="flex justify-end gap-2 pt-3 border-t border-subtle shrink-0">
       <button
         onClick={onCancel}
         className="px-3 py-1.5 rounded-md text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
@@ -104,7 +108,7 @@ function ModalFooter({
       </button>
       <button
         onClick={onApply}
-        disabled={disabled}
+        disabled={disabled || applyDisabled}
         className="px-3 py-1.5 rounded-md text-xs bg-lane-0 hover:bg-sky-300 disabled:opacity-40 text-canvas font-semibold transition cursor-pointer"
       >
         {t("common.applyNow")}

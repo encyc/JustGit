@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -305,8 +305,10 @@ interface DisplayRow {
 
 export function GitGraph({
   onOpenBranchCreate,
+  onOpenCherryPick,
 }: {
   onOpenBranchCreate?: (startPoint?: string) => void;
+  onOpenCherryPick?: (commits?: string[], sourceBranch?: string) => void;
 } = {}) {
   const {
     snapshot,
@@ -327,11 +329,25 @@ export function GitGraph({
     close: closeContextMenu,
   } = useContextMenu();
 
+  // Graph multi-selection: Cmd/Ctrl-click toggles, Shift-click extends from
+  // the last anchor. It only feeds "Cherry-pick selected commits".
+  const [selectedCommits, setSelectedCommits] = useState<string[]>([]);
+  const selectionAnchor = useRef<string | null>(null);
+
   useEffect(() => {
     setExpandedKey(
       selectedTarget.type === "commit" ? selectedTarget.hash : null
     );
   }, [selectedTarget]);
+
+  useEffect(() => {
+    const known = new Set(realCommits.map((c) => c.hash));
+    setSelectedCommits((prev) => {
+      const next = prev.filter((h) => known.has(h));
+      return next.length === prev.length ? prev : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot?.commits]);
 
   const realCommits = snapshot?.commits ?? [];
   const headOid = snapshot?.activeStatus.headOid ?? null;
@@ -404,8 +420,42 @@ export function GitGraph({
   const laneX = (lane: number) => 10 + lane * LANE_SPACING;
   const centerY = ROW_HEIGHT / 2;
 
-  const handleRowClick = (row: DisplayRow) => {
+  const handleRowClick = (
+    row: DisplayRow,
+    modifiers: { meta?: boolean; ctrl?: boolean; shift?: boolean } = {}
+  ) => {
     if (row.kind === "virtual") return;
+    if (modifiers.meta || modifiers.ctrl || modifiers.shift) {
+      const anchor = selectionAnchor.current ?? row.hash;
+      if (modifiers.shift) {
+        const anchorIndex = rows.findIndex((r) => r.kind === "commit" && r.hash === anchor);
+        const targetIndex = rows.findIndex((r) => r.kind === "commit" && r.hash === row.hash);
+        if (anchorIndex >= 0 && targetIndex >= 0) {
+          const [from, to] = anchorIndex <= targetIndex ? [anchorIndex, targetIndex] : [targetIndex, anchorIndex];
+          const range: string[] = [];
+          for (let i = from; i <= to; i++) {
+            const r = rows[i];
+            if (r.kind === "commit") range.push(r.hash);
+          }
+          selectionAnchor.current = anchor;
+          setSelectedCommits((prev) => {
+            const next = new Set(prev);
+            for (const hash of range) next.add(hash);
+            return rows
+              .filter((r) => r.kind === "commit" && next.has(r.hash))
+              .map((r) => r.hash);
+          });
+        }
+        return;
+      }
+      selectionAnchor.current = row.hash;
+      setSelectedCommits((prev) =>
+        prev.includes(row.hash) ? prev.filter((h) => h !== row.hash) : [...prev, row.hash]
+      );
+      return;
+    }
+    selectionAnchor.current = null;
+    if (selectedCommits.length > 0) setSelectedCommits([]);
     if (expandedKey === row.key) {
       setExpandedKey(null);
       return;
@@ -413,6 +463,21 @@ export function GitGraph({
     setExpandedKey(row.key);
     selectTarget({ type: "commit", hash: row.hash });
   };
+
+  const toggleCommitSelection = (hash: string) => {
+    selectionAnchor.current = hash;
+    setSelectedCommits((prev) =>
+      prev.includes(hash) ? prev.filter((h) => h !== hash) : [...prev, hash]
+    );
+  };
+
+  const orderedSelected = useMemo(
+    () =>
+      rows
+        .filter((r) => r.kind === "commit" && selectedCommits.includes(r.hash))
+        .map((r) => r.hash),
+    [rows, selectedCommits]
+  );
 
   return (
     <div data-testid="graph-section" className="bg-surface">
@@ -474,6 +539,33 @@ export function GitGraph({
         )}
       </div>
 
+      {!collapsed && orderedSelected.length > 0 && (
+        <div
+          data-testid="graph-selection-bar"
+          className="px-2 py-1.5 border-t border-subtle bg-lane-0/[0.08] flex flex-wrap items-center gap-2 text-[11px]"
+        >
+          <span className="text-ink">
+            {t("graph.selectedCount", { count: orderedSelected.length })}
+          </span>
+          <span className="text-ink-dim">{t("graph.selectionHint")}</span>
+          <button
+            onClick={() => onOpenCherryPick?.(orderedSelected)}
+            className="ml-auto px-2 h-[22px] rounded-[2px] bg-lane-0 hover:bg-sky-300 text-canvas font-medium cursor-pointer"
+          >
+            {t("graph.cherryPickSelected")}
+          </button>
+          <button
+            onClick={() => {
+              selectionAnchor.current = null;
+              setSelectedCommits([]);
+            }}
+            className="px-2 h-[22px] rounded-[2px] bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
+          >
+            {t("graph.clearSelection")}
+          </button>
+        </div>
+      )}
+
       {collapsed ? null : rows.length === 0 ? (
         <div className="text-[11px] text-ink-dim px-3 py-3">
           {t("graph.empty")}
@@ -482,8 +574,9 @@ export function GitGraph({
         <div>
           {rows.map((row, rowIndex) => {
             const selected =
-              selectedTarget.type === "commit" &&
-              selectedTarget.hash === row.hash;
+              (selectedTarget.type === "commit" &&
+                selectedTarget.hash === row.hash) ||
+              selectedCommits.includes(row.hash);
             const expanded = expandedKey === row.key;
             const dimmed =
               row.kind === "commit" &&
@@ -505,9 +598,31 @@ export function GitGraph({
                       : "real-commit-node"
                   }
                   title={`${row.message}\n${row.shortHash} · ${row.author} · ${row.date}`}
-                  onClick={() => handleRowClick(row)}
+                  onClick={(e) =>
+                    handleRowClick(row, {
+                      meta: e.metaKey,
+                      ctrl: e.ctrlKey,
+                      shift: e.shiftKey,
+                    })
+                  }
                   onContextMenu={(e) => {
                     if (row.kind !== "commit") return;
+                    const inSelection = orderedSelected.includes(row.hash);
+                    const cherryPickItem: ContextMenuItem =
+                      orderedSelected.length > 1 && inSelection
+                        ? {
+                            id: "cherry-pick-selected",
+                            label: t("menu.commit.cherryPickSelected", {
+                              count: orderedSelected.length,
+                            }),
+                            onSelect: () =>
+                              onOpenCherryPick?.(orderedSelected),
+                          }
+                        : {
+                            id: "cherry-pick",
+                            label: t("menu.commit.cherryPick"),
+                            onSelect: () => onOpenCherryPick?.([row.hash]),
+                          };
                     const items: ContextMenuItem[] = [
                       {
                         id: "toggle",
@@ -515,6 +630,12 @@ export function GitGraph({
                           ? t("menu.commit.collapse")
                           : t("menu.commit.view"),
                         onSelect: () => handleRowClick(row),
+                      },
+                      cherryPickItem,
+                      {
+                        id: "select",
+                        label: t("menu.commit.select"),
+                        onSelect: () => toggleCommitSelection(row.hash),
                       },
                       {
                         id: "new-branch",

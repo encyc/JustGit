@@ -98,6 +98,38 @@ export function PlanSidebar() {
                   {pick(stepSim.message)}
                 </p>
               )}
+              {op.kind.type === "cherryPick" && op.kind.commits.length > 0 && (
+                <div className="space-y-0.5 text-[11px] text-ink-muted">
+                  <div className="font-mono break-all">
+                    {t("plan.cherryPick.commits", {
+                      hashes: op.kind.commits
+                        .map((hash) => hash.slice(0, 7))
+                        .join(" → "),
+                    })}
+                  </div>
+                  {op.kind.message && (
+                    <div className="truncate" title={op.kind.message}>
+                      {t("plan.cherryPick.editMessage")}:{" "}
+                      <span className="text-ink">{op.kind.message}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+              {stepSim && (stepSim.warnings ?? []).length > 0 && (
+                <div className="space-y-0.5">
+                  <div className="text-[10px] uppercase tracking-[0.04em] text-ink-dim">
+                    {t("plan.warnings")}
+                  </div>
+                  {stepSim.warnings!.map((warning, i) => (
+                    <p
+                      key={`${warning.code}-${i}`}
+                      className="text-[11px] text-wip leading-relaxed"
+                    >
+                      {pick(warning)}
+                    </p>
+                  ))}
+                </div>
+              )}
               {stepSim && stepSim.predictedConflicts.length > 0 && (
                 <div className="text-[11px] text-orange-300 font-mono break-all">
                   {t("plan.predictedConflicts", {

@@ -6,6 +6,7 @@ import { formatApiError, pickMessage } from "../i18n";
 import { baseName } from "../utils/paths";
 import { defaultTargetFor } from "../workspace/intent";
 import type {
+  CherryPickCommitState,
   CommandLogEntry,
   ExecutionSnapshot,
   GitOperation,
@@ -208,6 +209,12 @@ interface JustGitState {
   staleWarning: string | null;
   errorBanner: string | null;
   toast: Message | null;
+  /** Outcome of the last completed cherry-pick step, shown in a result dialog. */
+  cherryPickResult: {
+    target: string | null;
+    commits: CherryPickCommitState[];
+  } | null;
+  dismissCherryPickResult: () => void;
 
   checkVersion: () => Promise<void>;
   loadSettings: () => Promise<void>;
@@ -274,11 +281,20 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     const openLog =
       get().settings.global.openLogOnApply &&
       outcome.execution.state === "completed";
+    const progress = outcome.execution.cherryPickProgress;
+    const cherryPickResult =
+      outcome.execution.state === "completed" && progress && progress.length > 0
+        ? {
+            target: outcome.execution.cherryPickTarget ?? null,
+            commits: progress,
+          }
+        : null;
     set({
       execution: outcome.execution,
       snapshot: outcome.snapshot,
       cliLogs: outcome.logs ?? [],
       errorBanner: null,
+      cherryPickResult,
       ...(openLog ? { cliLogExpanded: true } : {}),
       ...extra,
     });
@@ -317,6 +333,8 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     updateProgress: null as number | null,
     updateError: null as string | null,
     toast: null,
+    cherryPickResult: null,
+    dismissCherryPickResult: () => set({ cherryPickResult: null }),
 
     checkVersion: async () => {
       try {
@@ -519,6 +537,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           simulation: null,
           staleWarning: null,
           errorBanner: null,
+          cherryPickResult: null,
         });
         await get().loadCliLogs();
       } catch (e) {

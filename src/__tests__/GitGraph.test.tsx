@@ -272,6 +272,50 @@ describe("GitGraph", () => {
     expect(outsideRow?.className).toContain("opacity-35");
   });
 
+  it("multi-selects commits with meta-click and offers cherry-pick on the selection", () => {
+    const onOpenCherryPick = vi.fn();
+    render(<GitGraph onOpenCherryPick={onOpenCherryPick} />);
+
+    fireEvent.click(screen.getByText("feat: login"), { metaKey: true });
+    fireEvent.click(screen.getByText("root commit"), { metaKey: true });
+    expect(screen.getByTestId("graph-selection-bar")).toHaveTextContent(
+      "已选 2 个提交"
+    );
+
+    fireEvent.contextMenu(screen.getByText("feat: login"));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Cherry-pick 选中的 2 个提交…" })
+    );
+    // newest first, as rows are listed
+    expect(onOpenCherryPick).toHaveBeenCalledWith(["bbbbbbb2", "ddddddd4"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cherry-pick 已选…" }));
+    expect(onOpenCherryPick).toHaveBeenLastCalledWith(["bbbbbbb2", "ddddddd4"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "取消选择" }));
+    expect(screen.queryByTestId("graph-selection-bar")).not.toBeInTheDocument();
+
+    fireEvent.contextMenu(screen.getByText("init repo"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Cherry-pick 此提交…" }));
+    expect(onOpenCherryPick).toHaveBeenLastCalledWith(["ccccccc3"]);
+  });
+
+  it("extends a range with shift-click and toggles single commits from the menu", () => {
+    render(<GitGraph />);
+    fireEvent.click(screen.getByText("Merge feat/a"), { metaKey: true });
+    fireEvent.click(screen.getByText("root commit"), { shiftKey: true });
+    // rows in range: aaaaaaa1, bbbbbbb2, ccccccc3, ddddddd4
+    expect(screen.getByTestId("graph-selection-bar")).toHaveTextContent(
+      "已选 4 个提交"
+    );
+
+    fireEvent.contextMenu(screen.getByText("feat: login"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "多选此提交" }));
+    expect(screen.getByTestId("graph-selection-bar")).toHaveTextContent(
+      "已选 3 个提交"
+    );
+  });
+
   it("shows empty state when there are no commits", () => {
     const snap = makeSnapshot(0);
     snap.commits = [];

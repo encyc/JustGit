@@ -227,6 +227,24 @@ describe("Right-click context menus", () => {
     expect(onOpenBranchCreate).toHaveBeenCalledWith("aaa1111");
   });
 
+  it("opens commit menu and starts a cherry-pick with the clicked commit", () => {
+    const onOpenCherryPick = vi.fn();
+    render(<GitGraph onOpenCherryPick={onOpenCherryPick} />);
+
+    fireEvent.contextMenu(screen.getByText("init repo"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Cherry-pick 此提交…" }));
+    expect(onOpenCherryPick).toHaveBeenCalledWith(["aaa1111"]);
+  });
+
+  it("opens branch menu and cherry-picks from that branch", () => {
+    const onOpenCherryPick = vi.fn();
+    render(<Sidebar onOpenCherryPick={onOpenCherryPick} />);
+
+    fireEvent.contextMenu(screen.getByText("feat/a"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Cherry-pick 此分支的提交…" }));
+    expect(onOpenCherryPick).toHaveBeenCalledWith(undefined, "feat/a");
+  });
+
   it("opens file menu to view diff and toggle commit selection", () => {
     render(<ChangesSection />);
     const row = screen.getByTestId("changes-file-row");

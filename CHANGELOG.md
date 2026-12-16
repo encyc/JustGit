@@ -21,7 +21,29 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
-_Nothing recorded yet._
+### Added
+
+- Cherry-pick: a commit's context menu in the Git graph, the new branch menu
+  entry, the sidebar toolbar button. Pick one or several commits from a
+  branch's first-parent line (or the commits multi-selected in the graph with
+  Cmd/Ctrl-click and Shift-click), choose the target branch, and preview the
+  result before running. Commits are applied oldest-first in dependency order,
+  not in click order.
+- The picker marks commits the target already contains (by hash) as "Already
+  included", and slower patch-id matching flags "Possibly equivalent" changes.
+  Non-contiguous selections show a dependency warning; merge commits ask for a
+  Mainline Parent instead of a `-m` number.
+- Cherry-pick options: `No Commit` (`-n`, changes land staged), Skip / Keep
+  Empty for commits that come out empty, and Edit Commit Message for a single
+  commit. The picker runs the same planning simulation as the plan queue and
+  shows predicted conflicts, warnings, and the exact Git commands.
+- Conflicts during a cherry-pick open the existing 3-way resolver, with the
+  per-commit progress (Applied / Conflict / Pending / Skipped / Staged) in the
+  header and file pane; continuing may stop again on the next commit. Aborting
+  the step rewinds the whole sequence.
+- After a cherry-pick finishes, a result dialog maps each original commit to
+  the commit it became (new hash, skipped, or staged in `-n` mode). The
+  outcome is kept in the journal, so it still shows when later plan steps run.
 
 ## [0.1.4] - 2026-12-16
 

@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  CherryPickAnalysis,
+  CherryPickSource,
   CommandLogEntry,
   CommitFileEntry,
   ConflictFileSummary,
@@ -164,6 +166,23 @@ export const resolveConflictFile = (
   resolution: ConflictResolution
 ): Promise<void> =>
   invoke("resolve_conflict_file", { worktreePath, filePath, resolution });
+
+// ---- cherry-pick picker ----------------------------------------------------
+
+export const analyzeCherryPick = (
+  repoPath: string,
+  source: CherryPickSource,
+  targetBranch: string
+): Promise<CherryPickAnalysis> =>
+  invoke("analyze_cherry_pick", { repoPath, source, targetBranch });
+
+/** Slower patch-id pass: hashes whose change is probably already in target. */
+export const findCherryPickEquivalents = (
+  repoPath: string,
+  targetBranch: string,
+  hashes: string[]
+): Promise<string[]> =>
+  invoke("find_cherry_pick_equivalents", { repoPath, targetBranch, hashes });
 
 // ---- command log -----------------------------------------------------------
 

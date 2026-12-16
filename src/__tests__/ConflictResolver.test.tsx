@@ -139,6 +139,63 @@ describe("ConflictResolver", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows cherry-pick progress and reloads when the conflicted files change", async () => {
+    useJustGitStore.setState({
+      execution: {
+        sessionId: "sess-1",
+        state: "conflictPaused",
+        currentIndex: 0,
+        totalSteps: 1,
+        activeWorktree: "/repo",
+        conflictedFiles: ["auth.ts"],
+        warnings: [],
+        cherryPickTarget: "main",
+        cherryPickProgress: [
+          { hash: "aaaaaaa1", subject: "pick one", status: "applied", newHash: "1111111" },
+          { hash: "bbbbbbb2", subject: "pick two", status: "conflicted", newHash: null },
+          { hash: "ccccccc3", subject: "pick three", status: "pending", newHash: null },
+        ],
+      },
+    });
+    render(<ConflictResolver />);
+    await waitFor(() => expect(tauriApi.getConflicts).toHaveBeenCalledTimes(1));
+
+    expect(screen.getByTestId("cherry-pick-conflict-progress")).toHaveTextContent(
+      "Cherry-pick 进度：1 / 3"
+    );
+    expect(screen.getByTestId("cherry-pick-conflict-progress")).toHaveTextContent(
+      "目标分支：main"
+    );
+    const rows = screen.getAllByTestId("cherry-pick-conflict-row");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent("已完成");
+    expect(rows[1]).toHaveTextContent("冲突");
+    expect(rows[2]).toHaveTextContent("待执行");
+
+    // Same journal step, next commit's conflict: the file list changes.
+    vi.mocked(tauriApi.getConflicts).mockResolvedValue([
+      { path: "other.ts", indexStatus: "U", worktreeStatus: "U" },
+    ]);
+    useJustGitStore.setState({
+      execution: {
+        sessionId: "sess-1",
+        state: "conflictPaused",
+        currentIndex: 0,
+        totalSteps: 1,
+        activeWorktree: "/repo",
+        conflictedFiles: ["other.ts"],
+        warnings: [],
+        cherryPickTarget: "main",
+        cherryPickProgress: [
+          { hash: "aaaaaaa1", subject: "pick one", status: "applied", newHash: "1111111" },
+          { hash: "bbbbbbb2", subject: "pick two", status: "conflicted", newHash: null },
+          { hash: "ccccccc3", subject: "pick three", status: "pending", newHash: null },
+        ],
+      },
+    });
+    await waitFor(() => expect(tauriApi.getConflicts).toHaveBeenCalledTimes(2));
+  });
+
   it("reloads conflicts when currentIndex advances on same worktreePath", async () => {
     render(<ConflictResolver />);
     await waitFor(() => expect(tauriApi.getConflicts).toHaveBeenCalledTimes(1));
