@@ -19,6 +19,10 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+_暂无记录。_
+
+## [0.1.2] - 2026-12-16
+
 ### 新增
 
 - 各处面板都可以拖动调宽：左侧栏、计划侧栏、文件预览、PR 文件列表和冲突解决的各列，
@@ -54,5 +58,6 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/encyc/JustGit/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/encyc/JustGit/compare/v0.1.0...v0.1.1
