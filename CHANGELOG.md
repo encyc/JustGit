@@ -18,6 +18,9 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 - To cut a release, rename **Unreleased** to `## [x.y.z] - YYYY-MM-DD`, add a
   fresh **Unreleased** section above it, and add the compare link at the bottom.
 - [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) mirrors this file. Update both.
+- When a change adds, completes, or modifies a Git UI capability, update
+  [docs/git-ui-feature-matrix.md](docs/git-ui-feature-matrix.md) in the same
+  change set so the checklist stays in sync.
 
 ## [Unreleased]
 

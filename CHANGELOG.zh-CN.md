@@ -16,6 +16,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 - 发版时把 **Unreleased** 改名为 `## [x.y.z] - YYYY-MM-DD`，在它上面新开一个空的
   **Unreleased**，并在文件底部补上版本对比链接。
 - [CHANGELOG.md](CHANGELOG.md) 是本文件的英文版，两份一起更新。
+- 涉及新增、补齐或变更 Git UI 操作能力时，在同一批改动中同步更新
+  [docs/git-ui-feature-matrix.md](docs/git-ui-feature-matrix.md) 的功能状态。
 
 ## [Unreleased]
 
