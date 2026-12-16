@@ -181,6 +181,7 @@ describe("Right-click context menus", () => {
 
     fireEvent.contextMenu(screen.getByText("feat/a"));
     fireEvent.click(screen.getByRole("menuitem", { name: "删除分支（加入计划）" }));
+    fireEvent.click(screen.getByTestId("confirm-delete"));
     expect(useJustGitStore.getState().planQueue[
       useJustGitStore.getState().planQueue.length - 1
     ]?.kind).toEqual({
@@ -203,6 +204,7 @@ describe("Right-click context menus", () => {
 
     fireEvent.contextMenu(row);
     fireEvent.click(screen.getByRole("menuitem", { name: "移除此 Worktree（加入计划）" }));
+    fireEvent.click(screen.getByTestId("confirm-delete"));
     expect(useJustGitStore.getState().planQueue[
       useJustGitStore.getState().planQueue.length - 1
     ]?.kind).toEqual({

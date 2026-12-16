@@ -22,8 +22,8 @@ import type {
 
 // ---- app shell -------------------------------------------------------------
 
-export const pickRepositoryFolder = (): Promise<string | null> =>
-  invoke("pick_repository_folder");
+export const pickRepositoryFolder = (title?: string | null): Promise<string | null> =>
+  invoke("pick_repository_folder", { title: title ?? null });
 
 export const checkGitVersion = (): Promise<GitVersion> =>
   invoke("check_git_version");
@@ -38,6 +38,10 @@ export const getSettingsPath = (): Promise<string> =>
 
 export const openRepository = (repoPath: string): Promise<RepoSnapshot> =>
   invoke("open_repository", { repoPath });
+
+/** `git init -b main` in `repoPath`, then open it like any repository. */
+export const initRepository = (repoPath: string): Promise<RepoSnapshot> =>
+  invoke("init_repository", { repoPath });
 
 export const getRepoSnapshot = (
   repoPath: string,
@@ -108,6 +112,18 @@ export const fetchCommitFiles = (
   commitHash: string
 ): Promise<CommitFileEntry[]> =>
   invoke("get_commit_files", { repoPath, commitHash });
+
+/** Subject and body of one commit; the amend form starts from it. */
+export const fetchCommitMessage = (
+  repoPath: string,
+  commitHash: string
+): Promise<string> => invoke("get_commit_message", { repoPath, commitHash });
+
+/** The patch one stash carries, untracked files included. */
+export const fetchStashDiff = (
+  repoPath: string,
+  index: number
+): Promise<string> => invoke("get_stash_diff", { repoPath, index });
 
 // ---- plan: explain, simulate, apply, recover -------------------------------
 

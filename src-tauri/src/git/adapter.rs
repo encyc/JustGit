@@ -303,6 +303,14 @@ impl GitAdapter {
         Ok(GitVersion { major, minor, patch, raw })
     }
 
+    /// `git init -b main`. Running it on an existing repository is safe:
+    /// git reinitializes the admin files and keeps every ref.
+    pub fn init_repository(&self, path: &Path) -> Result<PathBuf, GitError> {
+        std::fs::create_dir_all(path)?;
+        self.run(path, &["init", "-b", "main"], &[])?;
+        Ok(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
+    }
+
     pub fn get_common_dir(&self, repo_path: &Path) -> Result<PathBuf, GitError> {
         let out = self.run(repo_path, &["rev-parse", "--git-common-dir"], &[])?;
         let raw = PathBuf::from(out.stdout.trim());
@@ -709,6 +717,14 @@ impl GitAdapter {
         super::paths::ensure_relative(file_path)
     }
 
+    /// The whole commit message, subject and body. Amend replaces the entire
+    /// message, so the form has to start from this rather than the subject.
+    pub fn get_commit_message(&self, repo_path: &Path, commit_hash: &str) -> Result<String, GitError> {
+        crate::ops::ensure_oid(commit_hash)?;
+        let out = self.run(repo_path, &["log", "-1", "--format=%B", commit_hash], &[])?;
+        Ok(out.stdout.trim_end().to_string())
+    }
+
     pub fn get_worktree_file_content(
         &self,
         worktree_path: &Path,
@@ -832,8 +848,19 @@ impl GitAdapter {
         Ok(branches)
     }
 
-    pub fn list_stashes(&self, repo_path: &Path) -> Result<Vec<StashEntry>, GitError> {
+    /// The patch a stash carries, untracked files included, for the stash
+    /// panel's preview. An empty stash diff is an empty string, not an error.
+    pub fn get_stash_diff(&self, repo_path: &Path, index: u32) -> Result<String, GitError> {
+        let stash = crate::ops::stash_ref(index);
         let out = self.run_allow_exit(
+            repo_path,
+            &["stash", "show", "-p", "--include-untracked", &stash],
+            &[],
+        )?;
+        Ok(out.stdout)
+    }
+
+    pub fn list_stashes(&self, repo_path: &Path) -> Result<Vec<StashEntry>, GitError> {        let out = self.run_allow_exit(
             repo_path,
             &[
                 "stash",
@@ -1060,5 +1087,72 @@ mod tests {
         assert_eq!(files[0].path, "hello.ts");
         let diff = adapter.get_commit_diff(dir, &head, "hello.ts").unwrap();
         assert!(diff.contains("+export const a = 1;"));
+    }
+
+    #[test]
+    fn get_commit_message_returns_subject_and_body_of_a_commit() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "1\n").unwrap();
+        // A multi-line message travels as one argv item, newlines included.
+        adapter.run(dir, &["add", "a.txt"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "feat: add a\n\nLonger explanation."], &[]).unwrap();
+        let head = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+
+        assert_eq!(
+            adapter.get_commit_message(dir, &head).unwrap(),
+            "feat: add a\n\nLonger explanation."
+        );
+        // only a bare object id reaches git
+        assert!(adapter.get_commit_message(dir, "--all").is_err());
+    }
+
+    #[test]
+    fn get_stash_diff_shows_the_stashed_patch_or_an_empty_string() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "v1\n").unwrap();
+        adapter.run(dir, &["add", "a.txt"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        // an empty stash list previews as an empty diff, not an error
+        assert_eq!(adapter.get_stash_diff(dir, 0).unwrap(), "");
+
+        std::fs::write(dir.join("a.txt"), "v2\n").unwrap();
+        std::fs::write(dir.join("new.txt"), "untracked\n").unwrap();
+        adapter.run(dir, &["stash", "push", "--include-untracked"], &[]).unwrap();
+
+        let diff = adapter.get_stash_diff(dir, 0).unwrap();
+        assert!(diff.contains("-v1"));
+        assert!(diff.contains("+v2"));
+        // --include-untracked brings the stashed untracked file along
+        assert!(diff.contains("+untracked"));
+    }
+
+    #[test]
+    fn init_repository_creates_a_main_branch_repo_and_is_idempotent() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("fresh repo");
+        let adapter = GitAdapter::new();
+
+        adapter.init_repository(&dir).unwrap();
+        let status = adapter.status(&dir).unwrap();
+        assert_eq!(status.branch.as_deref(), Some("main"));
+
+        // running it again on an existing repository keeps everything
+        std::fs::write(dir.join("a.txt"), "1\n").unwrap();
+        adapter.run(&dir, &["add", "a.txt"], &[]).unwrap();
+        adapter.init_repository(&dir).unwrap();
+        let status = adapter.status(&dir).unwrap();
+        assert_eq!(status.branch.as_deref(), Some("main"));
+        assert_eq!(status.files.len(), 1);
     }
 }

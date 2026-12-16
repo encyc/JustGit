@@ -1,21 +1,24 @@
-import { useEffect, useState } from "react";
-import { Archive, Download, RefreshCw, Trash2, Upload } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Archive, Download, Eye, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
+import { fetchStashDiff } from "../api/tauri";
 import { copyText } from "../utils/clipboard";
+import { parseUnifiedDiff } from "../utils/diff";
+import { DiffContent } from "./DiffContent";
 import {
   ContextMenuHost,
   useContextMenu,
   type ContextMenuItem,
 } from "./ContextMenu";
-import type { OperationKind } from "../types/git";
+import type { OperationKind, StashEntry } from "../types/git";
 
 export function RemoteStashPanel({
   onOpenBranchCreate,
 }: {
   onOpenBranchCreate?: (startPoint?: string) => void;
 } = {}) {
-  const { snapshot, activeWorktreePath, executeNow, settings } =
+  const { snapshot, repoPath, activeWorktreePath, executeNow, settings } =
     useJustGitStore();
   const { t } = useI18n();
   const remotes = snapshot?.remotes ?? [];
@@ -33,6 +36,12 @@ export function RemoteStashPanel({
   const [includeUntracked, setIncludeUntracked] = useState(
     settings.global.stashIncludeUntracked
   );
+  /** The stash whose diff is expanded below its row. */
+  const [openStashDiff, setOpenStashDiff] = useState<number | null>(null);
+  const [stashDiffRaw, setStashDiffRaw] = useState("");
+  const [stashDiffStatus, setStashDiffStatus] = useState<
+    "loading" | "ready" | "empty" | "error"
+  >("ready");
   const {
     menu: contextMenu,
     open: openContextMenu,
@@ -55,6 +64,28 @@ export function RemoteStashPanel({
       kind,
     });
   };
+
+  const toggleStashDiff = async (entry: StashEntry) => {
+    if (openStashDiff === entry.index) {
+      setOpenStashDiff(null);
+      return;
+    }
+    setOpenStashDiff(entry.index);
+    setStashDiffStatus("loading");
+    if (!repoPath) {
+      setStashDiffStatus("error");
+      return;
+    }
+    try {
+      const raw = await fetchStashDiff(repoPath, entry.index);
+      setStashDiffRaw(raw);
+      setStashDiffStatus(raw.trim() === "" ? "empty" : "ready");
+    } catch {
+      setStashDiffStatus("error");
+    }
+  };
+
+  const stashParsed = useMemo(() => parseUnifiedDiff(stashDiffRaw), [stashDiffRaw]);
 
   const btn =
     "h-[22px] px-2 rounded-[2px] border border-subtle bg-elevated hover:bg-subtle disabled:opacity-40 disabled:cursor-not-allowed text-[11px] text-ink flex items-center gap-1 cursor-pointer transition";
@@ -231,80 +262,133 @@ export function RemoteStashPanel({
         ) : (
           <div className="space-y-0.5">
             {stashes.map((entry) => (
-              <div
-                key={entry.refname}
-                onContextMenu={(e) => {
-                  const items: ContextMenuItem[] = [
-                    {
-                      id: "apply",
-                      label: t("menu.stash.apply", { index: entry.index }),
-                      disabled: !worktreePath,
-                      onSelect: () =>
-                        void run({ type: "stashApply", index: entry.index }),
-                    },
-                    {
-                      id: "pop",
-                      label: t("menu.stash.pop", { index: entry.index }),
-                      disabled: !worktreePath,
-                      onSelect: () =>
-                        void run({ type: "stashPop", index: entry.index }),
-                    },
-                    {
-                      id: "copy-message",
-                      label: t("menu.copyStashMessage"),
-                      onSelect: () => copyText(entry.message),
-                    },
-                    {
-                      id: "drop",
-                      label: t("menu.stash.drop", { index: entry.index }),
-                      danger: true,
-                      separatorBefore: true,
-                      disabled: !worktreePath,
-                      onSelect: () =>
-                        void run({ type: "stashDrop", index: entry.index }),
-                    },
-                  ];
-                  openContextMenu(e, items);
-                }}
-                className="group flex items-center justify-between gap-1.5 px-1.5 py-0.5 rounded-[2px] hover:bg-elevated"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11px] text-ink" title={entry.message}>
-                    {entry.refname}: {entry.message}
+              <div key={entry.refname}>
+                <div
+                  onContextMenu={(e) => {
+                    const items: ContextMenuItem[] = [
+                      {
+                        id: "view-diff",
+                        label:
+                          openStashDiff === entry.index
+                            ? t("sidebar.stashDiffHide")
+                            : t("sidebar.stashDiff"),
+                        onSelect: () => void toggleStashDiff(entry),
+                      },
+                      {
+                        id: "apply",
+                        label: t("menu.stash.apply", { index: entry.index }),
+                        disabled: !worktreePath,
+                        onSelect: () =>
+                          void run({ type: "stashApply", index: entry.index }),
+                      },
+                      {
+                        id: "pop",
+                        label: t("menu.stash.pop", { index: entry.index }),
+                        disabled: !worktreePath,
+                        onSelect: () =>
+                          void run({ type: "stashPop", index: entry.index }),
+                      },
+                      {
+                        id: "copy-message",
+                        label: t("menu.copyStashMessage"),
+                        onSelect: () => copyText(entry.message),
+                      },
+                      {
+                        id: "drop",
+                        label: t("menu.stash.drop", { index: entry.index }),
+                        danger: true,
+                        separatorBefore: true,
+                        disabled: !worktreePath,
+                        onSelect: () =>
+                          void run({ type: "stashDrop", index: entry.index }),
+                      },
+                    ];
+                    openContextMenu(e, items);
+                  }}
+                  className="group flex items-center justify-between gap-1.5 px-1.5 py-0.5 rounded-[2px] hover:bg-elevated"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[11px] text-ink" title={entry.message}>
+                      {entry.refname}: {entry.message}
+                    </div>
+                    <div className="truncate text-[10px] text-ink-dim">
+                      {entry.date}
+                    </div>
                   </div>
-                  <div className="truncate text-[10px] text-ink-dim">
-                    {entry.date}
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      title={t("sidebar.stashDiff")}
+                      aria-label={
+                        openStashDiff === entry.index
+                          ? t("sidebar.stashDiffHideAria", { index: entry.index })
+                          : t("sidebar.stashDiffAria", { index: entry.index })
+                      }
+                      onClick={() => void toggleStashDiff(entry)}
+                      className={`p-0.5 rounded-[2px] cursor-pointer ${
+                        openStashDiff === entry.index
+                          ? "text-lane-0 bg-elevated"
+                          : "text-ink-dim hover:text-ink hover:bg-surface"
+                      }`}
+                    >
+                      <Eye className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      title={t("sidebar.stashApply")}
+                      aria-label={t("sidebar.stashApplyAria", { index: entry.index })}
+                      onClick={() => void run({ type: "stashApply", index: entry.index })}
+                      className="px-1 h-[18px] rounded-[2px] bg-elevated hover:bg-subtle text-[10px] text-ink cursor-pointer"
+                    >
+                      {t("sidebar.stashApply")}
+                    </button>
+                    <button
+                      type="button"
+                      title={t("sidebar.stashPop")}
+                      aria-label={t("sidebar.stashPopAria", { index: entry.index })}
+                      onClick={() => void run({ type: "stashPop", index: entry.index })}
+                      className="px-1 h-[18px] rounded-[2px] bg-elevated hover:bg-subtle text-[10px] text-ink cursor-pointer"
+                    >
+                      {t("sidebar.stashPop")}
+                    </button>
+                    <button
+                      type="button"
+                      title={t("sidebar.stashDrop")}
+                      aria-label={t("sidebar.stashDropAria", { index: entry.index })}
+                      onClick={() => void run({ type: "stashDrop", index: entry.index })}
+                      className="p-0.5 rounded-[2px] text-ink-dim hover:text-danger cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-0.5 shrink-0">
-                  <button
-                    type="button"
-                    title={t("sidebar.stashApply")}
-                    aria-label={t("sidebar.stashApplyAria", { index: entry.index })}
-                    onClick={() => void run({ type: "stashApply", index: entry.index })}
-                    className="px-1 h-[18px] rounded-[2px] bg-elevated hover:bg-subtle text-[10px] text-ink cursor-pointer"
+                {openStashDiff === entry.index && (
+                  <div
+                    data-testid="stash-diff-panel"
+                    className="mx-1 mb-1 border border-subtle rounded-[2px] bg-canvas max-h-[240px] overflow-auto"
                   >
-                    {t("sidebar.stashApply")}
-                  </button>
-                  <button
-                    type="button"
-                    title={t("sidebar.stashPop")}
-                    aria-label={t("sidebar.stashPopAria", { index: entry.index })}
-                    onClick={() => void run({ type: "stashPop", index: entry.index })}
-                    className="px-1 h-[18px] rounded-[2px] bg-elevated hover:bg-subtle text-[10px] text-ink cursor-pointer"
-                  >
-                    {t("sidebar.stashPop")}
-                  </button>
-                  <button
-                    type="button"
-                    title={t("sidebar.stashDrop")}
-                    aria-label={t("sidebar.stashDropAria", { index: entry.index })}
-                    onClick={() => void run({ type: "stashDrop", index: entry.index })}
-                    className="p-0.5 rounded-[2px] text-ink-dim hover:text-danger cursor-pointer"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
+                    {stashDiffStatus === "loading" && (
+                      <div className="px-2 py-1.5 text-[11px] text-ink-dim">
+                        {t("sidebar.stashDiffLoading")}
+                      </div>
+                    )}
+                    {stashDiffStatus === "empty" && (
+                      <div className="px-2 py-1.5 text-[11px] text-ink-dim">
+                        {t("sidebar.stashDiffEmpty")}
+                      </div>
+                    )}
+                    {stashDiffStatus === "error" && (
+                      <div className="px-2 py-1.5 text-[11px] text-danger">
+                        {t("sidebar.stashDiffFailed")}
+                      </div>
+                    )}
+                    {stashDiffStatus === "ready" && (
+                      // A stash diff spans several files, so no single
+                      // language applies: render it plain.
+                      <DiffContent parsed={stashParsed} viewMode="inline" />
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>

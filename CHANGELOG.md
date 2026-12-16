@@ -24,7 +24,27 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
-_Nothing recorded yet._
+### Added
+
+- **Bulk staging actions**: the Changes panel header gains stage-all, unstage-all
+  and discard-all buttons. Discard asks for confirmation and clears untracked
+  files alongside tracked ones; conflicted files are left to the conflict
+  resolver instead of being bulk-discarded.
+- **Multi-line commit messages**: the commit box is now a resizable textarea;
+  Cmd/Ctrl+Enter still commits.
+- **Amend keeps the commit body**: checking Amend now loads HEAD's full
+  message (subject and body) from git instead of the subject-only text shown
+  in the graph, so amending no longer silently drops a commit body. If git is
+  unreachable it falls back to the subject.
+- **Stash preview**: each stash row has a "view changes" toggle showing its
+  patch (untracked files included) before you apply or pop it.
+- **Initialize a repository**: the project hub can `git init` a new repository
+  in a picked folder and open it right away; the folder picker's prompt now
+  matches the action.
+- **Force delete, deliberately**: deleting a branch or removing a worktree now
+  opens a confirmation dialog with an explicit force checkbox, exposing
+  `git branch -D` / `git worktree remove --force` for unmerged branches and
+  dirty worktrees. Both still join the plan queue for preview before running.
 
 ## [0.1.6] - 2026-12-16
 

@@ -18,6 +18,8 @@ vi.mock("../api/tauri", () => ({
   fetchDiff: vi.fn(),
   fetchFileContent: vi.fn(),
   fetchCommitFiles: vi.fn(),
+  fetchCommitMessage: vi.fn(),
+  fetchStashDiff: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -94,6 +96,66 @@ describe("RemoteStashPanel", () => {
           kind: expect.objectContaining({ type: "push", setUpstream: false }),
         }),
       ])
+    );
+  });
+
+  it("previews a stash diff before applying, and collapses it again", async () => {
+    const base = snapshotWithRemote();
+    useJustGitStore.setState({
+      snapshot: {
+        ...base,
+        stashes: [
+          {
+            index: 0,
+            refname: "stash@{0}",
+            hash: "fff9999",
+            message: "WIP on main",
+            date: "2026-12-15T09:00:00Z",
+          },
+        ],
+      },
+    });
+    vi.mocked(tauriApi.fetchStashDiff).mockResolvedValue(
+      "diff --git a/a.ts b/a.ts\nindex 111..222 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,2 @@\n old\n+added line\n"
+    );
+
+    render(<RemoteStashPanel />);
+    expect(screen.queryByTestId("stash-diff-panel")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("查看 Stash #0 的改动"));
+
+    const panel = await screen.findByTestId("stash-diff-panel");
+    await waitFor(() => expect(screen.getByText("added line")).toBeInTheDocument());
+    expect(tauriApi.fetchStashDiff).toHaveBeenCalledWith("/repo", 0);
+    expect(panel).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("收起 Stash #0 的改动"));
+    expect(screen.queryByTestId("stash-diff-panel")).not.toBeInTheDocument();
+  });
+
+  it("says when a stash carries no diff instead of rendering an empty box", async () => {
+    const base = snapshotWithRemote();
+    useJustGitStore.setState({
+      snapshot: {
+        ...base,
+        stashes: [
+          {
+            index: 1,
+            refname: "stash@{1}",
+            hash: "eee8888",
+            message: "empty-ish",
+            date: "2026-12-15T09:00:00Z",
+          },
+        ],
+      },
+    });
+    vi.mocked(tauriApi.fetchStashDiff).mockResolvedValue("  \n");
+
+    render(<RemoteStashPanel />);
+    fireEvent.click(screen.getByLabelText("查看 Stash #1 的改动"));
+
+    await waitFor(() =>
+      expect(screen.getByText("这个 Stash 没有可显示的差异。")).toBeInTheDocument()
     );
   });
 });

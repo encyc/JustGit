@@ -11,6 +11,7 @@ import { planOutcome } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
+  initRepository: vi.fn(),
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
@@ -206,6 +207,41 @@ describe("ProjectHub", () => {
     await waitFor(() =>
       expect(tauriApi.openRepository).toHaveBeenCalledWith("/manual")
     );
+  });
+
+  it("initializes a new repository in the picked folder and opens it", async () => {
+    vi.mocked(tauriApi.pickRepositoryFolder).mockResolvedValue("/fresh");
+    vi.mocked(tauriApi.initRepository).mockResolvedValue(makeSnapshot("/fresh"));
+    render(<ProjectHub />);
+
+    fireEvent.click(screen.getByRole("button", { name: /初始化新仓库/ }));
+
+    await waitFor(() =>
+      expect(tauriApi.initRepository).toHaveBeenCalledWith("/fresh")
+    );
+    // the folder picker asks where to init, not for an existing repository
+    expect(tauriApi.pickRepositoryFolder).toHaveBeenCalledWith(
+      "选择初始化新仓库的位置"
+    );
+    await waitFor(() =>
+      expect(tauriApi.openRepository).toHaveBeenCalledWith("/fresh")
+    );
+    expect(useJustGitStore.getState().activeView).toBe("workspace");
+  });
+
+  it("shows an error banner when initializing fails", async () => {
+    vi.mocked(tauriApi.pickRepositoryFolder).mockResolvedValue("/fresh");
+    vi.mocked(tauriApi.initRepository).mockRejectedValue({
+      code: "git_command_failed",
+    });
+    render(<ProjectHub />);
+
+    fireEvent.click(screen.getByRole("button", { name: /初始化新仓库/ }));
+
+    await waitFor(() =>
+      expect(useJustGitStore.getState().errorBanner).toContain("初始化仓库失败")
+    );
+    expect(tauriApi.openRepository).not.toHaveBeenCalled();
   });
 });
 
@@ -459,7 +495,7 @@ describe("Sidebar (Source Control)", () => {
     expect(screen.getByText("feat/a")).toBeInTheDocument();
   });
 
-  it("queues worktree removal and branch deletion", async () => {
+  it("queues worktree removal and branch deletion after their confirmation dialog", () => {
     useJustGitStore.setState({
       repoPath: "/repo",
       activeWorktreePath: "/repo",
@@ -469,6 +505,8 @@ describe("Sidebar (Source Control)", () => {
     render(<Sidebar />);
 
     fireEvent.click(screen.getByLabelText("移除 Worktree feat/wt"));
+    expect(useJustGitStore.getState().planQueue).toHaveLength(0);
+    fireEvent.click(screen.getByTestId("confirm-delete"));
     expect(useJustGitStore.getState().planQueue[0].kind).toEqual({
       type: "worktreeRemove",
       path: "/repo-wt",
@@ -476,13 +514,13 @@ describe("Sidebar (Source Control)", () => {
     });
 
     fireEvent.click(screen.getByLabelText("删除分支 feat/a"));
+    fireEvent.click(screen.getByTestId("confirm-delete"));
     const queue = useJustGitStore.getState().planQueue;
     expect(queue[queue.length - 1].kind).toEqual({
       type: "branchDelete",
       branch: "feat/a",
       force: false,
     });
-    await new Promise((r) => setTimeout(r, 180));
   });
 
   it("requires confirmation before switching branches and then executes the switch", async () => {

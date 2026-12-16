@@ -4,6 +4,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronsDown,
+  ChevronsUp,
   FileText,
   Folder,
   FolderOpen,
@@ -21,6 +23,7 @@ import {
 } from "../utils/fileTree";
 import { isStaged, preSelectedFiles } from "../workspace/intent";
 import { copyText } from "../utils/clipboard";
+import { fetchCommitMessage } from "../api/tauri";
 import {
   ContextMenuHost,
   useContextMenu,
@@ -54,6 +57,7 @@ type TreeRows = { node: TreeNode<FileStatusEntry>; depth: number }[];
 export function ChangesSection() {
   const {
     snapshot,
+    repoPath,
     activeWorktreePath,
     selectedFile,
     selectFile,
@@ -71,10 +75,15 @@ export function ChangesSection() {
   const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
+  /** What amend prefilled, so switching it off only clears untouched text. */
+  const [amendPrefill, setAmendPrefill] = useState<string | null>(null);
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
   const [stagedOpen, setStagedOpen] = useState(true);
   const [unstagedOpen, setUnstagedOpen] = useState(true);
-  const [pendingDiscard, setPendingDiscard] = useState<string | null>(null);
+  const [pendingDiscard, setPendingDiscard] = useState<{
+    paths: string[];
+    all: boolean;
+  } | null>(null);
   const {
     menu: contextMenu,
     open: openContextMenu,
@@ -97,6 +106,7 @@ export function ChangesSection() {
 
   useEffect(() => {
     setAmend(false);
+    setAmendPrefill(null);
   }, [activeWorktreePath, headOid]);
 
   useEffect(() => {
@@ -107,6 +117,19 @@ export function ChangesSection() {
   const unstagedFiles = useMemo(
     () => files.filter((f) => !isStaged(f)),
     [files]
+  );
+  // Bulk actions leave conflicted files alone: those are settled in the
+  // conflict resolver, where each side is chosen on purpose.
+  const bulkFiles = useMemo(() => files.filter((f) => !f.unmerged), [files]);
+  // Untracked files count as unstaged here (their status is `?`), as does the
+  // remaining worktree change of a partly staged file.
+  const needsStage = useMemo(
+    () => bulkFiles.filter((f) => f.worktreeStatus !== "."),
+    [bulkFiles]
+  );
+  const needsUnstage = useMemo(
+    () => bulkFiles.filter((f) => isStaged(f)),
+    [bulkFiles]
   );
   const stagedRows = useMemo(
     () => flattenTree(buildFileTree(stagedFiles), collapsedDirs),
@@ -122,13 +145,32 @@ export function ChangesSection() {
     message.trim().length > 0 &&
     (selectedFiles.length > 0 || (amend && !!headOid));
 
-  const handleToggleAmend = (next: boolean) => {
+  const handleToggleAmend = async (next: boolean) => {
     setAmend(next);
-    if (next && message.trim() === "" && headCommit?.message) {
-      setMessage(headCommit.message);
-    } else if (!next && headCommit?.message && message === headCommit.message) {
-      setMessage("");
+    if (!next) {
+      if (
+        amendPrefill !== null &&
+        (message === amendPrefill || message.trim() === "")
+      ) {
+        setMessage("");
+      }
+      setAmendPrefill(null);
+      return;
     }
+    if (message.trim() !== "" || !headOid) return;
+    let full = "";
+    if (repoPath) {
+      try {
+        full = (await fetchCommitMessage(repoPath, headOid)) || "";
+      } catch {
+        full = "";
+      }
+    }
+    const text = full || headCommit?.message || "";
+    // The fetch may resolve after the user started typing; keep their text,
+    // and only remember the prefill when it was actually applied.
+    setMessage((current) => (current.trim() !== "" ? current : text));
+    setAmendPrefill((current) => (current !== null ? current : text));
   };
 
   const runFileOperation = async (kind: OperationKind) => {
@@ -162,10 +204,10 @@ export function ChangesSection() {
     clearSelectedIfMatches(path);
   };
 
-  const handleDiscardFile = async (path: string) => {
+  const handleDiscard = async (paths: string[]) => {
     setPendingDiscard(null);
-    await runFileOperation({ type: "discard", files: [path] });
-    clearSelectedIfMatches(path);
+    await runFileOperation({ type: "discard", files: paths });
+    paths.forEach(clearSelectedIfMatches);
   };
 
   const toggleFile = (path: string) => {
@@ -302,7 +344,8 @@ export function ChangesSection() {
                 danger: true,
                 separatorBefore: true,
                 disabled: !activeWorktreePath,
-                onSelect: () => setPendingDiscard(file.path),
+                onSelect: () =>
+                  setPendingDiscard({ paths: [file.path], all: false }),
               },
             ];
             openContextMenu(e, items);
@@ -369,7 +412,7 @@ export function ChangesSection() {
               disabled={!activeWorktreePath}
               onClick={(e) => {
                 e.stopPropagation();
-                setPendingDiscard(file.path);
+                setPendingDiscard({ paths: [file.path], all: false });
               }}
               className="p-0.5 rounded-[2px] text-ink-dim hover:text-danger hover:bg-surface disabled:opacity-30 cursor-pointer"
             >
@@ -389,42 +432,96 @@ export function ChangesSection() {
 
   const hasStagedGroup = stagedFiles.length > 0;
 
+  const bulkBtn =
+    "p-0.5 rounded-[2px] text-ink-dim hover:bg-surface disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer";
+
   return (
     <section
       data-testid="changes-section"
       className="border-b border-subtle"
     >
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-label={
-          open
-            ? t("sidebar.collapseSection", {
-                name: t("changes.title", { count: files.length }),
-              })
-            : t("sidebar.expandSection", {
-                name: t("changes.title", { count: files.length }),
-              })
-        }
-        className="w-full h-[24px] px-2 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted hover:text-ink cursor-pointer"
-      >
-        {open ? (
-          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-        ) : (
-          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-        )}
-        <span className="truncate normal-case">
-          {t("changes.title", { count: files.length })}
-        </span>
-        {files.length > 0 && (
-          <span className="ml-auto text-[10px] font-normal text-ink-dim normal-case">
-            {t("changes.selected", {
-              selected: selectedFiles.length,
-              total: files.length,
-            })}
+      <div className="flex items-center">
+        <button
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-label={
+            open
+              ? t("sidebar.collapseSection", {
+                  name: t("changes.title", { count: files.length }),
+                })
+              : t("sidebar.expandSection", {
+                  name: t("changes.title", { count: files.length }),
+                })
+          }
+          className="flex-1 min-w-0 h-[24px] px-2 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted hover:text-ink cursor-pointer"
+        >
+          {open ? (
+            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+          )}
+          <span className="truncate normal-case">
+            {t("changes.title", { count: files.length })}
           </span>
+          {files.length > 0 && (
+            <span className="ml-auto text-[10px] font-normal text-ink-dim normal-case">
+              {t("changes.selected", {
+                selected: selectedFiles.length,
+                total: files.length,
+              })}
+            </span>
+          )}
+        </button>
+        {open && files.length > 0 && (
+          <div className="flex items-center gap-0.5 pr-1.5 shrink-0">
+            <button
+              type="button"
+              title={t("changes.stageAllTitle", { count: needsStage.length })}
+              aria-label={t("changes.stageAll")}
+              disabled={!activeWorktreePath || needsStage.length === 0}
+              onClick={() =>
+                void runFileOperation({
+                  type: "stage",
+                  files: needsStage.map((f) => f.path),
+                })
+              }
+              className={`${bulkBtn} hover:text-ink`}
+            >
+              <ChevronsDown className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              title={t("changes.unstageAllTitle", { count: needsUnstage.length })}
+              aria-label={t("changes.unstageAll")}
+              disabled={!activeWorktreePath || needsUnstage.length === 0}
+              onClick={() =>
+                void runFileOperation({
+                  type: "unstage",
+                  files: needsUnstage.map((f) => f.path),
+                })
+              }
+              className={`${bulkBtn} hover:text-ink`}
+            >
+              <ChevronsUp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              title={t("changes.discardAllTitle", { count: bulkFiles.length })}
+              aria-label={t("changes.discardAll")}
+              disabled={!activeWorktreePath || bulkFiles.length === 0}
+              onClick={() =>
+                setPendingDiscard({
+                  paths: bulkFiles.map((f) => f.path),
+                  all: true,
+                })
+              }
+              className={`${bulkBtn} hover:text-danger`}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          </div>
         )}
-      </button>
+      </div>
 
       {open && (
         <div className="pb-1">
@@ -435,7 +532,7 @@ export function ChangesSection() {
           ) : (
             <>
               <div className="px-2 pb-1.5 space-y-1.5">
-                <input
+                <textarea
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   onKeyDown={(e) => {
@@ -444,8 +541,10 @@ export function ChangesSection() {
                       void handleCommit();
                     }
                   }}
+                  rows={2}
                   placeholder={t("changes.messagePlaceholder", { branch })}
-                  className="w-full h-[24px] bg-canvas border border-subtle focus:border-accent rounded-[2px] px-2 text-xs text-ink placeholder:text-ink-dim outline-none"
+                  data-testid="commit-message"
+                  className="w-full min-h-[40px] bg-canvas border border-subtle focus:border-accent rounded-[2px] px-2 py-1 text-xs text-ink placeholder:text-ink-dim outline-none resize-y"
                 />
                 <label className="flex items-center gap-1.5 text-[11px] text-ink-muted select-none cursor-pointer">
                   <input
@@ -523,10 +622,16 @@ export function ChangesSection() {
         >
           <div className="bg-surface border border-subtle rounded-md max-w-md w-full p-5 space-y-3 shadow-2xl">
             <h3 className="text-sm font-semibold text-ink">
-              {t("changes.discardTitle")}
+              {pendingDiscard.all
+                ? t("changes.discardAllConfirmTitle")
+                : t("changes.discardTitle")}
             </h3>
             <p className="text-xs text-ink-muted leading-relaxed break-all">
-              {t("changes.discardBody", { path: pendingDiscard })}
+              {pendingDiscard.all
+                ? t("changes.discardAllBody", {
+                    count: pendingDiscard.paths.length,
+                  })
+                : t("changes.discardBody", { path: pendingDiscard.paths[0] })}
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -536,7 +641,7 @@ export function ChangesSection() {
                 {t("common.cancel")}
               </button>
               <button
-                onClick={() => void handleDiscardFile(pendingDiscard)}
+                onClick={() => void handleDiscard(pendingDiscard.paths)}
                 className="px-3 h-7 rounded-[2px] text-xs bg-danger hover:brightness-110 text-white font-medium cursor-pointer"
               >
                 {t("changes.discardConfirm")}

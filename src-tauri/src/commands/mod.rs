@@ -146,17 +146,29 @@ async fn plan_outcome(
 }
 
 #[tauri::command]
-pub fn pick_repository_folder(state: State<'_, AppState>) -> Result<Option<String>, ApiError> {
+pub fn pick_repository_folder(
+    state: State<'_, AppState>,
+    title: Option<String>,
+) -> Result<Option<String>, ApiError> {
     #[cfg(target_os = "macos")]
     {
         let locale = state.settings.load().global.locale;
-        let script = if locale == "en-US" {
-            "POSIX path of (choose folder with prompt \"Select a local Git repository folder\")"
+        let fallback = if locale == "en-US" {
+            "Select a local Git repository folder"
         } else {
-            "POSIX path of (choose folder with prompt \"选择本地 Git 仓库目录\")"
+            "选择本地 Git 仓库目录"
         };
+        let prompt = title
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .unwrap_or(fallback);
+        let script = format!(
+            "POSIX path of (choose folder with prompt \"{}\")",
+            prompt.replace('"', "\\\"")
+        );
         let out = std::process::Command::new("osascript")
-            .args(["-e", script])
+            .args(["-e", &script])
             .output()
             .map_err(|e| ApiError::new("folder_picker_failed").with_detail(e.to_string()))?;
         if !out.status.success() {
@@ -171,7 +183,7 @@ pub fn pick_repository_folder(state: State<'_, AppState>) -> Result<Option<Strin
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = state;
+        let _ = (state, title);
         Ok(None)
     }
 }
@@ -218,6 +230,20 @@ pub async fn open_repository(
     }
     state.watcher.watch(watch_roots, repo_path, app_handle);
     build_snapshot(&state, &path, None).await
+}
+
+/// `git init -b main` in the picked folder, then open it like any repository.
+#[tauri::command]
+pub async fn init_repository(
+    repo_path: String,
+    app_handle: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RepoSnapshot, ApiError> {
+    state
+        .adapter
+        .init_repository(&PathBuf::from(&repo_path))
+        .map_err(ApiError::from)?;
+    open_repository(repo_path, app_handle, state).await
 }
 
 #[tauri::command]
@@ -374,6 +400,32 @@ pub fn get_commit_file_content(
     state
         .adapter
         .get_commit_file_content(&PathBuf::from(repo_path), &commit_hash, &file_path)
+        .map_err(ApiError::from)
+}
+
+/// Subject and body of one commit; the amend form starts from it.
+#[tauri::command]
+pub fn get_commit_message(
+    repo_path: String,
+    commit_hash: String,
+    state: State<'_, AppState>,
+) -> Result<String, ApiError> {
+    state
+        .adapter
+        .get_commit_message(&PathBuf::from(repo_path), &commit_hash)
+        .map_err(ApiError::from)
+}
+
+/// The patch one stash carries, for the stash panel's preview.
+#[tauri::command]
+pub fn get_stash_diff(
+    repo_path: String,
+    index: u32,
+    state: State<'_, AppState>,
+) -> Result<String, ApiError> {
+    state
+        .adapter
+        .get_stash_diff(&PathBuf::from(repo_path), index)
         .map_err(ApiError::from)
 }
 

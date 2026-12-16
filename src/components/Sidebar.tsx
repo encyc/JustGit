@@ -110,6 +110,15 @@ export function Sidebar({
   const [collapsed, setCollapsed] = useState<CollapsedState>(loadCollapsed);
   const [confirmBranch, setConfirmBranch] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  // Branch deletion and worktree removal open this dialog first; the force
+  // checkbox exposes what git would otherwise refuse.
+  const [confirmDelete, setConfirmDelete] = useState<{
+    kind: "branch" | "worktree";
+    name: string;
+    path?: string;
+    dirtyCount?: number;
+  } | null>(null);
+  const [forceDelete, setForceDelete] = useState(false);
   const {
     menu: contextMenu,
     open: openContextMenu,
@@ -176,6 +185,30 @@ export function Sidebar({
       id: crypto.randomUUID(),
       worktreePath: activeWorktreePath,
       kind: { type: "branchSwitch", branch },
+    });
+  };
+
+  const openDeleteConfirm = (target: {
+    kind: "branch" | "worktree";
+    name: string;
+    path?: string;
+    dirtyCount?: number;
+  }) => {
+    setForceDelete(false);
+    setConfirmDelete(target);
+  };
+
+  const handleConfirmDelete = () => {
+    if (!confirmDelete || !activeWorktreePath) return;
+    const { kind, name, path } = confirmDelete;
+    setConfirmDelete(null);
+    addOperation({
+      id: crypto.randomUUID(),
+      worktreePath: activeWorktreePath,
+      kind:
+        kind === "branch"
+          ? { type: "branchDelete", branch: name, force: forceDelete }
+          : { type: "worktreeRemove", path: path as string, force: forceDelete },
     });
   };
 
@@ -331,14 +364,11 @@ export function Sidebar({
                           separatorBefore: true,
                           disabled: wt.isMain || !activeWorktreePath,
                           onSelect: () =>
-                            addOperation({
-                              id: crypto.randomUUID(),
-                              worktreePath: activeWorktreePath ?? wt.path,
-                              kind: {
-                                type: "worktreeRemove",
-                                path: wt.path,
-                                force: false,
-                              },
+                            openDeleteConfirm({
+                              kind: "worktree",
+                              name: wt.branch ?? wt.path,
+                              path: wt.path,
+                              dirtyCount: wt.dirtyCount,
                             }),
                         }
                       );
@@ -396,14 +426,11 @@ export function Sidebar({
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            addOperation({
-                              id: crypto.randomUUID(),
-                              worktreePath: activeWorktreePath ?? wt.path,
-                              kind: {
-                                type: "worktreeRemove",
-                                path: wt.path,
-                                force: false,
-                              },
+                            openDeleteConfirm({
+                              kind: "worktree",
+                              name: wt.branch ?? wt.path,
+                              path: wt.path,
+                              dirtyCount: wt.dirtyCount,
                             });
                           }}
                           title={t("sidebar.removeWorktree")}
@@ -527,14 +554,9 @@ export function Sidebar({
                             checkedOutElsewhere ||
                             !activeWorktreePath,
                           onSelect: () =>
-                            addOperation({
-                              id: crypto.randomUUID(),
-                              worktreePath: activeWorktreePath as string,
-                              kind: {
-                                type: "branchDelete",
-                                branch: b.name,
-                                force: false,
-                              },
+                            openDeleteConfirm({
+                              kind: "branch",
+                              name: b.name,
                             }),
                         }
                       );
@@ -596,14 +618,9 @@ export function Sidebar({
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            addOperation({
-                              id: crypto.randomUUID(),
-                              worktreePath: activeWorktreePath,
-                              kind: {
-                                type: "branchDelete",
-                                branch: b.name,
-                                force: false,
-                              },
+                            openDeleteConfirm({
+                              kind: "branch",
+                              name: b.name,
                             });
                           }}
                           title={t("sidebar.deleteBranch")}
@@ -657,6 +674,60 @@ export function Sidebar({
       </div>
 
       <ContextMenuHost menu={contextMenu} onClose={closeContextMenu} />
+
+      {confirmDelete && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-surface border border-subtle rounded-md max-w-md w-full p-5 space-y-3 shadow-2xl">
+            <h3 className="text-sm font-semibold text-ink">
+              {confirmDelete.kind === "branch"
+                ? t("sidebar.deleteConfirmTitle", { name: confirmDelete.name })
+                : t("sidebar.removeWtConfirmTitle", {
+                    name: confirmDelete.name,
+                  })}
+            </h3>
+            <p className="text-xs text-ink-muted leading-relaxed break-all">
+              {confirmDelete.kind === "branch"
+                ? t("sidebar.deleteConfirmBody")
+                : t("sidebar.removeWtConfirmBody", {
+                    path: confirmDelete.path ?? "",
+                  })}
+            </p>
+            <label className="flex items-start gap-1.5 text-[11px] text-ink-muted select-none cursor-pointer">
+              <input
+                type="checkbox"
+                checked={forceDelete}
+                onChange={(e) => setForceDelete(e.target.checked)}
+                data-testid="force-delete-check"
+                className="accent-accent mt-0.5 cursor-pointer"
+              />
+              <span>
+                {confirmDelete.kind === "branch"
+                  ? t("sidebar.deleteForce")
+                  : t("sidebar.removeWtForce", {
+                      count: confirmDelete.dirtyCount ?? 0,
+                    })}
+              </span>
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setConfirmDelete(null)}
+                className="px-3 h-7 rounded-[2px] text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                onClick={handleConfirmDelete}
+                data-testid="confirm-delete"
+                className="px-3 h-7 rounded-[2px] text-xs bg-danger hover:brightness-110 text-white font-medium cursor-pointer"
+              >
+                {confirmDelete.kind === "branch"
+                  ? t("sidebar.deleteAction")
+                  : t("sidebar.removeWtAction")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirmBranch && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">

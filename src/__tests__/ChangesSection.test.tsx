@@ -16,6 +16,7 @@ vi.mock("../api/tauri", () => ({
   fetchDiff: vi.fn(),
   fetchFileContent: vi.fn(),
   fetchCommitFiles: vi.fn(),
+  fetchCommitMessage: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -76,6 +77,7 @@ function makeSnapshot(files: RepoSnapshot["activeStatus"]["files"]): RepoSnapsho
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
+  vi.mocked(tauriApi.fetchCommitMessage).mockResolvedValue("");
   // the outcome carries the converged snapshot the mock store currently holds
   vi.mocked(tauriApi.applyPlan).mockImplementation(async () =>
     planOutcome(useJustGitStore.getState().snapshot ?? makeSnapshot([]), {
@@ -216,7 +218,7 @@ describe("ChangesSection", () => {
     expect(screen.getByText("工作区干净，没有未提交改动。")).toBeInTheDocument();
   });
 
-  it("supports amending the latest commit and prefills the HEAD message", () => {
+  it("supports amending the latest commit and prefills the full HEAD message", async () => {
     const snap = makeSnapshot([
       { path: "BotPage.tsx", indexStatus: ".", worktreeStatus: "M", untracked: false, unmerged: false },
     ]);
@@ -232,14 +234,23 @@ describe("ChangesSection", () => {
       },
     ];
     useJustGitStore.setState({ snapshot: snap });
+    // the graph only carries the subject; git holds the body too
+    vi.mocked(tauriApi.fetchCommitMessage).mockResolvedValue(
+      "feat: initial bot page\n\nRenders the bot grid."
+    );
 
     render(<ChangesSection />);
     fireEvent.click(screen.getByLabelText("选择 BotPage.tsx"));
     const amendCheckbox = screen.getByLabelText("追加到最新提交 (Amend)");
     fireEvent.click(amendCheckbox);
 
-    const input = screen.getByPlaceholderText(/消息/) as HTMLInputElement;
-    expect(input.value).toBe("feat: initial bot page");
+    const textarea = (await screen.findByTestId(
+      "commit-message"
+    )) as HTMLTextAreaElement;
+    await waitFor(() =>
+      expect(textarea.value).toBe("feat: initial bot page\n\nRenders the bot grid.")
+    );
+    expect(tauriApi.fetchCommitMessage).toHaveBeenCalledWith("/repo", "aaa1111");
     expect(screen.getByRole("button", { name: "Amend 到 main" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("加入计划"));
@@ -248,8 +259,165 @@ describe("ChangesSection", () => {
     expect(queue[0].kind).toEqual({
       type: "commit",
       files: ["BotPage.tsx"],
-      message: "feat: initial bot page",
+      message: "feat: initial bot page\n\nRenders the bot grid.",
       amend: true,
     });
+  });
+
+  it("accepts a multi-line commit message and falls back to the subject", async () => {
+    vi.mocked(tauriApi.fetchCommitMessage).mockRejectedValue(
+      Object.assign(new Error("boom"), { code: "git_command_failed" })
+    );
+    render(<ChangesSection />);
+    fireEvent.click(screen.getByLabelText("选择 src/a.ts"));
+
+    const textarea = screen.getByTestId(
+      "commit-message"
+    ) as HTMLTextAreaElement;
+    fireEvent.change(textarea, {
+      target: { value: "feat: x\n\nbody paragraph" },
+    });
+    fireEvent.keyDown(textarea, { key: "Enter", metaKey: true });
+
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
+        "/repo",
+        [
+          expect.objectContaining({
+            kind: expect.objectContaining({
+              type: "commit",
+              message: "feat: x\n\nbody paragraph",
+            }),
+          }),
+        ]
+      )
+    );
+  });
+
+  it("amend falls back to the graph subject when git is unreachable", async () => {
+    // HEAD carries a body the graph does not show, but the fetch fails.
+    const snap = makeSnapshot([
+      { path: "a.ts", indexStatus: ".", worktreeStatus: "M", untracked: false, unmerged: false },
+    ]);
+    snap.commits = [
+      {
+        hash: "aaa1111",
+        shortHash: "aaa1111",
+        parents: [],
+        message: "feat: initial bot page",
+        author: "Dev",
+        date: "2026-12-16",
+        refs: ["HEAD -> main"],
+      },
+    ];
+    useJustGitStore.setState({ snapshot: snap });
+    vi.mocked(tauriApi.fetchCommitMessage).mockRejectedValue(
+      Object.assign(new Error("boom"), { code: "git_command_failed" })
+    );
+    render(<ChangesSection />);
+    fireEvent.click(screen.getByLabelText("追加到最新提交 (Amend)"));
+
+    await waitFor(() =>
+      expect(
+        (screen.getByTestId("commit-message") as HTMLTextAreaElement).value
+      ).toBe("feat: initial bot page")
+    );
+  });
+
+  it("stages every file that still has unstaged changes in one operation", async () => {
+    useJustGitStore.setState({
+      snapshot: makeSnapshot([
+        { path: "src/a.ts", indexStatus: ".", worktreeStatus: "M", untracked: false, unmerged: false },
+        // partly staged: its remaining worktree change counts as unstaged
+        { path: "src/b.ts", indexStatus: "M", worktreeStatus: "M", untracked: false, unmerged: false },
+        { path: "src/c.ts", indexStatus: "M", worktreeStatus: ".", untracked: false, unmerged: false },
+        { path: "notes.txt", indexStatus: "?", worktreeStatus: "?", untracked: true, unmerged: false },
+      ]),
+    });
+    render(<ChangesSection />);
+
+    fireEvent.click(screen.getByLabelText("全部暂存"));
+
+    await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
+    expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
+      "/repo",
+      [
+        expect.objectContaining({
+          kind: { type: "stage", files: ["src/a.ts", "src/b.ts", "notes.txt"] },
+        }),
+      ]
+    );
+  });
+
+  it("unstages every staged file in one operation", async () => {
+    render(<ChangesSection />);
+
+    fireEvent.click(screen.getByLabelText("全部取消暂存"));
+
+    await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
+    expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
+      "/repo",
+      [expect.objectContaining({ kind: { type: "unstage", files: ["src/b.ts"] } })]
+    );
+  });
+
+  it("asks for confirmation before discarding every change", async () => {
+    render(<ChangesSection />);
+
+    fireEvent.click(screen.getByLabelText("全部放弃更改"));
+    expect(screen.getByTestId("discard-confirm")).toHaveTextContent("2 个文件");
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByTestId("discard-confirm")).not.toBeInTheDocument();
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText("全部放弃更改"));
+    fireEvent.click(screen.getByRole("button", { name: "放弃更改" }));
+
+    await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
+    expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
+      "/repo",
+      [
+        expect.objectContaining({
+          kind: { type: "discard", files: ["src/a.ts", "src/b.ts"] },
+        }),
+      ]
+    );
+  });
+
+  it("disables a bulk action that has nothing to act on", () => {
+    useJustGitStore.setState({
+      snapshot: makeSnapshot([
+        { path: "src/b.ts", indexStatus: "M", worktreeStatus: ".", untracked: false, unmerged: false },
+      ]),
+    });
+    render(<ChangesSection />);
+
+    expect(screen.getByLabelText("全部暂存")).toBeDisabled();
+    expect(screen.getByLabelText("全部取消暂存")).toBeEnabled();
+    expect(screen.getByLabelText("全部放弃更改")).toBeEnabled();
+  });
+
+  it("leaves conflicted files to the conflict resolver", () => {
+    useJustGitStore.setState({
+      snapshot: makeSnapshot([
+        { path: "src/c.ts", indexStatus: "U", worktreeStatus: "U", untracked: false, unmerged: true },
+      ]),
+    });
+    render(<ChangesSection />);
+
+    expect(screen.getByLabelText("全部暂存")).toBeDisabled();
+    expect(screen.getByLabelText("全部取消暂存")).toBeDisabled();
+    expect(screen.getByLabelText("全部放弃更改")).toBeDisabled();
+  });
+
+  it("hides the bulk actions while the section is collapsed", () => {
+    render(<ChangesSection />);
+    expect(screen.getByLabelText("全部暂存")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "折叠 更改 (2)" }));
+
+    expect(screen.queryByLabelText("全部暂存")).not.toBeInTheDocument();
   });
 });

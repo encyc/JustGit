@@ -31,6 +31,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::pick_repository_folder,
+            commands::init_repository,
             commands::get_settings,
             commands::get_settings_path,
             commands::save_settings,
@@ -43,6 +44,8 @@ pub fn run() {
             commands::get_commit_diff,
             commands::get_worktree_file_content,
             commands::get_commit_file_content,
+            commands::get_commit_message,
+            commands::get_stash_diff,
             commands::explain_git_operation,
             commands::simulate_plan,
             commands::apply_plan,

@@ -84,6 +84,10 @@ const zhCN = {
   "hub.subtitle":
     "不必记忆 Git 命令。打开本地仓库后，所有分支、Worktree 与合并策略都会以彩色拓扑图与白话说明呈现，支持先预览再 Apply。",
   "hub.openFolder": "打开本地仓库文件夹",
+  "hub.init": "初始化新仓库",
+  "hub.initTitle": "在选中的文件夹执行 git init（已有仓库不受影响）",
+  "hub.initPrompt": "选择初始化新仓库的位置",
+  "hub.initError": "初始化仓库失败：{{detail}}",
   "hub.pathPlaceholder": "或者直接粘贴本地路径，如 /Users/mac/JustGit",
   "hub.enter": "进入",
   "hub.recentTitle": "最近打开的项目 ({{count}})",
@@ -145,6 +149,13 @@ const zhCN = {
   "sidebar.stashApplyAria": "应用 Stash #{{index}}",
   "sidebar.stashPopAria": "弹出 Stash #{{index}}",
   "sidebar.stashDropAria": "删除 Stash #{{index}}",
+  "sidebar.stashDiff": "查看改动",
+  "sidebar.stashDiffAria": "查看 Stash #{{index}} 的改动",
+  "sidebar.stashDiffHide": "收起改动",
+  "sidebar.stashDiffHideAria": "收起 Stash #{{index}} 的改动",
+  "sidebar.stashDiffLoading": "正在读取差异…",
+  "sidebar.stashDiffEmpty": "这个 Stash 没有可显示的差异。",
+  "sidebar.stashDiffFailed": "无法读取 Stash 差异。",
   "sidebar.noRemoteBranches": "暂无远端分支",
   "sidebar.detached": "(detached)",
   "sidebar.focusTitle": "点击聚焦查看此分支提交（只读，不切换分支）",
@@ -153,6 +164,16 @@ const zhCN = {
   "sidebar.switchConfirmBody":
     "即将把当前 Worktree（{{worktree}}）从 {{current}} 切换到 {{branch}}，会改写该目录的工作文件；如果该目录正被 Agent 或编辑器使用，可能影响它们的上下文。",
   "sidebar.switchConfirmAction": "确认切换",
+  "sidebar.deleteConfirmTitle": "删除分支 {{name}}？",
+  "sidebar.deleteConfirmBody":
+    "删除会加入计划队列，预演确认后才执行。Git 默认拒绝删除含有未合并提交的分支。",
+  "sidebar.deleteForce": "强制删除（丢弃未合并提交；提交本身可经 reflog 找回）",
+  "sidebar.deleteAction": "加入删除计划",
+  "sidebar.removeWtConfirmTitle": "移除 Worktree {{name}}？",
+  "sidebar.removeWtConfirmBody":
+    "将把移除 `{{path}}` 加入计划队列。Git 默认拒绝移除有未提交改动的 Worktree。",
+  "sidebar.removeWtForce": "强制移除（丢弃 {{count}} 个未提交改动，不可恢复）",
+  "sidebar.removeWtAction": "加入移除计划",
   "sidebar.collapseSection": "折叠 {{name}}",
   "sidebar.expandSection": "展开 {{name}}",
   "sidebar.collapse": "收起左侧栏",
@@ -766,6 +787,15 @@ const zhCN = {
   "changes.discardBody":
     "将放弃文件 `{{path}}` 的所有更改：已跟踪文件会恢复为 HEAD 版本，未跟踪/新增文件会被删除。此操作不可撤销。",
   "changes.discardConfirm": "放弃更改",
+  "changes.stageAll": "全部暂存",
+  "changes.stageAllTitle": "暂存全部 {{count}} 个有未暂存改动的文件",
+  "changes.unstageAll": "全部取消暂存",
+  "changes.unstageAllTitle": "取消暂存全部 {{count}} 个已暂存文件",
+  "changes.discardAll": "全部放弃更改",
+  "changes.discardAllTitle": "放弃全部 {{count}} 个文件的更改…",
+  "changes.discardAllConfirmTitle": "放弃全部更改？",
+  "changes.discardAllBody":
+    "将放弃 {{count}} 个文件的所有更改：已跟踪文件会恢复为 HEAD 版本，未跟踪/新增文件会被删除。此操作不可撤销。",
   "cli.stage.title": "Stage：暂存 {{count}} 个文件",
   "cli.stage.consequence": "把选中文件的当前改动写入暂存区（.git/index），不会创建提交。",
   "cli.stage.summary": "将文件改动加入暂存区",
@@ -1021,6 +1051,11 @@ const enUS = {
   "hub.subtitle":
     "No need to memorize Git commands. Open a local repository to explore branches, worktrees, and merge strategies through a colored topology graph with plain-language guidance—preview first, then Apply.",
   "hub.openFolder": "Open local repository folder",
+  "hub.init": "Initialize a new repository",
+  "hub.initTitle":
+    "Run git init in the picked folder (existing repositories are untouched)",
+  "hub.initPrompt": "Pick where to initialize the new repository",
+  "hub.initError": "Initializing the repository failed: {{detail}}",
   "hub.pathPlaceholder": "Or paste a local path, e.g. /Users/mac/JustGit",
   "hub.enter": "Open",
   "hub.recentTitle": "Recent projects ({{count}})",
@@ -1085,6 +1120,13 @@ const enUS = {
   "sidebar.stashApplyAria": "Apply stash #{{index}}",
   "sidebar.stashPopAria": "Pop stash #{{index}}",
   "sidebar.stashDropAria": "Drop stash #{{index}}",
+  "sidebar.stashDiff": "View changes",
+  "sidebar.stashDiffAria": "View the changes in stash #{{index}}",
+  "sidebar.stashDiffHide": "Collapse changes",
+  "sidebar.stashDiffHideAria": "Collapse the changes in stash #{{index}}",
+  "sidebar.stashDiffLoading": "Loading the diff…",
+  "sidebar.stashDiffEmpty": "This stash has no diff to show.",
+  "sidebar.stashDiffFailed": "Could not read the stash diff.",
   "sidebar.noRemoteBranches": "No remote branches",
   "sidebar.detached": "(detached)",
   "sidebar.focusTitle":
@@ -1095,6 +1137,18 @@ const enUS = {
   "sidebar.switchConfirmBody":
     "This will switch the current worktree ({{worktree}}) from {{current}} to {{branch}} and rewrite files in that directory. If an agent or editor is using this directory, its context may be affected.",
   "sidebar.switchConfirmAction": "Switch now",
+  "sidebar.deleteConfirmTitle": "Delete branch {{name}}?",
+  "sidebar.deleteConfirmBody":
+    "Deletion joins the plan queue and only runs after you preview and apply it. Git refuses to delete a branch with unmerged commits.",
+  "sidebar.deleteForce":
+    "Force delete (discard unmerged commits; they stay recoverable via reflog)",
+  "sidebar.deleteAction": "Add deletion to plan",
+  "sidebar.removeWtConfirmTitle": "Remove worktree {{name}}?",
+  "sidebar.removeWtConfirmBody":
+    "Removing `{{path}}` joins the plan queue. Git refuses to remove a worktree with uncommitted changes.",
+  "sidebar.removeWtForce":
+    "Force removal (discard {{count}} uncommitted change(s); they cannot be recovered)",
+  "sidebar.removeWtAction": "Add removal to plan",
   "sidebar.collapseSection": "Collapse {{name}}",
   "sidebar.expandSection": "Expand {{name}}",
   "sidebar.collapse": "Collapse left sidebar",
@@ -1739,6 +1793,15 @@ const enUS = {
   "changes.discardBody":
     "All changes in `{{path}}` will be discarded: tracked files are restored to HEAD, and untracked/added files are deleted. This cannot be undone.",
   "changes.discardConfirm": "Discard changes",
+  "changes.stageAll": "Stage all",
+  "changes.stageAllTitle": "Stage every unstaged change ({{count}} file(s))",
+  "changes.unstageAll": "Unstage all",
+  "changes.unstageAllTitle": "Unstage all {{count}} staged file(s)",
+  "changes.discardAll": "Discard all changes",
+  "changes.discardAllTitle": "Discard the changes in all {{count}} file(s)…",
+  "changes.discardAllConfirmTitle": "Discard all changes?",
+  "changes.discardAllBody":
+    "Every change in {{count}} file(s) will be discarded: tracked files go back to their HEAD version and untracked or newly added files are deleted. This cannot be undone.",
   "cli.stage.title": "Stage: stage {{count}} file(s)",
   "cli.stage.consequence":
     "Writes the selected files' current changes into the index (.git/index) without creating a commit.",

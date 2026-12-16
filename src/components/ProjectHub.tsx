@@ -4,10 +4,11 @@ import {
   Clock,
   FolderGit2,
   FolderOpen,
+  FolderPlus,
   Settings,
   Trash2,
 } from "lucide-react";
-import { pickRepositoryFolder } from "../api/tauri";
+import { initRepository, pickRepositoryFolder } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 
@@ -19,6 +20,7 @@ export function ProjectHub({
   const { recentProjects, openRepo, removeRecentProject } = useJustGitStore();
   const { t } = useI18n();
   const [manualPath, setManualPath] = useState("");
+  const [initializing, setInitializing] = useState(false);
 
   const handleBrowse = async () => {
     try {
@@ -30,6 +32,23 @@ export function ProjectHub({
       useJustGitStore.setState({
         errorBanner: t("hub.pickerError", { detail: String(e) }),
       });
+    }
+  };
+
+  const handleInit = async () => {
+    setInitializing(true);
+    try {
+      const picked = await pickRepositoryFolder(t("hub.initPrompt"));
+      if (picked) {
+        await initRepository(picked);
+        await openRepo(picked);
+      }
+    } catch (e) {
+      useJustGitStore.setState({
+        errorBanner: t("hub.initError", { detail: String(e) }),
+      });
+    } finally {
+      setInitializing(false);
     }
   };
 
@@ -68,6 +87,16 @@ export function ProjectHub({
             >
               <FolderOpen className="w-4 h-4" />
               <span>{t("hub.openFolder")}</span>
+            </button>
+
+            <button
+              onClick={() => void handleInit()}
+              disabled={initializing}
+              title={t("hub.initTitle")}
+              className="h-10 px-4 rounded-lg bg-surface border border-subtle hover:border-lane-0/60 hover:bg-elevated text-ink font-semibold text-xs flex items-center gap-2 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <FolderPlus className="w-4 h-4" />
+              <span>{t("hub.init")}</span>
             </button>
 
             <div className="flex-1 min-w-[260px] flex items-center bg-surface border border-subtle rounded-lg overflow-hidden focus-within:border-lane-0">

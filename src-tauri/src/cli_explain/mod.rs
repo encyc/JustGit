@@ -5,12 +5,22 @@ use crate::models::{
 };
 use crate::ops::{amend_message, invocations};
 
+/// The argv on one line. An argument with whitespace in it is quoted, and
+/// line breaks inside it show as `\n`, so a multi-line commit message keeps
+/// the command it belongs to on a single line.
 fn format_display(args: &[String]) -> String {
     let quoted: Vec<String> = args
         .iter()
         .map(|a| {
-            if a.contains(' ') || a.is_empty() {
-                format!("\"{}\"", a.replace('"', "\\\""))
+            if a.chars().any(char::is_whitespace) || a.is_empty() {
+                // Backslashes stay as written: a Windows path should read the
+                // way the user typed it.
+                let escaped = a
+                    .replace('"', "\\\"")
+                    .replace('\n', "\\n")
+                    .replace('\r', "\\r")
+                    .replace('\t', "\\t");
+                format!("\"{escaped}\"")
             } else {
                 a.clone()
             }
@@ -438,6 +448,24 @@ mod tests {
             force: false,
         }));
         assert_eq!(exp.reversibility, Reversibility::Destructive);
+    }
+
+    #[test]
+    fn a_multiline_commit_message_stays_on_one_line_in_the_display() {
+        let exp = explain_operation(&op(OperationKind::Commit {
+            files: vec!["a.ts".into()],
+            message: "feat: x\n\nbody\tline".into(),
+            amend: false,
+        }));
+
+        // the shown command keeps its line, while the argv still carries the real message
+        assert_eq!(
+            exp.commands[1].display,
+            "git commit --only -m \"feat: x\\n\\nbody\\tline\" -- a.ts"
+        );
+        assert_eq!(exp.commands[1].args[3], "feat: x\n\nbody\tline");
+        // an argument without whitespace is shown as is
+        assert_eq!(exp.commands[0].display, "git add -- a.ts");
     }
 
     #[test]
