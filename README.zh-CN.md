@@ -60,7 +60,11 @@ Worktree）持久化到 `~/.justgit/settings.json`；深色 / 浅色 / 跟随系
 ## 安装
 
 从 [Releases](https://github.com/encyc/JustGit/releases) 下载对应平台的安装包。
-macOS 构建尚未签名：首次打开请右键 App 选「打开」。
+
+macOS 构建为 ad-hoc 签名（没有 Apple Developer ID），首次打开会被 Gatekeeper 拦下询问。
+macOS 15 及以上：先打开一次并关掉提示，再到 **系统设置 → 隐私与安全性 → 仍要打开** 放行；
+更早的系统：右键 App 选「打开」。拷贝到「应用程序」后执行 `xattr -cr /Applications/JustGit.app`
+去掉隔离属性，也可以跳过提示。
 
 从源码构建：
 
@@ -90,8 +94,10 @@ cargo test --manifest-path src-tauri/Cargo.toml       # Rust 测试（假 gh run
 推送 `v*` 标签，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会为六个目标构建并发布
 安装包；手动触发该工作流是 dry run，只把安装包上传到运行页面。除安装包外，工作流会用
 `TAURI_SIGNING_PRIVATE_KEY` 为每个平台的更新包签名并发布 `latest.json`，已安装的应用从
-`releases/latest/download/latest.json` 读取它来原地更新。标签必须与 `package.json`、
-`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 中的版本号一致。
+`releases/latest/download/latest.json` 读取它来原地更新。macOS 产物使用 ad-hoc 签名
+（`APPLE_SIGNING_IDENTITY`，该 secret 未配置时为 `-`），Gatekeeper 因此把它当作“无法验证”
+而不是“已损坏”。标签必须与 `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`
+中的版本号一致。
 
 ```bash
 git tag v0.1.0 && git push origin v0.1.0

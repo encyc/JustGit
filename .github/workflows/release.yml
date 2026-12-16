@@ -103,6 +103,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Without an identity Tauri leaves the macOS bundle unsigned, and the
+          # linker's ad-hoc signature that remains seals neither Info.plist nor
+          # Resources. Gatekeeper reads that as a broken bundle ("damaged",
+          # -67056) and offers no way to open it. `-` is an ad-hoc identity
+          # that seals the whole bundle; a real Apple identity in the secret
+          # replaces it.
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
         with:
           tauriScript: pnpm tauri
           # An empty tagName keeps a manual run a dry run: it builds and uploads
@@ -119,7 +126,9 @@ jobs:
             - Windows: NSIS `.exe` (`x86_64`, `aarch64`)
 
             Requirements: Git >= 2.38; `gh` >= 2.40 for the GitHub pull-request area.
-            macOS builds are unsigned: right-click the app and choose Open the first time.
+            macOS builds are ad-hoc signed (no Apple Developer ID), so Gatekeeper questions the first launch.
+            On macOS 15 or later: dismiss the dialog, then allow the app under
+            System Settings → Privacy & Security → Open Anyway. On older versions: right-click the app and choose Open.
           includeUpdaterJson: false
           args: >-
             --target ${{ matrix.target }}
@@ -131,6 +140,10 @@ jobs:
         shell: bash
         run: |
           test -d "src-tauri/target/${{ matrix.target }}/release/bundle/macos/JustGit.app"
+          # The seal is what keeps Gatekeeper from calling the app damaged; an
+          # unsealed bundle must not ship again.
+          codesign --verify --deep --strict \
+            "src-tauri/target/${{ matrix.target }}/release/bundle/macos/JustGit.app"
           if [ "${{ steps.signer.outputs.enabled }}" = "1" ]; then
             test -f "src-tauri/target/${{ matrix.target }}/release/bundle/macos/JustGit.app.tar.gz"
             test -f "src-tauri/target/${{ matrix.target }}/release/bundle/macos/JustGit.app.tar.gz.sig"

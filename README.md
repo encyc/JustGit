@@ -78,8 +78,13 @@ confirmation; failed writes roll the UI back to the saved state.
 ## Install
 
 Download the installer for your platform from
-[Releases](https://github.com/encyc/JustGit/releases). macOS builds are not
-code-signed yet: right-click the app and choose **Open** the first time.
+[Releases](https://github.com/encyc/JustGit/releases).
+
+macOS builds are ad-hoc signed (no Apple Developer ID), so Gatekeeper questions
+the first launch. On macOS 15 or later: open the app once, dismiss the dialog,
+then allow it under **System Settings → Privacy & Security → Open Anyway**. On
+older versions: right-click the app and choose **Open**. Clearing the quarantine
+flag with `xattr -cr /Applications/JustGit.app` skips the prompt instead.
 
 Build from source:
 
@@ -113,8 +118,10 @@ Push a `v*` tag to build and publish installers for all six targets via
 of that workflow is a dry run that only uploads installers to the run page.
 Besides the installers, the workflow signs each platform's updater artifact
 with `TAURI_SIGNING_PRIVATE_KEY` and publishes `latest.json`, which installed
-apps read from `releases/latest/download/latest.json`. The tag must match the
-version in `package.json`, `src-tauri/tauri.conf.json` and
+apps read from `releases/latest/download/latest.json`. The macOS bundles are
+ad-hoc signed (`APPLE_SIGNING_IDENTITY`, `-` unless that secret holds a real
+Apple identity), which is what keeps Gatekeeper from calling them damaged. The
+tag must match the version in `package.json`, `src-tauri/tauri.conf.json` and
 `src-tauri/Cargo.toml`.
 
 ```bash
