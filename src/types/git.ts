@@ -138,6 +138,8 @@ export interface BranchInfo {
   isCurrent: boolean;
   upstream?: string | null;
   checkedOutIn?: string | null;
+  /** Committer date of the tip commit, in unix seconds (0 when unknown). */
+  committedAt?: number;
 }
 
 export interface RemoteBranchInfo {
@@ -169,6 +171,8 @@ export interface WorktreeInfo {
   isBare: boolean;
   isDirty: boolean;
   dirtyCount: number;
+  /** Committer date of the worktree's HEAD commit, unix seconds (0 if unknown). */
+  committedAt?: number;
 }
 
 export interface CommitFileEntry {

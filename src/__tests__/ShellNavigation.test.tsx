@@ -529,3 +529,142 @@ describe("Sidebar (Source Control)", () => {
     await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
   });
 });
+
+describe("Sidebar lists (worktrees and branches)", () => {
+  function snapshotWithTimes(): RepoSnapshot {
+    const snapshot = makeSnapshot("/repo");
+    snapshot.worktrees = [
+      {
+        path: "/repo-wt-old",
+        headOid: "a1111111",
+        branch: "feat/old",
+        isMain: false,
+        isBare: false,
+        isDirty: false,
+        dirtyCount: 0,
+        committedAt: 1_000,
+      },
+      {
+        path: "/repo",
+        headOid: "a2222222",
+        branch: "main",
+        isMain: true,
+        isBare: false,
+        isDirty: false,
+        dirtyCount: 0,
+        committedAt: 500,
+      },
+      {
+        path: "/repo-wt-new",
+        headOid: "a3333333",
+        branch: "feat/new",
+        isMain: false,
+        isBare: false,
+        isDirty: false,
+        dirtyCount: 0,
+        committedAt: 3_000,
+      },
+    ];
+    snapshot.branches = [
+      { name: "feat/old", headOid: "b1111111", isCurrent: false, committedAt: 1_000 },
+      {
+        name: "main",
+        headOid: "b2222222",
+        isCurrent: true,
+        checkedOutIn: "/repo",
+        committedAt: 500,
+      },
+      { name: "feat/new", headOid: "b3333333", isCurrent: false, committedAt: 3_000 },
+      { name: "feat/undated", headOid: "b4444444", isCurrent: false },
+    ];
+    return snapshot;
+  }
+
+  function renderSidebar() {
+    useJustGitStore.setState({
+      repoPath: "/repo",
+      activeWorktreePath: "/repo",
+      snapshot: snapshotWithTimes(),
+      planQueue: [],
+      focusedBranch: null,
+    });
+    render(<Sidebar />);
+  }
+
+  it("puts main first and orders the rest by recency", () => {
+    renderSidebar();
+
+    const worktreeOrder = within(screen.getByTestId("worktree-list"))
+      .getAllByTestId("worktree-row")
+      .map((row) => row.getAttribute("data-path"));
+    expect(worktreeOrder).toEqual([
+      "/repo",
+      "/repo-wt-new",
+      "/repo-wt-old",
+    ]);
+
+    const branchOrder = within(screen.getByTestId("branch-list"))
+      .getAllByTestId("branch-row")
+      .map((row) => row.getAttribute("data-branch"));
+    expect(branchOrder).toEqual([
+      "main",
+      "feat/new",
+      "feat/old",
+      "feat/undated",
+    ]);
+  });
+
+  it("bounds the expanded lists so they scroll instead of growing", () => {
+    renderSidebar();
+
+    for (const [testId, maxHeight] of [
+      ["worktree-list", "max-h-[208px]"],
+      ["branch-list", "max-h-[232px]"],
+    ] as const) {
+      const list = screen.getByTestId(testId);
+      expect(list).toHaveClass("min-h-[56px]");
+      expect(list).toHaveClass(maxHeight);
+      expect(list).toHaveClass("overflow-y-auto");
+    }
+  });
+
+  it("searches worktrees and branches, expanding collapsed sections and clearing", () => {
+    renderSidebar();
+
+    // Collapse branches, then search: matches must show up anyway.
+    fireEvent.click(screen.getByRole("button", { name: "折叠 本地分支" }));
+    expect(screen.queryByTestId("branch-list")).not.toBeInTheDocument();
+
+    const search = screen.getByTestId("sidebar-search");
+    fireEvent.change(search, { target: { value: "FEAT/NEW" } });
+
+    expect(
+      within(screen.getByTestId("worktree-list"))
+        .getAllByTestId("worktree-row")
+        .map((row) => row.getAttribute("data-path"))
+    ).toEqual(["/repo-wt-new"]);
+    expect(
+      within(screen.getByTestId("branch-list"))
+        .getAllByTestId("branch-row")
+        .map((row) => row.getAttribute("data-branch"))
+    ).toEqual(["feat/new"]);
+
+    // The worktree list matches on its path too.
+    fireEvent.change(search, { target: { value: "wt-old" } });
+    expect(
+      within(screen.getByTestId("worktree-list")).getAllByTestId("worktree-row")
+    ).toHaveLength(1);
+    expect(screen.getByText("没有匹配的分支")).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "nope" } });
+    expect(screen.getByText("没有匹配的 worktree")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
+    expect(search).toHaveValue("");
+    // The collapsed section stays collapsed once the search is gone.
+    expect(screen.queryByTestId("branch-list")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("worktree-list")).getAllByTestId("worktree-row")
+    ).toHaveLength(3);
+  });
+});

@@ -75,6 +75,9 @@ pub struct BranchInfo {
     pub is_current: bool,
     pub upstream: Option<String>,
     pub checked_out_in: Option<PathBuf>,
+    /// Committer date of the tip commit, in unix seconds; 0 when unknown. The
+    /// sidebar lists the most recently touched branches first.
+    pub committed_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,6 +90,10 @@ pub struct WorktreeInfo {
     pub is_bare: bool,
     pub is_dirty: bool,
     pub dirty_count: usize,
+    /// Committer date of the worktree's HEAD commit, in unix seconds; 0 when
+    /// unknown. There is no "worktree touched" record in git, so the commit
+    /// the worktree sits on stands in for it.
+    pub committed_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -371,7 +378,7 @@ impl GitAdapter {
             repo_path,
             &[
                 "for-each-ref",
-                "--format=%(refname:short)\t%(objectname)\t%(HEAD)\t%(upstream:short)",
+                "--format=%(refname:short)\t%(objectname)\t%(HEAD)\t%(upstream:short)\t%(committerdate:unix)",
                 "refs/heads",
             ],
             &[],
@@ -390,6 +397,10 @@ impl GitAdapter {
                 .copied()
                 .filter(|s| !s.is_empty())
                 .map(ToString::to_string);
+            let committed_at = cols
+                .get(4)
+                .and_then(|s| s.trim().parse::<i64>().ok())
+                .unwrap_or(0);
             let checked_out_in = worktrees
                 .iter()
                 .find(|w| w.branch.as_deref() == Some(name.as_str()))
@@ -400,6 +411,7 @@ impl GitAdapter {
                 is_current,
                 upstream,
                 checked_out_in,
+                committed_at,
             });
         }
         Ok(branches)
@@ -428,6 +440,7 @@ impl GitAdapter {
                     is_bare: *cur_bare,
                     is_dirty: false,
                     dirty_count: 0,
+                    committed_at: 0,
                 });
                 *cur_bare = false;
             }
@@ -453,6 +466,7 @@ impl GitAdapter {
 
     pub fn list_worktrees(&self, repo_path: &Path) -> Result<Vec<WorktreeInfo>, GitError> {
         let mut wts = self.list_worktrees_raw(repo_path)?;
+        let mut dated: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
         for wt in &mut wts {
             if !wt.is_bare && wt.path.exists() {
                 if let Ok(st) = self.status(&wt.path) {
@@ -460,8 +474,28 @@ impl GitAdapter {
                     wt.is_dirty = !st.files.is_empty();
                 }
             }
+            if !wt.head_oid.is_empty() {
+                wt.committed_at = *dated
+                    .entry(wt.head_oid.clone())
+                    .or_insert_with(|| self.commit_timestamp(repo_path, &wt.head_oid));
+            }
         }
         Ok(wts)
+    }
+
+    /// Committer date of a commit in unix seconds; 0 when it cannot be read.
+    fn commit_timestamp(&self, repo_path: &Path, oid: &str) -> i64 {
+        let Ok(out) = self.run_allow_exit(
+            repo_path,
+            &["show", "-s", "--format=%ct", oid],
+            &[],
+        ) else {
+            return 0;
+        };
+        if out.code != 0 {
+            return 0;
+        }
+        out.stdout.trim().parse::<i64>().unwrap_or(0)
     }
 
     pub fn list_commits(&self, repo_path: &Path, limit: usize) -> Result<Vec<CommitNode>, GitError> {
@@ -834,6 +868,9 @@ mod tests {
         assert_eq!(branches.len(), 2);
         assert_eq!(worktrees.len(), 2);
         assert!(worktrees.iter().any(|w| w.branch.as_deref() == Some("feat/a")));
+        // The sidebar sorts on these, so every ref and worktree must carry one.
+        assert!(branches.iter().all(|b| b.committed_at > 0));
+        assert!(worktrees.iter().all(|w| w.committed_at > 0));
     }
 
     #[test]

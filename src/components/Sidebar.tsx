@@ -8,12 +8,20 @@ import {
   GitMerge,
   Layers,
   RefreshCw,
+  Search,
   Settings,
   Trash2,
   Github,
+  X,
 } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { baseName } from "../utils/paths";
+import {
+  filterBranches,
+  filterWorktrees,
+  sortBranches,
+  sortWorktrees,
+} from "../utils/sidebarOrder";
 import { useI18n } from "../i18n/useI18n";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { ChangesSection } from "./ChangesSection";
@@ -28,6 +36,12 @@ import {
 import { copyText } from "../utils/clipboard";
 
 const COLLAPSE_KEY = "justgit:sidebar-collapsed";
+
+/** Bounds of an expanded worktree / branch list, so a long list scrolls
+ *  inside its section instead of pushing the rest of the sidebar away. */
+const WORKTREE_LIST_BOUNDS = "min-h-[56px] max-h-[208px]";
+const BRANCH_LIST_BOUNDS = "min-h-[56px] max-h-[232px]";
+const LIST_SCROLL = "overflow-y-auto overscroll-contain";
 
 type SectionKey = "worktrees" | "branches" | "prs" | "remote";
 type CollapsedState = Record<SectionKey, boolean>;
@@ -93,6 +107,7 @@ export function Sidebar({
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<CollapsedState>(loadCollapsed);
   const [confirmBranch, setConfirmBranch] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const {
     menu: contextMenu,
     open: openContextMenu,
@@ -102,6 +117,10 @@ export function Sidebar({
   const worktrees = snapshot?.worktrees ?? [];
   const branches = snapshot?.branches ?? [];
   const currentBranch = snapshot?.activeStatus.branch ?? null;
+
+  const searching = query.trim().length > 0;
+  const shownWorktrees = filterWorktrees(sortWorktrees(worktrees), query);
+  const shownBranches = filterBranches(sortBranches(branches), query);
 
   const toggleSection = (key: SectionKey) => {
     setCollapsed((prev) => {
@@ -119,29 +138,33 @@ export function Sidebar({
     icon: React.ReactNode,
     label: string,
     count?: number
-  ) => (
-    <button
-      onClick={() => toggleSection(key)}
-      aria-expanded={!collapsed[key]}
-      aria-label={
-        collapsed[key]
-          ? t("sidebar.expandSection", { name: label })
-          : t("sidebar.collapseSection", { name: label })
-      }
-      className="w-full h-[24px] px-2 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted hover:text-ink cursor-pointer"
-    >
-      {collapsed[key] ? (
-        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-      ) : (
-        <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-      )}
-      {icon}
-      <span className="truncate normal-case">{label}</span>
-      {count !== undefined && (
-        <span className="text-ink-dim font-normal normal-case">({count})</span>
-      )}
-    </button>
-  );
+  ) => {
+    // A search always shows its matches, even inside a collapsed section.
+    const expanded = searching || !collapsed[key];
+    return (
+      <button
+        onClick={() => toggleSection(key)}
+        aria-expanded={expanded}
+        aria-label={
+          expanded
+            ? t("sidebar.collapseSection", { name: label })
+            : t("sidebar.expandSection", { name: label })
+        }
+        className="w-full h-[24px] px-2 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted hover:text-ink cursor-pointer"
+      >
+        {expanded ? (
+          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+        ) : (
+          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+        )}
+        {icon}
+        <span className="truncate normal-case">{label}</span>
+        {count !== undefined && (
+          <span className="text-ink-dim font-normal normal-case">({count})</span>
+        )}
+      </button>
+    );
+  };
 
   const handleConfirmSwitch = async () => {
     if (!confirmBranch || !activeWorktreePath) return;
@@ -211,21 +234,62 @@ export function Sidebar({
         </div>
       </div>
 
+      <div className="px-1.5 py-1.5 border-b border-subtle shrink-0">
+        <div className="flex items-center gap-1 h-[26px] px-1.5 rounded-[2px] bg-canvas border border-subtle focus-within:border-lane-0">
+          <Search className="w-3.5 h-3.5 text-ink-dim shrink-0" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setQuery("");
+            }}
+            placeholder={t("sidebar.searchPlaceholder")}
+            aria-label={t("sidebar.searchAria")}
+            data-testid="sidebar-search"
+            className="flex-1 min-w-0 bg-transparent text-[11px] text-ink placeholder:text-ink-dim outline-none"
+          />
+          {searching && (
+            <button
+              onClick={() => setQuery("")}
+              title={t("sidebar.clearSearch")}
+              aria-label={t("sidebar.clearSearch")}
+              className="p-0.5 rounded-[2px] text-ink-dim hover:text-ink cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="flex-1 min-h-0 overflow-y-auto">
         <section className="border-b border-subtle pb-1">
           {renderSectionHeader(
             "worktrees",
             <Layers className="w-3.5 h-3.5 text-lane-2 shrink-0" />,
             t("sidebar.worktrees"),
-            worktrees.length
+            shownWorktrees.length
           )}
-          {!collapsed.worktrees && (
-            <div className="space-y-0.5 px-1.5 mt-0.5">
-              {worktrees.map((wt) => {
+          {(searching || !collapsed.worktrees) && (
+            <div
+              data-testid="worktree-list"
+              className={`space-y-0.5 px-1.5 mt-0.5 ${
+                shownWorktrees.length > 0
+                  ? `${LIST_SCROLL} ${WORKTREE_LIST_BOUNDS}`
+                  : ""
+              }`}
+            >
+              {searching && shownWorktrees.length === 0 && (
+                <div className="px-2 py-1 text-[11px] text-ink-dim">
+                  {t("sidebar.noWorktreeMatch")}
+                </div>
+              )}
+              {shownWorktrees.map((wt) => {
                 const active = wt.path === activeWorktreePath;
                 return (
                   <div
                     key={wt.path}
+                    data-testid="worktree-row"
+                    data-path={wt.path}
                     onClick={() => void setActiveWorktree(wt.path)}
                     onContextMenu={(e) => {
                       const items: ContextMenuItem[] = [
@@ -355,17 +419,31 @@ export function Sidebar({
             "branches",
             <GitBranch className="w-3.5 h-3.5 text-lane-1 shrink-0" />,
             t("sidebar.branches"),
-            branches.length
+            shownBranches.length
           )}
-          {!collapsed.branches && (
-            <div className="space-y-0.5 px-1.5 mt-0.5">
-              {branches.map((b) => {
+          {(searching || !collapsed.branches) && (
+            <div
+              data-testid="branch-list"
+              className={`space-y-0.5 px-1.5 mt-0.5 ${
+                shownBranches.length > 0
+                  ? `${LIST_SCROLL} ${BRANCH_LIST_BOUNDS}`
+                  : ""
+              }`}
+            >
+              {searching && shownBranches.length === 0 && (
+                <div className="px-2 py-1 text-[11px] text-ink-dim">
+                  {t("sidebar.noBranchMatch")}
+                </div>
+              )}
+              {shownBranches.map((b) => {
                 const isCurrent = b.isCurrent || b.name === currentBranch;
                 const checkedOutElsewhere = !!b.checkedOutIn && !isCurrent;
                 const focused = focusedBranch === b.name;
                 return (
                   <div
                     key={b.name}
+                    data-testid="branch-row"
+                    data-branch={b.name}
                     onClick={() => setFocusedBranch(focused ? null : b.name)}
                     onContextMenu={(e) => {
                       const targets = Array.from(

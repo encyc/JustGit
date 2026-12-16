@@ -21,7 +21,20 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
-_Nothing recorded yet._
+### Added
+
+- The sidebar has a search box that filters worktrees (branch or path) and
+  local branches as you type; matches open even inside collapsed sections, and
+  Escape or the clear button empties it.
+
+### Changed
+
+- Worktrees and local branches are listed most recent first, with `main` always
+  pinned on top. Worktrees are dated by the commit they sit on, since git keeps
+  no "worktree touched" record.
+- An expanded worktree or branch list now has a minimum and maximum height and
+  scrolls internally, so a long list no longer pushes the rest of the sidebar
+  out of reach.
 
 ## [0.1.2] - 2026-12-16
 
