@@ -32,9 +32,9 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 - Worktrees and local branches are listed most recent first, with `main` always
   pinned on top. Worktrees are dated by the commit they sit on, since git keeps
   no "worktree touched" record.
-- An expanded worktree or branch list now has a minimum and maximum height and
-  scrolls internally, so a long list no longer pushes the rest of the sidebar
-  out of reach.
+- An expanded worktree, branch or pull-request list now has a minimum and
+  maximum height and scrolls internally, so a long list no longer pushes the
+  rest of the sidebar out of reach.
 
 ## [0.1.2] - 2026-12-16
 

@@ -4,6 +4,10 @@ import { useGithubStore } from "../../store/useGithubStore";
 import { useI18n } from "../../i18n/useI18n";
 import type { PrFilter, PrSummary } from "../../types/github";
 import { PrCreateModal } from "./PrCreateModal";
+import {
+  PR_LIST_MAX_HEIGHT,
+  sidebarListBounds,
+} from "../sidebarListBounds";
 
 const FILTERS: PrFilter[] = ["open", "closed", "merged", "all"];
 
@@ -147,7 +151,13 @@ export function PrListSection({
         </p>
       ) : (
         <>
-        <ul className="space-y-0.5">
+        <ul
+          data-testid="pr-list"
+          className={`space-y-0.5 ${sidebarListBounds(
+            PR_LIST_MAX_HEIGHT,
+            prs.length
+          )}`}
+        >
           {prs.map((pr) => (
             <li key={pr.number}>
               <button

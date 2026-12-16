@@ -133,4 +133,28 @@ describe("PrListSection", () => {
     fireEvent.click(screen.getByRole("button", { name: /#12/ }));
     await waitFor(() => expect(useGithubStore.getState().activePrTab).toBe(12));
   });
+
+  it("bounds the PR list so a long list scrolls inside its section", async () => {
+    vi.mocked(ghApi.ghPrList).mockResolvedValue([
+      prSummary({ number: 1 }),
+      prSummary({ number: 2 }),
+      prSummary({ number: 3 }),
+      prSummary({ number: 4 }),
+      prSummary({ number: 5 }),
+    ]);
+    render(<PrListSection worktreePath="/repo" />);
+    const list = await screen.findByTestId("pr-list");
+    expect(list).toHaveClass("min-h-[56px]");
+    expect(list).toHaveClass("max-h-[208px]");
+    expect(list).toHaveClass("overflow-y-auto");
+    expect(screen.getAllByTestId("pr-list-item")).toHaveLength(5);
+  });
+
+  it("leaves no list box behind when there are no PRs", async () => {
+    render(<PrListSection worktreePath="/repo" />);
+    expect(
+      await screen.findByText("这个状态过滤下没有 PR。")
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("pr-list")).not.toBeInTheDocument();
+  });
 });

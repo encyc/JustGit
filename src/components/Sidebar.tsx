@@ -24,6 +24,11 @@ import {
 } from "../utils/sidebarOrder";
 import { useI18n } from "../i18n/useI18n";
 import { ProjectSwitcher } from "./ProjectSwitcher";
+import {
+  BRANCH_LIST_MAX_HEIGHT,
+  WORKTREE_LIST_MAX_HEIGHT,
+  sidebarListBounds,
+} from "./sidebarListBounds";
 import { ChangesSection } from "./ChangesSection";
 import { PrListSection } from "./github/PrListSection";
 import { GitGraph } from "./GitGraph";
@@ -36,12 +41,6 @@ import {
 import { copyText } from "../utils/clipboard";
 
 const COLLAPSE_KEY = "justgit:sidebar-collapsed";
-
-/** Bounds of an expanded worktree / branch list, so a long list scrolls
- *  inside its section instead of pushing the rest of the sidebar away. */
-const WORKTREE_LIST_BOUNDS = "min-h-[56px] max-h-[208px]";
-const BRANCH_LIST_BOUNDS = "min-h-[56px] max-h-[232px]";
-const LIST_SCROLL = "overflow-y-auto overscroll-contain";
 
 type SectionKey = "worktrees" | "branches" | "prs" | "remote";
 type CollapsedState = Record<SectionKey, boolean>;
@@ -272,11 +271,10 @@ export function Sidebar({
           {(searching || !collapsed.worktrees) && (
             <div
               data-testid="worktree-list"
-              className={`space-y-0.5 px-1.5 mt-0.5 ${
-                shownWorktrees.length > 0
-                  ? `${LIST_SCROLL} ${WORKTREE_LIST_BOUNDS}`
-                  : ""
-              }`}
+              className={`space-y-0.5 px-1.5 mt-0.5 ${sidebarListBounds(
+                WORKTREE_LIST_MAX_HEIGHT,
+                shownWorktrees.length
+              )}`}
             >
               {searching && shownWorktrees.length === 0 && (
                 <div className="px-2 py-1 text-[11px] text-ink-dim">
@@ -424,11 +422,10 @@ export function Sidebar({
           {(searching || !collapsed.branches) && (
             <div
               data-testid="branch-list"
-              className={`space-y-0.5 px-1.5 mt-0.5 ${
-                shownBranches.length > 0
-                  ? `${LIST_SCROLL} ${BRANCH_LIST_BOUNDS}`
-                  : ""
-              }`}
+              className={`space-y-0.5 px-1.5 mt-0.5 ${sidebarListBounds(
+                BRANCH_LIST_MAX_HEIGHT,
+                shownBranches.length
+              )}`}
             >
               {searching && shownBranches.length === 0 && (
                 <div className="px-2 py-1 text-[11px] text-ink-dim">
