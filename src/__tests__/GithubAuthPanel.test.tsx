@@ -1,10 +1,34 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
-import { GithubAuthPanel } from "../components/github/GithubAuthPanel";
-import { useGithubStore } from "../store/useGithubStore";
+import { GithubAuthPanel } from "../components/providers/GithubAuthPanel";
+import { usePrStore } from "../store/usePrStore";
 import * as ghApi from "../api/github";
-import type { AuthStatus } from "../types/github";
+import * as tauriApi from "../api/tauri";
+import type { AuthStatus } from "../types/provider";
+
+vi.mock("../api/provider", () => ({
+  repoInfo: vi.fn(),
+  prList: vi.fn(),
+  prForBranch: vi.fn(),
+  prView: vi.fn(),
+  prDiff: vi.fn(),
+  prPrefill: vi.fn(),
+  prCreate: vi.fn(),
+  prComment: vi.fn(),
+  prResolveThread: vi.fn(),
+  prReview: vi.fn(),
+  prMerge: vi.fn(),
+  prClose: vi.fn(),
+  prReopen: vi.fn(),
+  prReady: vi.fn(),
+  providerCredentials: vi.fn().mockResolvedValue([]),
+  providerSaveToken: vi.fn(),
+  providerClearToken: vi.fn(),
+  providerTestToken: vi.fn(),
+}));
+
+vi.mock("../api/tauri", () => ({ openExternal: vi.fn() }));
 
 vi.mock("../api/github", () => ({
   ghStatus: vi.fn(),
@@ -83,12 +107,12 @@ let capturedHandler: ((payload: { host: string; code: string }) => void) | null 
 beforeEach(() => {
   vi.clearAllMocks();
   capturedHandler = null;
-  useGithubStore.getState().reset();
+  usePrStore.getState().reset();
   vi.mocked(ghApi.onGhAuthCode).mockImplementation(async (handler) => {
     capturedHandler = handler;
     return () => {};
   });
-  vi.mocked(ghApi.openExternal).mockResolvedValue(undefined);
+  vi.mocked(tauriApi.openExternal).mockResolvedValue(undefined);
 });
 
 describe("GithubAuthPanel", () => {
@@ -141,7 +165,7 @@ describe("GithubAuthPanel", () => {
       capturedHandler?.({ host: "github.com", code: "ABCD-1234" });
     });
     expect(await screen.findByText("ABCD-1234")).toBeInTheDocument();
-    expect(ghApi.openExternal).toHaveBeenCalledWith("https://github.com/login/device");
+    expect(tauriApi.openExternal).toHaveBeenCalledWith("https://github.com/login/device");
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(ghApi.ghAuthCancel).toHaveBeenCalled();
     await act(async () => {

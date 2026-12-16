@@ -196,3 +196,6 @@ export const queryCliLogs = (
     search: search ?? null,
     limit,
   });
+
+export const openExternal = (url: string): Promise<void> =>
+  invoke("open_external", { url });

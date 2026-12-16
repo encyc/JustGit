@@ -1,13 +1,34 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { PrCreateModal } from "../components/github/PrCreateModal";
-import { PrListSection } from "../components/github/PrListSection";
-import { useGithubStore } from "../store/useGithubStore";
+import { PrCreateModal } from "../components/pr/PrCreateModal";
+import { PrListSection } from "../components/pr/PrListSection";
+import { usePrStore } from "../store/usePrStore";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
-import * as ghApi from "../api/github";
+import * as prApi from "../api/provider";
 import { prDetail, prPrefill, prSummary } from "./helpers";
 import type { RepoSnapshot } from "../types/git";
+
+vi.mock("../api/provider", () => ({
+  repoInfo: vi.fn(),
+  prList: vi.fn(),
+  prForBranch: vi.fn(),
+  prView: vi.fn(),
+  prDiff: vi.fn(),
+  prPrefill: vi.fn(),
+  prCreate: vi.fn(),
+  prComment: vi.fn(),
+  prResolveThread: vi.fn(),
+  prReview: vi.fn(),
+  prMerge: vi.fn(),
+  prClose: vi.fn(),
+  prReopen: vi.fn(),
+  prReady: vi.fn(),
+  providerCredentials: vi.fn().mockResolvedValue([]),
+  providerSaveToken: vi.fn(),
+  providerClearToken: vi.fn(),
+  providerTestToken: vi.fn(),
+}));
 
 vi.mock("../api/github", () => ({
   ghStatus: vi.fn(),
@@ -54,27 +75,38 @@ const snapshot: RepoSnapshot = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useGithubStore.getState().reset();
+  usePrStore.getState().reset();
   useJustGitStore.setState({
     snapshot,
     repoPath: "/repo",
     activeWorktreePath: "/repo",
     settings: DEFAULT_SETTINGS,
   });
-  vi.mocked(ghApi.ghRepoInfo).mockResolvedValue({
+  vi.mocked(prApi.repoInfo).mockResolvedValue({
+    provider: "github",
     host: "github.com",
     owner: "o",
     name: "r",
+    path: "o/r",
+    capabilities: {
+      reviews: true,
+      inlineComments: true,
+      checks: true,
+      draft: true,
+      readyForReview: true,
+      deleteBranch: true,
+      mergeMethods: ["merge", "squash", "rebase"],
+    },
   });
-  vi.mocked(ghApi.ghPrList).mockResolvedValue([]);
-  vi.mocked(ghApi.ghPrForBranch).mockResolvedValue(null);
-  vi.mocked(ghApi.ghPrView).mockResolvedValue(prDetail({ number: 12 }));
-  vi.mocked(ghApi.ghPrDiff).mockResolvedValue("");
+  vi.mocked(prApi.prList).mockResolvedValue([]);
+  vi.mocked(prApi.prForBranch).mockResolvedValue(null);
+  vi.mocked(prApi.prView).mockResolvedValue(prDetail({ number: 12 }));
+  vi.mocked(prApi.prDiff).mockResolvedValue("");
 });
 
 describe("PrCreateModal", () => {
   it("prefills from local commits and disables submit until the branch is pushed", async () => {
-    vi.mocked(ghApi.ghPrPrefill).mockResolvedValue(
+    vi.mocked(prApi.prPrefill).mockResolvedValue(
       prPrefill({ headPushed: false })
     );
     render(
@@ -89,15 +121,15 @@ describe("PrCreateModal", () => {
   });
 
   it("creates the PR, opens its tab and closes the modal", async () => {
-    vi.mocked(ghApi.ghPrPrefill).mockResolvedValue(prPrefill());
-    vi.mocked(ghApi.ghPrCreate).mockResolvedValue(prSummary({ number: 12 }));
+    vi.mocked(prApi.prPrefill).mockResolvedValue(prPrefill());
+    vi.mocked(prApi.prCreate).mockResolvedValue(prSummary({ number: 12 }));
     const onClose = vi.fn();
     render(
       <PrCreateModal worktreePath="/repo" branch="feat/login" onClose={onClose} />
     );
     fireEvent.click(await screen.findByRole("button", { name: "创建 PR" }));
     await waitFor(() =>
-      expect(ghApi.ghPrCreate).toHaveBeenCalledWith("/repo", {
+      expect(prApi.prCreate).toHaveBeenCalledWith("/repo", {
         base: "main",
         head: "feat/login",
         title: "feat: add login",
@@ -106,14 +138,14 @@ describe("PrCreateModal", () => {
       })
     );
     await waitFor(() =>
-      expect(useGithubStore.getState().activePrTab).toBe(12)
+      expect(usePrStore.getState().activePrTab).toBe(12)
     );
     expect(onClose).toHaveBeenCalled();
   });
 
   it("keeps the form and shows the error when creation fails", async () => {
-    vi.mocked(ghApi.ghPrPrefill).mockResolvedValue(prPrefill());
-    vi.mocked(ghApi.ghPrCreate).mockRejectedValue({
+    vi.mocked(prApi.prPrefill).mockResolvedValue(prPrefill());
+    vi.mocked(prApi.prCreate).mockRejectedValue({
       code: "gh_command_failed",
       detail: "Head ref must be a branch",
     });
@@ -128,17 +160,17 @@ describe("PrCreateModal", () => {
   });
 
   it("opens the modal from the PR list create button", async () => {
-    vi.mocked(ghApi.ghPrPrefill).mockResolvedValue(prPrefill());
+    vi.mocked(prApi.prPrefill).mockResolvedValue(prPrefill());
     render(<PrListSection worktreePath="/repo" />);
     fireEvent.click(await screen.findByTestId("pr-create-button"));
     expect(await screen.findByTestId("pr-create-modal")).toBeInTheDocument();
-    expect(ghApi.ghPrPrefill).toHaveBeenCalledWith("/repo", "feat/login");
+    expect(prApi.prPrefill).toHaveBeenCalledWith("/repo", "feat/login");
   });
 });
 
 describe("PrCreateModal prefill failures", () => {
   it("blocks submit after a failed prefill and retries", async () => {
-    vi.mocked(ghApi.ghPrPrefill).mockRejectedValueOnce({
+    vi.mocked(prApi.prPrefill).mockRejectedValueOnce({
       code: "gh_command_failed",
       detail: "prefill boom",
     });
@@ -149,7 +181,7 @@ describe("PrCreateModal prefill failures", () => {
       "prefill boom"
     );
     expect(screen.getByRole("button", { name: "创建 PR" })).toBeDisabled();
-    vi.mocked(ghApi.ghPrPrefill).mockResolvedValueOnce(prPrefill());
+    vi.mocked(prApi.prPrefill).mockResolvedValueOnce(prPrefill());
     fireEvent.click(screen.getByTestId("pr-prefill-retry"));
     await waitFor(() =>
       expect(screen.getByDisplayValue("feat: add login")).toBeInTheDocument()

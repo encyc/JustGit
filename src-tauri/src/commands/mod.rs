@@ -21,6 +21,7 @@ use tauri::State;
 use uuid::Uuid;
 
 pub mod github;
+pub mod provider;
 
 pub struct AppState {
     pub adapter: GitAdapter,
@@ -29,7 +30,8 @@ pub struct AppState {
     pub executor: PlanExecutor,
     pub watcher: RepoWatcher,
     pub settings: SettingsStore,
-    pub gh: crate::github::GhClient,
+    pub gh: Arc<crate::github::GhClient>,
+    pub providers: crate::provider::ProviderRuntime,
     pub auth_cancel: Arc<AtomicBool>,
 }
 
@@ -62,6 +64,13 @@ impl AppState {
         });
 
         let executor = PlanExecutor::new(adapter.clone(), locks.clone(), journal_dir).with_log_hook(hook);
+        let gh = Arc::new(crate::github::GhClient::new(Arc::new(crate::github::DefaultGhRunner)));
+        let http: Arc<dyn crate::provider::http::HttpClient> =
+            Arc::new(crate::provider::http::ReqwestClient);
+        let credentials = Arc::new(
+            crate::provider::credentials::ProviderCredentialStore::default_store(),
+        );
+        let providers = crate::provider::ProviderRuntime::new(gh.clone(), http, credentials);
 
         Self {
             adapter,
@@ -70,7 +79,8 @@ impl AppState {
             executor,
             watcher: RepoWatcher::new(),
             settings: SettingsStore::default_store(),
-            gh: crate::github::GhClient::new(Arc::new(crate::github::DefaultGhRunner)),
+            gh,
+            providers,
             auth_cancel: Arc::new(AtomicBool::new(false)),
         }
     }

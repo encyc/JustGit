@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { reloadCliLogs, useGithubStore } from "../../store/useGithubStore";
-import * as ghApi from "../../api/github";
+import { reloadCliLogs, usePrStore } from "../../store/usePrStore";
+import * as prApi from "../../api/provider";
 import { useI18n } from "../../i18n/useI18n";
-import type { ReviewVerdict } from "../../types/github";
+import type { ReviewVerdict } from "../../types/provider";
 
 export function PrReviewModal({
   worktreePath,
@@ -16,7 +16,7 @@ export function PrReviewModal({
   onClose: () => void;
 }) {
   const { t, errorText } = useI18n();
-  const refreshActivePr = useGithubStore((s) => s.refreshActivePr);
+  const refreshActivePr = usePrStore((s) => s.refreshActivePr);
   const [body, setBody] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +25,7 @@ export function PrReviewModal({
     setError(null);
     setSubmitting(true);
     try {
-      await ghApi.ghPrReview(
+      await prApi.prReview(
         worktreePath,
         number,
         verdict,

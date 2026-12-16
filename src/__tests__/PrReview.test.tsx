@@ -1,12 +1,36 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { PrView } from "../components/github/PrView";
-import { PrFilesPane } from "../components/github/PrFilesPane";
-import { useGithubStore } from "../store/useGithubStore";
+import { PrView } from "../components/pr/PrView";
+import { PrFilesPane } from "../components/pr/PrFilesPane";
+import { usePrStore } from "../store/usePrStore";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
-import * as ghApi from "../api/github";
+import * as tauriApi from "../api/tauri";
+import * as prApi from "../api/provider";
 import { prDetail } from "./helpers";
+
+vi.mock("../api/provider", () => ({
+  repoInfo: vi.fn(),
+  prList: vi.fn(),
+  prForBranch: vi.fn(),
+  prView: vi.fn(),
+  prDiff: vi.fn(),
+  prPrefill: vi.fn(),
+  prCreate: vi.fn(),
+  prComment: vi.fn(),
+  prResolveThread: vi.fn(),
+  prReview: vi.fn(),
+  prMerge: vi.fn(),
+  prClose: vi.fn(),
+  prReopen: vi.fn(),
+  prReady: vi.fn(),
+  providerCredentials: vi.fn().mockResolvedValue([]),
+  providerSaveToken: vi.fn(),
+  providerClearToken: vi.fn(),
+  providerTestToken: vi.fn(),
+}));
+
+vi.mock("../api/tauri", () => ({ openExternal: vi.fn() }));
 
 vi.mock("../api/github", () => ({
   ghStatus: vi.fn(),
@@ -56,16 +80,16 @@ const thread = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useGithubStore.getState().reset();
+  usePrStore.getState().reset();
   useJustGitStore.setState({ settings: DEFAULT_SETTINGS });
-  vi.mocked(ghApi.ghPrView).mockResolvedValue(prDetail({ number: 12 }));
-  vi.mocked(ghApi.ghPrDiff).mockResolvedValue(PATCH);
+  vi.mocked(prApi.prView).mockResolvedValue(prDetail({ number: 12 }));
+  vi.mocked(prApi.prDiff).mockResolvedValue(PATCH);
 });
 
 describe("PR review", () => {
   it("submits an approval from the header review modal", async () => {
-    vi.mocked(ghApi.ghPrReview).mockResolvedValue(undefined);
-    useGithubStore.setState({
+    vi.mocked(prApi.prReview).mockResolvedValue(undefined);
+    usePrStore.setState({
       activePrTab: 12,
       openPrTabs: [12],
       detail: prDetail({ number: 12 }),
@@ -78,22 +102,22 @@ describe("PR review", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "提交审阅" }));
     await waitFor(() =>
-      expect(ghApi.ghPrReview).toHaveBeenCalledWith(
+      expect(prApi.prReview).toHaveBeenCalledWith(
         "/repo",
         12,
         "approve",
         "looks good"
       )
     );
-    await waitFor(() => expect(ghApi.ghPrView).toHaveBeenCalled());
+    await waitFor(() => expect(prApi.prView).toHaveBeenCalled());
   });
 
   it("shows the error inline and keeps the modal open when review submission fails", async () => {
-    vi.mocked(ghApi.ghPrReview).mockRejectedValue({
+    vi.mocked(prApi.prReview).mockRejectedValue({
       code: "gh_command_failed",
       detail: "403 forbidden",
     });
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       openPrTabs: [12],
       detail: prDetail({ number: 12 }),
@@ -111,8 +135,8 @@ describe("PR review", () => {
   });
 
   it("posts an inline comment on the right line and refreshes", async () => {
-    vi.mocked(ghApi.ghPrComment).mockResolvedValue(undefined);
-    useGithubStore.setState({
+    vi.mocked(prApi.prComment).mockResolvedValue(undefined);
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -128,7 +152,7 @@ describe("PR review", () => {
     fireEvent.change(box, { target: { value: "nit" } });
     fireEvent.click(screen.getByRole("button", { name: "发表评论" }));
     await waitFor(() =>
-      expect(ghApi.ghPrComment).toHaveBeenCalledWith("/repo", 12, {
+      expect(prApi.prComment).toHaveBeenCalledWith("/repo", 12, {
         body: "nit",
         commitId: "sha",
         path: "a.ts",
@@ -136,12 +160,12 @@ describe("PR review", () => {
         side: "RIGHT",
       })
     );
-    await waitFor(() => expect(ghApi.ghPrView).toHaveBeenCalled());
+    await waitFor(() => expect(prApi.prView).toHaveBeenCalled());
   });
 
   it("renders existing threads under their line and resolves them", async () => {
-    vi.mocked(ghApi.ghPrResolveThread).mockResolvedValue(undefined);
-    useGithubStore.setState({
+    vi.mocked(prApi.prResolveThread).mockResolvedValue(undefined);
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -154,13 +178,13 @@ describe("PR review", () => {
     expect(screen.getByText("nit")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "标记已解决" }));
     await waitFor(() =>
-      expect(ghApi.ghPrResolveThread).toHaveBeenCalledWith("/repo", "T1", true)
+      expect(prApi.prResolveThread).toHaveBeenCalledWith("/repo", "T1", true)
     );
   });
 
   it("replies in an existing thread", async () => {
-    vi.mocked(ghApi.ghPrComment).mockResolvedValue(undefined);
-    useGithubStore.setState({
+    vi.mocked(prApi.prComment).mockResolvedValue(undefined);
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -176,7 +200,7 @@ describe("PR review", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "发表评论" }));
     await waitFor(() =>
-      expect(ghApi.ghPrComment).toHaveBeenCalledWith("/repo", 12, {
+      expect(prApi.prComment).toHaveBeenCalledWith("/repo", 12, {
         body: "fixed",
         replyToCommentId: 99,
       })
@@ -184,11 +208,11 @@ describe("PR review", () => {
   });
 
   it("shows the error inline and keeps the comment text when posting fails", async () => {
-    vi.mocked(ghApi.ghPrComment).mockRejectedValue({
+    vi.mocked(prApi.prComment).mockRejectedValue({
       code: "gh_command_failed",
       detail: "422 Unprocessable",
     });
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -212,8 +236,8 @@ describe("PR review", () => {
 
 describe("PR checks list", () => {
   it("lists checks with state and opens their link", async () => {
-    vi.mocked(ghApi.openExternal).mockResolvedValue(undefined);
-    useGithubStore.setState({
+    vi.mocked(tauriApi.openExternal).mockResolvedValue(undefined);
+    usePrStore.setState({
       activePrTab: 12,
       openPrTabs: [12],
       detail: prDetail({
@@ -237,7 +261,7 @@ describe("PR checks list", () => {
     expect(screen.getByTestId("pr-checks")).toHaveTextContent("success");
     fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
     await waitFor(() =>
-      expect(ghApi.openExternal).toHaveBeenCalledWith(
+      expect(tauriApi.openExternal).toHaveBeenCalledWith(
         "https://github.com/o/r/actions/runs/1"
       )
     );

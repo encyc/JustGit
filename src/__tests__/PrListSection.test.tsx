@@ -1,12 +1,33 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { PrListSection } from "../components/github/PrListSection";
-import { useGithubStore } from "../store/useGithubStore";
+import { PrListSection } from "../components/pr/PrListSection";
+import { usePrStore } from "../store/usePrStore";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
-import * as ghApi from "../api/github";
+import * as prApi from "../api/provider";
 import { prSummary } from "./helpers";
 import type { RepoSnapshot } from "../types/git";
+
+vi.mock("../api/provider", () => ({
+  repoInfo: vi.fn(),
+  prList: vi.fn(),
+  prForBranch: vi.fn(),
+  prView: vi.fn(),
+  prDiff: vi.fn(),
+  prPrefill: vi.fn(),
+  prCreate: vi.fn(),
+  prComment: vi.fn(),
+  prResolveThread: vi.fn(),
+  prReview: vi.fn(),
+  prMerge: vi.fn(),
+  prClose: vi.fn(),
+  prReopen: vi.fn(),
+  prReady: vi.fn(),
+  providerCredentials: vi.fn().mockResolvedValue([]),
+  providerSaveToken: vi.fn(),
+  providerClearToken: vi.fn(),
+  providerTestToken: vi.fn(),
+}));
 
 vi.mock("../api/github", () => ({
   ghStatus: vi.fn(),
@@ -53,35 +74,46 @@ const snapshot: RepoSnapshot = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useGithubStore.getState().reset();
+  usePrStore.getState().reset();
   useJustGitStore.setState({
     snapshot,
     repoPath: "/repo",
     activeWorktreePath: "/repo",
     settings: DEFAULT_SETTINGS,
   });
-  vi.mocked(ghApi.ghRepoInfo).mockResolvedValue({
+  vi.mocked(prApi.repoInfo).mockResolvedValue({
+    provider: "github",
     host: "github.com",
     owner: "o",
     name: "r",
+    path: "o/r",
+    capabilities: {
+      reviews: true,
+      inlineComments: true,
+      checks: true,
+      draft: true,
+      readyForReview: true,
+      deleteBranch: true,
+      mergeMethods: ["merge", "squash", "rebase"],
+    },
   });
-  vi.mocked(ghApi.ghPrList).mockResolvedValue([]);
-  vi.mocked(ghApi.ghPrForBranch).mockResolvedValue(null);
+  vi.mocked(prApi.prList).mockResolvedValue([]);
+  vi.mocked(prApi.prForBranch).mockResolvedValue(null);
 });
 
 describe("PrListSection", () => {
   it("lists PRs with checks summary and opens one on click", async () => {
-    vi.mocked(ghApi.ghPrList).mockResolvedValue([
+    vi.mocked(prApi.prList).mockResolvedValue([
       prSummary({
         number: 12,
         checksSummary: { passing: 1, failing: 1, pending: 0, total: 2 },
       }),
     ]);
-    vi.mocked(ghApi.ghPrView).mockResolvedValue(
+    vi.mocked(prApi.prView).mockResolvedValue(
       // openPr reloads the detail via the store
       (await import("./helpers")).prDetail({ number: 12 })
     );
-    vi.mocked(ghApi.ghPrDiff).mockResolvedValue("");
+    vi.mocked(prApi.prDiff).mockResolvedValue("");
     render(<PrListSection worktreePath="/repo" />);
     expect(await screen.findByText(/#12/)).toBeInTheDocument();
     expect(screen.getByTestId("pr-list-item")).toHaveAttribute(
@@ -90,7 +122,7 @@ describe("PrListSection", () => {
     );
     fireEvent.click(screen.getByTestId("pr-list-item"));
     await waitFor(() =>
-      expect(useGithubStore.getState().activePrTab).toBe(12)
+      expect(usePrStore.getState().activePrTab).toBe(12)
     );
   });
 
@@ -98,12 +130,12 @@ describe("PrListSection", () => {
     render(<PrListSection worktreePath="/repo" />);
     fireEvent.click(screen.getByRole("button", { name: "已关闭" }));
     await waitFor(() =>
-      expect(ghApi.ghPrList).toHaveBeenLastCalledWith("/repo", "closed")
+      expect(prApi.prList).toHaveBeenLastCalledWith("/repo", "closed")
     );
   });
 
   it("explains a non-GitHub repository instead of crashing", async () => {
-    vi.mocked(ghApi.ghRepoInfo).mockRejectedValue({
+    vi.mocked(prApi.repoInfo).mockRejectedValue({
       code: "gh_not_github_repo",
     });
     render(<PrListSection worktreePath="/repo" />);
@@ -121,21 +153,21 @@ describe("PrListSection", () => {
   });
 
   it("shows the current branch PR badge and opens it", async () => {
-    vi.mocked(ghApi.ghPrForBranch).mockResolvedValue(prSummary({ number: 12 }));
-    vi.mocked(ghApi.ghPrView).mockResolvedValue(
+    vi.mocked(prApi.prForBranch).mockResolvedValue(prSummary({ number: 12 }));
+    vi.mocked(prApi.prView).mockResolvedValue(
       (await import("./helpers")).prDetail({ number: 12 })
     );
-    vi.mocked(ghApi.ghPrDiff).mockResolvedValue("");
+    vi.mocked(prApi.prDiff).mockResolvedValue("");
     render(<PrListSection worktreePath="/repo" />);
     const row = await screen.findByTestId("pr-current-branch");
     await waitFor(() => expect(row).toHaveTextContent("#12"));
     expect(screen.queryByTestId("pr-create-button")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /#12/ }));
-    await waitFor(() => expect(useGithubStore.getState().activePrTab).toBe(12));
+    await waitFor(() => expect(usePrStore.getState().activePrTab).toBe(12));
   });
 
   it("bounds the PR list so a long list scrolls inside its section", async () => {
-    vi.mocked(ghApi.ghPrList).mockResolvedValue([
+    vi.mocked(prApi.prList).mockResolvedValue([
       prSummary({ number: 1 }),
       prSummary({ number: 2 }),
       prSummary({ number: 3 }),

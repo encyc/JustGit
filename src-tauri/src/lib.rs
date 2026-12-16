@@ -9,6 +9,7 @@ pub mod i18n;
 pub mod log;
 pub mod models;
 pub mod ops;
+pub mod provider;
 pub mod settings;
 pub mod sim;
 pub mod watcher;
@@ -60,21 +61,25 @@ pub fn run() {
             commands::github::gh_auth_cancel,
             commands::github::gh_auth_logout,
             commands::github::gh_auth_switch,
-            commands::github::gh_repo_info,
-            commands::github::gh_pr_list,
-            commands::github::gh_pr_for_branch,
-            commands::github::gh_pr_view,
-            commands::github::gh_pr_diff,
-            commands::github::gh_pr_prefill,
-            commands::github::gh_pr_create,
-            commands::github::gh_pr_comment,
-            commands::github::gh_pr_resolve_thread,
-            commands::github::gh_pr_review,
-            commands::github::gh_pr_merge,
-            commands::github::gh_pr_close,
-            commands::github::gh_pr_reopen,
-            commands::github::gh_pr_ready,
-            commands::github::open_external,
+            commands::provider::repo_info,
+            commands::provider::pr_list,
+            commands::provider::pr_for_branch,
+            commands::provider::pr_view,
+            commands::provider::pr_diff,
+            commands::provider::pr_prefill,
+            commands::provider::pr_create,
+            commands::provider::pr_comment,
+            commands::provider::pr_resolve_thread,
+            commands::provider::pr_review,
+            commands::provider::pr_merge,
+            commands::provider::pr_close,
+            commands::provider::pr_reopen,
+            commands::provider::pr_ready,
+            commands::provider::provider_credentials,
+            commands::provider::provider_save_token,
+            commands::provider::provider_clear_token,
+            commands::provider::provider_test_token,
+            commands::provider::open_external,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

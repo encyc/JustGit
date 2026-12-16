@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { reloadCliLogs, useGithubStore } from "../../store/useGithubStore";
-import * as ghApi from "../../api/github";
+import { reloadCliLogs, usePrStore } from "../../store/usePrStore";
+import * as prApi from "../../api/provider";
 import { useI18n } from "../../i18n/useI18n";
-import type { MergeMethod } from "../../types/github";
+import type { MergeMethod } from "../../types/provider";
 
 const BLOCKING_STATUSES = new Set([
   "BEHIND",
@@ -23,8 +23,17 @@ const primaryBtn =
 
 export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
   const { t, errorText } = useI18n();
-  const { detail, refreshActivePr, loadPrs } = useGithubStore();
+  const { detail, repoInfo, refreshActivePr, loadPrs } = usePrStore();
   const [method, setMethod] = useState<MergeMethod>("squash");
+  const capabilities = repoInfo?.capabilities;
+  const availableMethods = capabilities?.mergeMethods
+    ? METHODS.filter((m) => capabilities.mergeMethods.includes(m))
+    : METHODS;
+  const activeMethod = availableMethods.includes(method)
+    ? method
+    : (availableMethods[0] ?? "merge");
+  const canDeleteBranch = capabilities?.deleteBranch ?? true;
+  const canReadyForReview = capabilities?.readyForReview ?? true;
   const [mergeDeleteBranch, setMergeDeleteBranch] = useState(false);
   const [closeDeleteBranch, setCloseDeleteBranch] = useState(false);
   const [confirm, setConfirm] = useState<"merge" | "close" | null>(null);
@@ -50,11 +59,11 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
     setError(null);
     setBusy(true);
     try {
-      await ghApi.ghPrMerge(
+      await prApi.prMerge(
         worktreePath,
         detail.number,
-        method,
-        mergeDeleteBranch,
+        activeMethod,
+        canDeleteBranch && mergeDeleteBranch,
         detail.headRefName
       );
       setConfirm(null);
@@ -71,10 +80,10 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
     setError(null);
     setBusy(true);
     try {
-      await ghApi.ghPrClose(
+      await prApi.prClose(
         worktreePath,
         detail.number,
-        closeDeleteBranch,
+        canDeleteBranch && closeDeleteBranch,
         detail.headRefName
       );
       setConfirm(null);
@@ -114,36 +123,40 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
             className={smallBtn}
             disabled={busy}
             onClick={() =>
-              void runSimple(() => ghApi.ghPrReopen(worktreePath, detail.number))
+              void runSimple(() => prApi.prReopen(worktreePath, detail.number))
             }
           >
             {t("github.reopen")}
           </button>
         </div>
       ) : detail.isDraft ? (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className={smallBtn}
-            disabled={busy}
-            onClick={() =>
-              void runSimple(() => ghApi.ghPrReady(worktreePath, detail.number))
-            }
-          >
-            {t("github.ready")}
-          </button>
-        </div>
+        canReadyForReview ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className={smallBtn}
+              disabled={busy}
+              onClick={() =>
+                void runSimple(() => prApi.prReady(worktreePath, detail.number))
+              }
+            >
+              {t("github.ready")}
+            </button>
+          </div>
+        ) : (
+          <p className="text-[11px] text-ink-dim">{t("github.draft")}</p>
+        )
       ) : (
         <>
           <div className="flex items-center gap-1.5 flex-wrap">
-            {METHODS.map((option) => (
+            {availableMethods.map((option) => (
               <button
                 key={option}
                 type="button"
-                aria-pressed={method === option}
+                aria-pressed={activeMethod === option}
                 onClick={() => setMethod(option)}
                 className={`px-2 py-1 rounded-[3px] text-[11px] transition cursor-pointer ${
-                  method === option
+                  activeMethod === option
                     ? "bg-accent text-white"
                     : "bg-elevated text-ink-muted hover:text-ink"
                 }`}
@@ -151,7 +164,7 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
                 {t(`github.merge.method.${option}`)}
               </button>
             ))}
-            {!detail.isCrossRepository && (
+            {canDeleteBranch && !detail.isCrossRepository && (
               <label className="flex items-center gap-1 text-[11px] text-ink-muted">
                 <input
                   type="checkbox"
@@ -203,11 +216,11 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
             </h3>
             <p className="text-xs text-ink-muted leading-relaxed">
               {t("github.merge.confirmBody", {
-                method: t(`github.merge.method.${method}`),
+                method: t(`github.merge.method.${activeMethod}`),
                 branch: `${detail.headRefName} → ${detail.baseRefName}`,
               })}
             </p>
-            {mergeDeleteBranch && (
+            {canDeleteBranch && mergeDeleteBranch && (
               <p className="text-[11px] text-ink-dim">
                 {t("github.merge.deleteBranch")}
               </p>
@@ -245,7 +258,7 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
             <p className="text-xs text-ink-muted leading-relaxed">
               {t("github.close.confirmBody")}
             </p>
-            {!detail.isCrossRepository && (
+            {canDeleteBranch && !detail.isCrossRepository && (
               <label className="flex items-center gap-1.5 text-[11px] text-ink-muted">
                 <input
                   type="checkbox"

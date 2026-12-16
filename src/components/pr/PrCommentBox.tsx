@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { reloadCliLogs, useGithubStore } from "../../store/useGithubStore";
-import * as ghApi from "../../api/github";
+import { reloadCliLogs, usePrStore } from "../../store/usePrStore";
+import * as prApi from "../../api/provider";
 import { useI18n } from "../../i18n/useI18n";
-import type { PrThread } from "../../types/github";
+import type { PrThread } from "../../types/provider";
 
 const taClass =
   "w-full bg-canvas border border-subtle rounded px-2 py-1 text-[11px] text-ink outline-none focus:border-lane-0";
@@ -27,7 +27,7 @@ export function InlineCommentBox({
   onDone: () => void;
 }) {
   const { t, errorText } = useI18n();
-  const refreshActivePr = useGithubStore((s) => s.refreshActivePr);
+  const refreshActivePr = usePrStore((s) => s.refreshActivePr);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export function InlineCommentBox({
     setError(null);
     setBusy(true);
     try {
-      await ghApi.ghPrComment(worktreePath, prNumber, {
+      await prApi.prComment(worktreePath, prNumber, {
         body: body.trim(),
         commitId,
         path,
@@ -100,7 +100,7 @@ export function PrThreadBlock({
   prNumber: number;
 }) {
   const { t, errorText } = useI18n();
-  const refreshActivePr = useGithubStore((s) => s.refreshActivePr);
+  const refreshActivePr = usePrStore((s) => s.refreshActivePr);
   const [replyOpen, setReplyOpen] = useState(false);
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
@@ -110,7 +110,7 @@ export function PrThreadBlock({
     setError(null);
     setBusy(true);
     try {
-      await ghApi.ghPrResolveThread(worktreePath, thread.id, !thread.isResolved);
+      await prApi.prResolveThread(worktreePath, thread.id, !thread.isResolved);
       await refreshActivePr(worktreePath);
       reloadCliLogs();
     } catch (e) {
@@ -126,7 +126,7 @@ export function PrThreadBlock({
     setError(null);
     setBusy(true);
     try {
-      await ghApi.ghPrComment(worktreePath, prNumber, {
+      await prApi.prComment(worktreePath, prNumber, {
         body: reply.trim(),
         replyToCommentId: parent,
       });

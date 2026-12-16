@@ -1,10 +1,31 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, fireEvent } from "@testing-library/react";
-import { PrFilesPane } from "../components/github/PrFilesPane";
-import { useGithubStore } from "../store/useGithubStore";
+import { PrFilesPane } from "../components/pr/PrFilesPane";
+import { usePrStore } from "../store/usePrStore";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import { dragSeparator, prDetail, textContentIs } from "./helpers";
+
+vi.mock("../api/provider", () => ({
+  repoInfo: vi.fn(),
+  prList: vi.fn(),
+  prForBranch: vi.fn(),
+  prView: vi.fn(),
+  prDiff: vi.fn(),
+  prPrefill: vi.fn(),
+  prCreate: vi.fn(),
+  prComment: vi.fn(),
+  prResolveThread: vi.fn(),
+  prReview: vi.fn(),
+  prMerge: vi.fn(),
+  prClose: vi.fn(),
+  prReopen: vi.fn(),
+  prReady: vi.fn(),
+  providerCredentials: vi.fn().mockResolvedValue([]),
+  providerSaveToken: vi.fn(),
+  providerClearToken: vi.fn(),
+  providerTestToken: vi.fn(),
+}));
 
 vi.mock("../api/github", () => ({
   ghStatus: vi.fn(),
@@ -36,13 +57,13 @@ const PATCH_WITH_TWO_FILES =
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useGithubStore.getState().reset();
+  usePrStore.getState().reset();
   useJustGitStore.setState({ settings: DEFAULT_SETTINGS });
 });
 
 describe("PrFilesPane", () => {
   it("shows the selected file's diff lines and switches files", () => {
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -60,7 +81,7 @@ describe("PrFilesPane", () => {
   });
 
   it("lets the file list be dragged and remembers its width", () => {
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -79,7 +100,7 @@ describe("PrFilesPane", () => {
   });
 
   it("explains when a file has no diff text in the patch", () => {
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -94,7 +115,7 @@ describe("PrFilesPane", () => {
 
 describe("PrFilesPane minimap", () => {
   it("renders the diff overview bar beside the PR file diff", () => {
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -109,7 +130,7 @@ describe("PrFilesPane minimap", () => {
 
 describe("PrFilesPane selection", () => {
   it("falls back to the first file when the selected path is not in the current PR", () => {
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -127,7 +148,7 @@ describe("PrFilesPane selection", () => {
     expect(screen.getByText(textContentIs("const fromB = 1;"))).toBeInTheDocument();
 
     act(() => {
-      useGithubStore.setState({
+      usePrStore.setState({
         activePrTab: 13,
         detail: prDetail({
           number: 13,

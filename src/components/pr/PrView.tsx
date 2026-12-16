@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { useGithubStore } from "../../store/useGithubStore";
-import * as ghApi from "../../api/github";
+import { usePrStore } from "../../store/usePrStore";
+import { openExternal } from "../../api/tauri";
 import { useI18n } from "../../i18n/useI18n";
 import type { DictKey } from "../../i18n";
 import { MarkdownView } from "../MarkdownView";
 import { PrFilesPane } from "./PrFilesPane";
 import { PrMergeBox } from "./PrMergeBox";
-import type { PrDetail, ReviewVerdict } from "../../types/github";
+import type { PrDetail, ReviewVerdict } from "../../types/provider";
 import { PrReviewModal } from "./PrReviewModal";
 
 type PrTab = "conversation" | "files" | "commits";
@@ -106,7 +106,7 @@ function Conversation({ detail }: { detail: PrDetail }) {
                   <button
                     type="button"
                     onClick={() => {
-                      void ghApi.openExternal(check.link!).catch(() => {});
+                      void openExternal(check.link!).catch(() => {});
                     }}
                     className="text-[10px] text-lane-0 hover:underline cursor-pointer"
                   >
@@ -153,8 +153,16 @@ export function PrView({ worktreePath }: { worktreePath: string }) {
     detail,
     detailLoading,
     detailError,
+    repoInfo,
     openPr,
-  } = useGithubStore();
+  } = usePrStore();
+  const canReviews = repoInfo?.capabilities?.reviews ?? true;
+  const openLabelKey =
+    repoInfo?.provider === "gitee"
+      ? "providers.openOnGitee"
+      : repoInfo?.provider === "gitlab"
+        ? "providers.openOnGitlab"
+        : "github.openOnGithub";
   const [tab, setTab] = useState<PrTab>("conversation");
   const [reviewVerdict, setReviewVerdict] = useState<ReviewVerdict | null>(null);
 
@@ -229,30 +237,32 @@ export function PrView({ worktreePath }: { worktreePath: string }) {
             type="button"
             className="ml-auto shrink-0 px-2 py-1 rounded-[3px] text-[11px] bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
             onClick={() => {
-              void ghApi.openExternal(detail.url).catch(() => {});
+              void openExternal(detail.url).catch(() => {});
             }}
           >
-            {t("github.openOnGithub")}
+            {t(openLabelKey)}
           </button>
         </div>
         <div className="flex items-center gap-1.5">
           <span className="text-[11px] text-ink-dim truncate">
             {`${detail.author} · ${detail.headRefName} → ${detail.baseRefName}`}
           </span>
-          <div className="ml-auto flex items-center gap-1 shrink-0">
-            {(["comment", "approve", "requestChanges"] as ReviewVerdict[]).map(
-              (verdict) => (
-                <button
-                  key={verdict}
-                  type="button"
-                  onClick={() => setReviewVerdict(verdict)}
-                  className="px-2 py-1 rounded-[3px] text-[11px] bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
-                >
-                  {t(`github.review.${verdict}`)}
-                </button>
-              )
-            )}
-          </div>
+          {canReviews && (
+            <div className="ml-auto flex items-center gap-1 shrink-0">
+              {(["comment", "approve", "requestChanges"] as ReviewVerdict[]).map(
+                (verdict) => (
+                  <button
+                    key={verdict}
+                    type="button"
+                    onClick={() => setReviewVerdict(verdict)}
+                    className="px-2 py-1 rounded-[3px] text-[11px] bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
+                  >
+                    {t(`github.review.${verdict}`)}
+                  </button>
+                )
+              )}
+            </div>
+          )}
         </div>
       </div>
 

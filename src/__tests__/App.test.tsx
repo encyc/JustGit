@@ -8,10 +8,31 @@ import {
   defaultPaneWidths,
 } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
-import * as ghApi from "../api/github";
-import { useGithubStore } from "../store/useGithubStore";
+import * as prApi from "../api/provider";
+import { usePrStore } from "../store/usePrStore";
 import { prSummary } from "./helpers";
 import type { RepoSnapshot } from "../types/git";
+
+vi.mock("../api/provider", () => ({
+  repoInfo: vi.fn(),
+  prList: vi.fn(),
+  prForBranch: vi.fn(),
+  prView: vi.fn(),
+  prDiff: vi.fn(),
+  prPrefill: vi.fn(),
+  prCreate: vi.fn(),
+  prComment: vi.fn(),
+  prResolveThread: vi.fn(),
+  prReview: vi.fn(),
+  prMerge: vi.fn(),
+  prClose: vi.fn(),
+  prReopen: vi.fn(),
+  prReady: vi.fn(),
+  providerCredentials: vi.fn().mockResolvedValue([]),
+  providerSaveToken: vi.fn(),
+  providerClearToken: vi.fn(),
+  providerTestToken: vi.fn(),
+}));
 
 vi.mock("../api/github", () => ({
   ghStatus: vi.fn(),
@@ -129,9 +150,9 @@ beforeEach(() => {
   });
   vi.mocked(tauriApi.fetchDiff).mockResolvedValue("+hello");
   vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
-  useGithubStore.getState().reset();
-  vi.mocked(ghApi.ghRepoInfo).mockRejectedValue({ code: "gh_not_github_repo" });
-  vi.mocked(ghApi.ghPrForBranch).mockResolvedValue(null);
+  usePrStore.getState().reset();
+  vi.mocked(prApi.repoInfo).mockRejectedValue({ code: "gh_not_github_repo" });
+  vi.mocked(prApi.prForBranch).mockResolvedValue(null);
   vi.mocked(tauriApi.getConflicts).mockResolvedValue([]);
   vi.mocked(tauriApi.fetchCommitFiles).mockResolvedValue([]);
   vi.mocked(tauriApi.getSettings).mockImplementation(async () => {
@@ -394,7 +415,7 @@ describe("App shell", () => {
   });
 
   it("shows the current branch PR summary in the status bar", async () => {
-    vi.mocked(ghApi.ghPrForBranch).mockResolvedValue(prSummary({ number: 12 }));
+    vi.mocked(prApi.prForBranch).mockResolvedValue(prSummary({ number: 12 }));
     useJustGitStore.setState({
       activeView: "workspace",
       repoPath: "/Users/mac/JustGit",

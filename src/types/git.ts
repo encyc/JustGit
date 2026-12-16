@@ -46,7 +46,7 @@ export type MergeStrategy = "ffOnly" | "noFf" | "squash";
 export type Reversibility = "safe" | "recoverableViaReflog" | "destructive";
 
 export type OperationKind =
-  | { type: "commit"; files: string[]; message: string }
+  | { type: "commit"; files: string[]; message: string; amend?: boolean }
   | { type: "branchCreate"; name: string; startPoint: string }
   | { type: "branchSwitch"; branch: string }
   | { type: "branchDelete"; branch: string; force: boolean }

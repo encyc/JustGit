@@ -42,23 +42,55 @@ fn flag(f: &str, meaning: Message) -> FlagExplanation {
 pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
     let argv = invocations(op);
     match &op.kind {
-        OperationKind::Commit { files, .. } => OperationExplanation {
-            title: msg("cli.commit.title").param("count", files.len()),
-            consequence: msg("cli.commit.consequence"),
-            reversibility: Reversibility::Safe,
-            commands: vec![
-                spec(
-                    &argv[0],
-                    msg("cli.commit.addSummary"),
-                    vec![flag("--", msg("cli.commit.addFlagSep"))],
-                ),
-                spec(
-                    &argv[1],
-                    msg("cli.commit.commitSummary"),
-                    vec![flag("-m", msg("cli.commit.flagM"))],
-                ),
-            ],
-        },
+        OperationKind::Commit { files, amend, .. } => {
+            if *amend {
+                let mut commands = Vec::new();
+                if !files.is_empty() {
+                    commands.push(spec(
+                        &argv[0],
+                        msg("cli.commit.addSummary"),
+                        vec![flag("--", msg("cli.commit.addFlagSep"))],
+                    ));
+                }
+                let amend_cmd = if files.is_empty() { &argv[0] } else { &argv[1] };
+                commands.push(spec(
+                    amend_cmd,
+                    msg("cli.commit.amendSummary"),
+                    vec![
+                        flag("--amend", msg("cli.commit.flagAmend")),
+                        flag("-m", msg("cli.commit.flagM")),
+                    ],
+                ));
+                OperationExplanation {
+                    title: if files.is_empty() {
+                        msg("cli.commit.amendRewordTitle")
+                    } else {
+                        msg("cli.commit.amendTitle").param("count", files.len())
+                    },
+                    consequence: msg("cli.commit.amendConsequence"),
+                    reversibility: Reversibility::RecoverableViaReflog,
+                    commands,
+                }
+            } else {
+                OperationExplanation {
+                    title: msg("cli.commit.title").param("count", files.len()),
+                    consequence: msg("cli.commit.consequence"),
+                    reversibility: Reversibility::Safe,
+                    commands: vec![
+                        spec(
+                            &argv[0],
+                            msg("cli.commit.addSummary"),
+                            vec![flag("--", msg("cli.commit.addFlagSep"))],
+                        ),
+                        spec(
+                            &argv[1],
+                            msg("cli.commit.commitSummary"),
+                            vec![flag("-m", msg("cli.commit.flagM"))],
+                        ),
+                    ],
+                }
+            }
+        }
         OperationKind::BranchCreate { name, start_point } => OperationExplanation {
             title: msg("cli.branchCreate.title").param("name", name),
             consequence: msg("cli.branchCreate.consequence")
@@ -453,6 +485,17 @@ mod tests {
             OperationKind::Commit {
                 files: vec!["src/a.ts".into(), "src/b.ts".into()],
                 message: "feat: x".into(),
+                amend: false,
+            },
+            OperationKind::Commit {
+                files: vec!["src/a.ts".into()],
+                message: "feat: amend x".into(),
+                amend: true,
+            },
+            OperationKind::Commit {
+                files: vec![],
+                message: "feat: reword x".into(),
+                amend: true,
             },
             OperationKind::BranchCreate {
                 name: "feat/b".into(),

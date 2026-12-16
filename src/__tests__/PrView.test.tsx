@@ -1,13 +1,37 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { PrView } from "../components/github/PrView";
+import { PrView } from "../components/pr/PrView";
 import { WorkspaceTabs } from "../components/WorkspaceTabs";
-import { useGithubStore } from "../store/useGithubStore";
+import { usePrStore } from "../store/usePrStore";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
-import * as ghApi from "../api/github";
+import * as tauriApi from "../api/tauri";
+import * as prApi from "../api/provider";
 import { prDetail } from "./helpers";
 import type { RepoSnapshot } from "../types/git";
+
+vi.mock("../api/provider", () => ({
+  repoInfo: vi.fn(),
+  prList: vi.fn(),
+  prForBranch: vi.fn(),
+  prView: vi.fn(),
+  prDiff: vi.fn(),
+  prPrefill: vi.fn(),
+  prCreate: vi.fn(),
+  prComment: vi.fn(),
+  prResolveThread: vi.fn(),
+  prReview: vi.fn(),
+  prMerge: vi.fn(),
+  prClose: vi.fn(),
+  prReopen: vi.fn(),
+  prReady: vi.fn(),
+  providerCredentials: vi.fn().mockResolvedValue([]),
+  providerSaveToken: vi.fn(),
+  providerClearToken: vi.fn(),
+  providerTestToken: vi.fn(),
+}));
+
+vi.mock("../api/tauri", () => ({ openExternal: vi.fn() }));
 
 vi.mock("../api/github", () => ({
   ghStatus: vi.fn(),
@@ -54,21 +78,21 @@ const snapshot: RepoSnapshot = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useGithubStore.getState().reset();
+  usePrStore.getState().reset();
   useJustGitStore.setState({
     snapshot,
     repoPath: "/repo",
     activeWorktreePath: "/repo",
     settings: DEFAULT_SETTINGS,
   });
-  vi.mocked(ghApi.openExternal).mockResolvedValue(undefined);
-  vi.mocked(ghApi.ghPrView).mockResolvedValue(prDetail({ number: 12 }));
-  vi.mocked(ghApi.ghPrDiff).mockResolvedValue("");
+  vi.mocked(tauriApi.openExternal).mockResolvedValue(undefined);
+  vi.mocked(prApi.prView).mockResolvedValue(prDetail({ number: 12 }));
+  vi.mocked(prApi.prDiff).mockResolvedValue("");
 });
 
 describe("PrView", () => {
   it("shows the PR header and switches between conversation and commits", () => {
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       openPrTabs: [12],
       detail: prDetail({
@@ -90,13 +114,13 @@ describe("PrView", () => {
     fireEvent.click(screen.getByRole("tab", { name: /提交/ }));
     expect(screen.getByText("feat: add login form")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "在 GitHub 打开" }));
-    expect(ghApi.openExternal).toHaveBeenCalledWith(
+    expect(tauriApi.openExternal).toHaveBeenCalledWith(
       "https://github.com/o/r/pull/12"
     );
   });
 
   it("renders the description and the timeline comments as markdown", () => {
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       openPrTabs: [12],
       detail: prDetail({
@@ -114,7 +138,7 @@ describe("PrView", () => {
 
 describe("WorkspaceTabs", () => {
   it("switches between the workspace tab and a PR tab", () => {
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       openPrTabs: [12],
       detail: prDetail({ number: 12, title: "Add login" }),
@@ -127,39 +151,39 @@ describe("WorkspaceTabs", () => {
     expect(screen.getByTestId("workspace-content")).toBeInTheDocument();
     expect(screen.getByText("#12 Add login")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "工作区" }));
-    expect(useGithubStore.getState().activePrTab).toBeNull();
+    expect(usePrStore.getState().activePrTab).toBeNull();
   });
 
   it("closes a PR tab from the tab strip", () => {
-    useGithubStore.setState({ activePrTab: null, openPrTabs: [12] });
+    usePrStore.setState({ activePrTab: null, openPrTabs: [12] });
     render(
       <WorkspaceTabs worktreePath="/repo">
         <div>ws</div>
       </WorkspaceTabs>
     );
     fireEvent.click(screen.getByRole("button", { name: "关闭 PR #12" }));
-    expect(useGithubStore.getState().openPrTabs).toEqual([]);
+    expect(usePrStore.getState().openPrTabs).toEqual([]);
   });
 });
 
 describe("PrView detail errors", () => {
   it("shows the error with a retry button that reloads the PR", async () => {
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       openPrTabs: [12],
       detail: null,
       detailError: { code: "gh_command_failed", detail: "network down" },
       detailLoading: false,
     });
-    vi.mocked(ghApi.ghPrView).mockResolvedValue(
+    vi.mocked(prApi.prView).mockResolvedValue(
       prDetail({ number: 12, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" })
     );
-    vi.mocked(ghApi.ghPrDiff).mockResolvedValue("");
+    vi.mocked(prApi.prDiff).mockResolvedValue("");
     render(<PrView worktreePath="/repo" />);
     expect(screen.getByTestId("pr-detail-error")).toHaveTextContent("network down");
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() =>
-      expect(ghApi.ghPrView).toHaveBeenCalledWith("/repo", 12)
+      expect(prApi.prView).toHaveBeenCalledWith("/repo", 12)
     );
     expect(
       await screen.findByRole("heading", { name: /#12/ })

@@ -86,14 +86,27 @@ pub fn amend_message(no_commit: bool, message: Option<&str>) -> Option<String> {
 /// Each inner `Vec` is one `git` invocation without the leading `git` program.
 pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
     match &op.kind {
-        OperationKind::Commit { files, message } => vec![
-            with_paths(s(&["add"]), files),
-            {
-                let mut args = s(&["commit", "--only", "-m"]);
-                args.push(message.clone());
-                with_paths(args, files)
-            },
-        ],
+        OperationKind::Commit {
+            files,
+            message,
+            amend,
+        } => {
+            let mut commit_args = s(&["commit"]);
+            if *amend {
+                commit_args.push("--amend".into());
+            }
+            commit_args.push("--only".into());
+            commit_args.push("-m".into());
+            commit_args.push(message.clone());
+            if *amend && files.is_empty() {
+                vec![commit_args]
+            } else {
+                vec![
+                    with_paths(s(&["add"]), files),
+                    with_paths(commit_args, files),
+                ]
+            }
+        }
         OperationKind::BranchCreate { name, start_point } => {
             vec![s(&["branch", name.as_str(), start_point.as_str()])]
         }

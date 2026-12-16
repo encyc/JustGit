@@ -1,6 +1,6 @@
 import { fireEvent } from "@testing-library/react";
 import type { ExecutionSnapshot, PlanOutcome, RepoSnapshot } from "../types/git";
-import type { PrDetail, PrPrefill, PrSummary } from "../types/github";
+import type { PrDetail, PrPrefill, PrSummary } from "../types/provider";
 
 /** Smallest RepoSnapshot a write outcome can carry in tests. */
 export function emptySnapshot(repoPath = "/repo"): RepoSnapshot {

@@ -194,8 +194,12 @@ impl SimulationEngine {
         let odb_envs = odb.envs();
 
         match &op.kind {
-            OperationKind::Commit { files, message } => {
-                if files.is_empty() {
+            OperationKind::Commit {
+                files,
+                message,
+                amend,
+            } => {
+                if !*amend && files.is_empty() {
                     return Ok(invalid_step(op, explanation, msg("sim.commit.noFiles")));
                 }
                 if message.trim().is_empty() {
@@ -207,13 +211,16 @@ impl SimulationEngine {
                 let Some(branch) = wt.branch.clone() else {
                     return Ok(invalid_step(op, explanation, msg("sim.commit.detached")));
                 };
-                let parent_oid = state.head_of(&branch).cloned();
+                let head_oid = state.head_of(&branch).cloned();
+                if *amend && head_oid.is_none() {
+                    return Ok(invalid_step(op, explanation, msg("sim.commit.noHeadToAmend")));
+                }
 
                 let tmp_index = odb.scratch_path(&format!("index_{}", idx));
                 let tmp_index_str = tmp_index.to_str().unwrap_or("");
                 let envs = [odb_envs[0], odb_envs[1], ("GIT_INDEX_FILE", tmp_index_str)];
 
-                if let Some(ref p) = parent_oid {
+                if let Some(ref p) = head_oid {
                     self.adapter.run(repo_path, &["read-tree", p], &envs)?;
                 }
 
@@ -245,9 +252,26 @@ impl SimulationEngine {
                     }
                 }
 
+                let parents: Vec<String> = if *amend {
+                    let head = head_oid.as_deref().unwrap_or("");
+                    let rev_out = self.adapter.run(
+                        repo_path,
+                        &["rev-list", "--parents", "-n", "1", head],
+                        &odb_envs,
+                    )?;
+                    rev_out
+                        .stdout
+                        .split_whitespace()
+                        .skip(1)
+                        .map(String::from)
+                        .collect()
+                } else {
+                    head_oid.into_iter().collect()
+                };
+
                 let tree_oid = self.adapter.run(repo_path, &["write-tree"], &envs)?.stdout.trim().to_string();
                 let mut commit_args = vec!["commit-tree", &tree_oid, "-m", message];
-                if let Some(ref p) = parent_oid {
+                for p in &parents {
                     commit_args.push("-p");
                     commit_args.push(p);
                 }
@@ -259,16 +283,26 @@ impl SimulationEngine {
                 virtual_commits.push(VirtualCommitNode {
                     hash: new_oid.clone(),
                     short_hash,
-                    parents: parent_oid.into_iter().collect(),
+                    parents,
                     message: message.clone(),
                     branch,
                     step_id: op.id.clone(),
                 });
 
+                let sim_msg = if *amend {
+                    if files.is_empty() {
+                        msg("sim.commit.amendedReword")
+                    } else {
+                        msg("sim.commit.amended").param("count", files.len())
+                    }
+                } else {
+                    msg("sim.commit.created").param("count", files.len())
+                };
+
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
-                    message: msg("sim.commit.created").param("count", files.len()),
+                    message: sim_msg,
                     warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary,
@@ -1236,6 +1270,7 @@ mod tests {
                 kind: OperationKind::Commit {
                     files: vec!["notes.txt".into()],
                     message: "wip notes".into(),
+                    amend: false,
                 },
             },
             GitOperation {
@@ -1346,6 +1381,7 @@ mod tests {
                         kind: OperationKind::Commit {
                             files: vec!["dirty.txt".into()],
                             message: "save dirty".into(),
+                            amend: false,
                         },
                     },
                     GitOperation {

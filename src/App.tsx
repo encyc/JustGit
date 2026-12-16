@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { AlertOctagon, CheckCircle2, GitBranch } from "lucide-react";
-import { useGithubStore } from "./store/useGithubStore";
+import { usePrStore } from "./store/usePrStore";
 import type { RepoChangedEvent } from "./types/git";
 import { baseName } from "./utils/paths";
 import { useI18n } from "./i18n/useI18n";
@@ -27,7 +27,7 @@ import { CherryPickResultDialog } from "./components/CherryPickResultDialog";
 function StatusBar() {
   const { snapshot, activeWorktreePath, planQueue, settings, gitVersion } =
     useJustGitStore();
-  const branchPr = useGithubStore((s) => s.branchPr);
+  const branchPr = usePrStore((s) => s.branchPr);
   const { t } = useI18n();
   const prChecks = branchPr?.checksSummary;
   const prChecksMark = !prChecks || prChecks.total === 0
@@ -156,13 +156,13 @@ export default function App() {
   useEffect(() => {
     const worktreePath = worktreePathForPr ?? repoPathForPr;
     if (worktreePath) {
-      useGithubStore.getState().syncWorktree(worktreePath);
+      usePrStore.getState().syncWorktree(worktreePath);
     }
     if (!worktreePath || activeView !== "workspace") {
-      void useGithubStore.getState().loadBranchPr("", null);
+      void usePrStore.getState().loadBranchPr("", null);
       return;
     }
-    void useGithubStore.getState().loadBranchPr(worktreePath, branchForPr);
+    void usePrStore.getState().loadBranchPr(worktreePath, branchForPr);
   }, [worktreePathForPr, repoPathForPr, activeView, branchForPr, headForPr]);
 
   useEffect(() => {
@@ -277,7 +277,7 @@ export default function App() {
                     }}
                     onOpenSettings={() => setSettingsOpen(true)}
                     onOpenGithubSettings={() => {
-                      setSettingsTab("github");
+                      setSettingsTab("providers");
                       setSettingsOpen(true);
                     }}
                   />

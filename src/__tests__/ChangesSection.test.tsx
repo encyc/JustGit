@@ -215,4 +215,41 @@ describe("ChangesSection", () => {
     render(<ChangesSection />);
     expect(screen.getByText("工作区干净，没有未提交改动。")).toBeInTheDocument();
   });
+
+  it("supports amending the latest commit and prefills the HEAD message", () => {
+    const snap = makeSnapshot([
+      { path: "BotPage.tsx", indexStatus: ".", worktreeStatus: "M", untracked: false, unmerged: false },
+    ]);
+    snap.commits = [
+      {
+        hash: "aaa1111",
+        shortHash: "aaa1111",
+        parents: [],
+        message: "feat: initial bot page",
+        author: "Dev",
+        date: "2026-12-16",
+        refs: ["HEAD -> main"],
+      },
+    ];
+    useJustGitStore.setState({ snapshot: snap });
+
+    render(<ChangesSection />);
+    fireEvent.click(screen.getByLabelText("选择 BotPage.tsx"));
+    const amendCheckbox = screen.getByLabelText("追加到最新提交 (Amend)");
+    fireEvent.click(amendCheckbox);
+
+    const input = screen.getByPlaceholderText(/消息/) as HTMLInputElement;
+    expect(input.value).toBe("feat: initial bot page");
+    expect(screen.getByRole("button", { name: "Amend 到 main" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("加入计划"));
+    const queue = useJustGitStore.getState().planQueue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].kind).toEqual({
+      type: "commit",
+      files: ["BotPage.tsx"],
+      message: "feat: initial bot page",
+      amend: true,
+    });
+  });
 });

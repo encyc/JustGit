@@ -70,6 +70,7 @@ export function ChangesSection() {
   const [open, setOpen] = useState(true);
   const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
   const [message, setMessage] = useState("");
+  const [amend, setAmend] = useState(false);
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
   const [stagedOpen, setStagedOpen] = useState(true);
   const [unstagedOpen, setUnstagedOpen] = useState(true);
@@ -80,10 +81,23 @@ export function ChangesSection() {
     close: closeContextMenu,
   } = useContextMenu();
 
+  const headOid = snapshot?.activeStatus.headOid ?? null;
+  const headCommit = useMemo(
+    () =>
+      headOid
+        ? snapshot?.commits.find((c) => c.hash === headOid)
+        : undefined,
+    [headOid, snapshot?.commits]
+  );
+
   useEffect(() => {
     setSelectedFiles(preSelectedFiles(files));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeWorktreePath, snapshot?.activeStatus.headOid, filesKey]);
+
+  useEffect(() => {
+    setAmend(false);
+  }, [activeWorktreePath, headOid]);
 
   useEffect(() => {
     if (files.length === 0) setMessage("");
@@ -104,7 +118,18 @@ export function ChangesSection() {
   );
 
   const canCommit =
-    !!activeWorktreePath && selectedFiles.length > 0 && message.trim().length > 0;
+    !!activeWorktreePath &&
+    message.trim().length > 0 &&
+    (selectedFiles.length > 0 || (amend && !!headOid));
+
+  const handleToggleAmend = (next: boolean) => {
+    setAmend(next);
+    if (next && message.trim() === "" && headCommit?.message) {
+      setMessage(headCommit.message);
+    } else if (!next && headCommit?.message && message === headCommit.message) {
+      setMessage("");
+    }
+  };
 
   const runFileOperation = async (kind: OperationKind) => {
     if (!activeWorktreePath) return;
@@ -165,6 +190,7 @@ export function ChangesSection() {
       type: "commit" as const,
       files: [...selectedFiles],
       message: message.trim(),
+      ...(amend ? { amend: true } : {}),
     },
   });
 
@@ -172,6 +198,7 @@ export function ChangesSection() {
     if (!canCommit) return;
     addOperation(buildOp());
     setMessage("");
+    setAmend(false);
   };
 
   const handleCommit = async () => {
@@ -179,6 +206,7 @@ export function ChangesSection() {
     await executeNow(buildOp());
     if (useJustGitStore.getState().execution?.state === "completed") {
       setMessage("");
+      setAmend(false);
     }
   };
 
@@ -419,6 +447,18 @@ export function ChangesSection() {
                   placeholder={t("changes.messagePlaceholder", { branch })}
                   className="w-full h-[24px] bg-canvas border border-subtle focus:border-accent rounded-[2px] px-2 text-xs text-ink placeholder:text-ink-dim outline-none"
                 />
+                <label className="flex items-center gap-1.5 text-[11px] text-ink-muted select-none cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={amend}
+                    disabled={!headOid}
+                    onChange={(e) => handleToggleAmend(e.target.checked)}
+                    className="accent-accent rounded-[2px] cursor-pointer disabled:opacity-40"
+                  />
+                  <span className={!headOid ? "opacity-40" : ""}>
+                    {t("changes.amend")}
+                  </span>
+                </label>
                 <div className="flex items-center gap-1">
                   <button
                     onClick={() => void handleCommit()}
@@ -427,7 +467,9 @@ export function ChangesSection() {
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span className="truncate">
-                      {t("changes.commit", { branch })}
+                      {amend
+                        ? t("changes.amendCommit", { branch })
+                        : t("changes.commit", { branch })}
                     </span>
                   </button>
                   <button

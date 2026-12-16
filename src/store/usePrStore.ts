@@ -1,14 +1,15 @@
 import { create } from "zustand";
 import { useJustGitStore } from "./useJustGitStore";
+import * as prerefApi from "../api/provider";
 import * as ghApi from "../api/github";
 import type { ApiError } from "../types/git";
 import type {
-  GhRepoInfo,
   GhStatus,
   PrDetail,
   PrFilter,
   PrSummary,
-} from "../types/github";
+  RepoInfo,
+} from "../types/provider";
 
 function toApiError(error: unknown): ApiError {
   if (typeof error === "object" && error !== null && "code" in error) {
@@ -17,12 +18,12 @@ function toApiError(error: unknown): ApiError {
   return { code: "gh_command_failed", detail: String(error) };
 }
 
-export interface GithubState {
+export interface PrState {
   loadedWorktree: string | null;
   status: GhStatus | null;
   statusLoading: boolean;
   statusError: ApiError | null;
-  repoInfo: GhRepoInfo | null;
+  repoInfo: RepoInfo | null;
   repoError: ApiError | null;
   prs: PrSummary[];
   prFilter: PrFilter;
@@ -53,7 +54,7 @@ const initialState = {
   status: null as GhStatus | null,
   statusLoading: false,
   statusError: null as ApiError | null,
-  repoInfo: null as GhRepoInfo | null,
+  repoInfo: null as RepoInfo | null,
   repoError: null as ApiError | null,
   prs: [] as PrSummary[],
   prFilter: "open" as PrFilter,
@@ -69,7 +70,7 @@ const initialState = {
   diffText: null as string | null,
 };
 
-export const useGithubStore = create<GithubState>((set, get) => ({
+export const usePrStore = create<PrState>((set, get) => ({
   ...initialState,
 
   syncWorktree: (worktreePath) => {
@@ -95,7 +96,7 @@ export const useGithubStore = create<GithubState>((set, get) => ({
   loadPrs: async (worktreePath) => {
     set({ prsLoading: true, repoError: null, listError: null });
     try {
-      const repoInfo = await ghApi.ghRepoInfo(worktreePath);
+      const repoInfo = await prerefApi.repoInfo(worktreePath);
       set({ repoInfo });
     } catch (error) {
       set({
@@ -107,7 +108,7 @@ export const useGithubStore = create<GithubState>((set, get) => ({
       return;
     }
     try {
-      const prs = (await ghApi.ghPrList(worktreePath, get().prFilter)) ?? [];
+      const prs = (await prerefApi.prList(worktreePath, get().prFilter)) ?? [];
       set({ prs, prsLoading: false });
     } catch (error) {
       set({ listError: toApiError(error), prs: [], prsLoading: false });
@@ -125,7 +126,7 @@ export const useGithubStore = create<GithubState>((set, get) => ({
       return;
     }
     try {
-      const pr = (await ghApi.ghPrForBranch(worktreePath, branch)) ?? null;
+      const pr = (await prerefApi.prForBranch(worktreePath, branch)) ?? null;
       set({ branchPr: pr, branchPrBranch: branch });
     } catch {
       set({ branchPr: null, branchPrBranch: branch });
@@ -149,8 +150,8 @@ export const useGithubStore = create<GithubState>((set, get) => ({
     });
     try {
       const [detail, diffText] = await Promise.all([
-        ghApi.ghPrView(worktreePath, number),
-        ghApi.ghPrDiff(worktreePath, number),
+        prerefApi.prView(worktreePath, number),
+        prerefApi.prDiff(worktreePath, number),
       ]);
       if (get().activePrTab !== number) return;
       set({ detail, diffText, detailLoading: false });
@@ -169,8 +170,8 @@ export const useGithubStore = create<GithubState>((set, get) => ({
     if (number == null) return;
     try {
       const [detail, diffText] = await Promise.all([
-        ghApi.ghPrView(worktreePath, number),
-        ghApi.ghPrDiff(worktreePath, number),
+        prerefApi.prView(worktreePath, number),
+        prerefApi.prDiff(worktreePath, number),
       ]);
       if (get().activePrTab !== number) return;
       set({ detail, diffText, detailError: null, detailLoading: false });

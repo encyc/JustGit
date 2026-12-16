@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { reloadCliLogs, useGithubStore } from "../../store/useGithubStore";
-import * as ghApi from "../../api/github";
+import { reloadCliLogs, usePrStore } from "../../store/usePrStore";
+import * as prApi from "../../api/provider";
 import { useI18n } from "../../i18n/useI18n";
 
 export function PrCreateModal({
@@ -13,7 +13,8 @@ export function PrCreateModal({
   onClose: () => void;
 }) {
   const { t, errorText } = useI18n();
-  const { openPr, loadPrs } = useGithubStore();
+  const { openPr, loadPrs, repoInfo } = usePrStore();
+  const canDraft = repoInfo?.capabilities?.draft ?? true;
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,8 +31,8 @@ export function PrCreateModal({
     let cancelled = false;
     setLoading(true);
     setPrefillFailed(false);
-    void ghApi
-      .ghPrPrefill(worktreePath, branch)
+    void prApi
+      .prPrefill(worktreePath, branch)
       .then((prefill) => {
         if (cancelled) return;
         setTitle(prefill.title);
@@ -61,7 +62,7 @@ export function PrCreateModal({
     setError(null);
     setSubmitting(true);
     try {
-      const created = await ghApi.ghPrCreate(worktreePath, {
+      const created = await prApi.prCreate(worktreePath, {
         base,
         head: branch,
         title,
@@ -134,14 +135,16 @@ export function PrCreateModal({
               />
             </label>
 
-            <label className="flex items-center gap-2 text-xs text-ink-muted">
-              <input
-                type="checkbox"
-                checked={draft}
-                onChange={(e) => setDraft(e.target.checked)}
-              />
-              <span>{t("github.createDraft")}</span>
-            </label>
+            {canDraft && (
+              <label className="flex items-center gap-2 text-xs text-ink-muted">
+                <input
+                  type="checkbox"
+                  checked={draft}
+                  onChange={(e) => setDraft(e.target.checked)}
+                />
+                <span>{t("github.createDraft")}</span>
+              </label>
+            )}
 
             {!headPushed && (
               <p className="text-[11px] text-warn">{t("github.needPush")}</p>

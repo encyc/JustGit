@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { reloadCliLogs, useGithubStore } from "../../store/useGithubStore";
+import { reloadCliLogs } from "../../store/usePrStore";
+import { usePrStore } from "../../store/usePrStore";
 import * as ghApi from "../../api/github";
+import { openExternal } from "../../api/tauri";
 import { useI18n } from "../../i18n/useI18n";
 import type { DictKey } from "../../i18n";
 
@@ -9,7 +11,7 @@ const MIN_REQUIRED = "2.40.0";
 
 export function GithubAuthPanel() {
   const { t, errorText } = useI18n();
-  const { status, statusLoading, statusError, loadStatus } = useGithubStore();
+  const { status, statusLoading, statusError, loadStatus } = usePrStore();
   const [loginCode, setLoginCode] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
   const [busyAccount, setBusyAccount] = useState<string | null>(null);
@@ -32,7 +34,7 @@ export function GithubAuthPanel() {
         setLoginCode(payload.code);
         setCopied(null);
         const host = payload.host || "github.com";
-        void ghApi.openExternal(`https://${host}/login/device`).catch(() => {});
+        void openExternal(`https://${host}/login/device`).catch(() => {});
       })
       .then((fn) => {
         if (cancelled) fn();

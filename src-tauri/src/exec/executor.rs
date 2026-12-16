@@ -538,24 +538,39 @@ impl PlanExecutor {
     ) -> Result<StepOutcome, ExecError> {
         let argv = invocations(op);
         match &op.kind {
-            OperationKind::Commit { .. } => {
+            OperationKind::Commit { files, amend, .. } => {
                 let pre_head = self.current_head(&op.worktree_path);
-                self.run_logged(
-                    &op.worktree_path,
-                    "commit",
-                    msg("exec.log.stageFiles"),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                self.run_logged(
-                    &op.worktree_path,
-                    "commit",
-                    msg("exec.log.commit"),
-                    &args_of(&argv, 1),
-                    &[],
-                    false,
-                )?;
+                if *amend && files.is_empty() {
+                    self.run_logged(
+                        &op.worktree_path,
+                        "commit",
+                        msg("exec.log.amendCommit"),
+                        &args_of(&argv, 0),
+                        &[],
+                        false,
+                    )?;
+                } else {
+                    self.run_logged(
+                        &op.worktree_path,
+                        "commit",
+                        msg("exec.log.stageFiles"),
+                        &args_of(&argv, 0),
+                        &[],
+                        false,
+                    )?;
+                    self.run_logged(
+                        &op.worktree_path,
+                        "commit",
+                        msg(if *amend {
+                            "exec.log.amendCommit"
+                        } else {
+                            "exec.log.commit"
+                        }),
+                        &args_of(&argv, 1),
+                        &[],
+                        false,
+                    )?;
+                }
                 journal.undo_records.push(StepUndoRecord {
                     op_id: op.id.clone(),
                     worktree_path: op.worktree_path.clone(),
@@ -1530,6 +1545,7 @@ mod tests {
                 kind: OperationKind::Commit {
                     files: vec!["notes.txt".into()],
                     message: "wip".into(),
+                    amend: false,
                 },
             },
             GitOperation {
@@ -1707,6 +1723,7 @@ mod tests {
                     kind: OperationKind::Commit {
                         files: vec!["sel.txt".into()],
                         message: "only sel".into(),
+                        amend: false,
                     },
                 }],
             )
@@ -1720,6 +1737,63 @@ mod tests {
             .stdout;
         assert!(committed_files.contains("sel.txt"));
         assert!(!committed_files.contains("ext.txt"));
+    }
+
+    #[tokio::test]
+    async fn amend_commit_merges_selected_file_into_head_without_touching_other_staged_files() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+
+        std::fs::write(dir.join("base.txt"), "base\n").unwrap();
+        adapter.run(&dir, &["add", "base.txt"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "feat: base"], &[]).unwrap();
+
+        std::fs::write(dir.join("BotPage.tsx"), "export const x = 1;\n").unwrap();
+        std::fs::write(dir.join("other.txt"), "staged\n").unwrap();
+        adapter.run(&dir, &["add", "other.txt"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Commit {
+                        files: vec!["BotPage.tsx".into()],
+                        message: "feat: base + bot".into(),
+                        amend: true,
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+
+        let count = adapter
+            .run(&dir, &["rev-list", "--count", "HEAD"], &[])
+            .unwrap()
+            .stdout;
+        assert_eq!(count.trim(), "1");
+
+        let committed_files = adapter
+            .run(&dir, &["show", "--name-only", "--format=%s", "HEAD"], &[])
+            .unwrap()
+            .stdout;
+        assert!(committed_files.contains("feat: base + bot"));
+        assert!(committed_files.contains("base.txt"));
+        assert!(committed_files.contains("BotPage.tsx"));
+        assert!(!committed_files.contains("other.txt"));
     }
 
     #[tokio::test]

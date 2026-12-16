@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { ListChecks, X } from "lucide-react";
-import { useGithubStore } from "../store/useGithubStore";
+import { usePrStore } from "../store/usePrStore";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
-import { PrView } from "./github/PrView";
+import { PrView } from "./pr/PrView";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import { SidebarToggle } from "./SidebarToggle";
 
@@ -16,7 +16,7 @@ export function WorkspaceTabs({
 }) {
   const { t } = useI18n();
   const { openPrTabs, activePrTab, closePrTab, setActivePrTab } =
-    useGithubStore();
+    usePrStore();
   const { sidebarOpen, planSidebarOpen, planQueue, setPlanSidebarOpen } =
     useJustGitStore();
   const showingWorkspace = activePrTab === null;

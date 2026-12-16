@@ -6,7 +6,7 @@ import { SettingsModal, type SettingsTab } from "../components/settings/Settings
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import * as ghApi from "../api/github";
-import { useGithubStore } from "../store/useGithubStore";
+import { usePrStore } from "../store/usePrStore";
 import type { RepoSnapshot } from "../types/git";
 
 vi.mock("../api/tauri", () => ({
@@ -31,6 +31,27 @@ vi.mock("../api/tauri", () => ({
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
+}));
+
+vi.mock("../api/provider", () => ({
+  repoInfo: vi.fn(),
+  prList: vi.fn(),
+  prForBranch: vi.fn(),
+  prView: vi.fn(),
+  prDiff: vi.fn(),
+  prPrefill: vi.fn(),
+  prCreate: vi.fn(),
+  prComment: vi.fn(),
+  prResolveThread: vi.fn(),
+  prReview: vi.fn(),
+  prMerge: vi.fn(),
+  prClose: vi.fn(),
+  prReopen: vi.fn(),
+  prReady: vi.fn(),
+  providerCredentials: vi.fn().mockResolvedValue([]),
+  providerSaveToken: vi.fn(),
+  providerClearToken: vi.fn(),
+  providerTestToken: vi.fn(),
 }));
 
 vi.mock("../api/github", () => ({
@@ -105,7 +126,7 @@ function Harness({ tab = "appearance" }: { tab?: SettingsTab }) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
-  useGithubStore.getState().reset();
+  usePrStore.getState().reset();
   vi.mocked(ghApi.onGhAuthCode).mockResolvedValue(() => {});
   vi.mocked(ghApi.ghStatus).mockResolvedValue({
     installed: true,
@@ -276,7 +297,7 @@ describe("SettingsModal", () => {
         screen.getByText("/Users/me/.justgit/settings.json")
       ).toBeInTheDocument()
     );
-    expect(screen.getByText("0.1.5")).toBeInTheDocument();
+    expect(screen.getByText("0.1.6")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
     fireEvent.click(screen.getByRole("button", { name: "确认恢复" }));
@@ -302,7 +323,8 @@ describe("SettingsModal", () => {
 
   it("shows the GitHub auth tab from the rail", async () => {
     render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: "GitHub" }));
+    fireEvent.click(screen.getByRole("button", { name: "代码托管" }));
+    expect(await screen.findByTestId("providers-panel")).toBeInTheDocument();
     expect(await screen.findByTestId("gh-auth-panel")).toBeInTheDocument();
   });
 

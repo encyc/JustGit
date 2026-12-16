@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useJustGitStore } from "../../store/useJustGitStore";
-import { useGithubStore } from "../../store/useGithubStore";
+import { usePrStore } from "../../store/usePrStore";
 import { useI18n } from "../../i18n/useI18n";
-import type { PrFilter, PrSummary } from "../../types/github";
+import type { PrFilter, PrSummary } from "../../types/provider";
 import { PrCreateModal } from "./PrCreateModal";
 import {
   PR_LIST_MAX_HEIGHT,
@@ -50,7 +50,7 @@ export function PrListSection({
     loadPrs,
     loadBranchPr,
     openPr,
-  } = useGithubStore();
+  } = usePrStore();
 
   useEffect(() => {
     if (!worktreePath) return;
@@ -132,7 +132,9 @@ export function PrListSection({
           </p>
           {(repoError.code === "gh_not_installed" ||
             repoError.code === "gh_too_old" ||
-            repoError.code === "gh_not_authenticated") &&
+            repoError.code === "gh_not_authenticated" ||
+            repoError.code === "provider_token_missing" ||
+            repoError.code === "provider_token_invalid") &&
             onOpenGithubSettings && (
             <button
               type="button"
@@ -146,9 +148,24 @@ export function PrListSection({
       ) : prsLoading && prs.length === 0 ? (
         <p className="text-[11px] text-ink-dim px-0.5">{t("github.listLoading")}</p>
       ) : prs.length === 0 ? (
-        <p className="text-[11px] text-ink-dim px-0.5">
-          {listError ? errorText(listError) : t("github.listEmpty")}
-        </p>
+        <div className="space-y-1 text-[11px] text-ink-dim px-0.5">
+          <p>{listError ? errorText(listError) : t("github.listEmpty")}</p>
+          {listError &&
+            (listError.code === "gh_not_installed" ||
+              listError.code === "gh_too_old" ||
+              listError.code === "gh_not_authenticated" ||
+              listError.code === "provider_token_missing" ||
+              listError.code === "provider_token_invalid") &&
+            onOpenGithubSettings && (
+              <button
+                type="button"
+                className={`${chip} bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle`}
+                onClick={onOpenGithubSettings}
+              >
+                {t("github.openSettings")}
+              </button>
+            )}
+        </div>
       ) : (
         <>
         <ul

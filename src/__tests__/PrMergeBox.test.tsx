@@ -1,14 +1,35 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { PrMergeBox } from "../components/github/PrMergeBox";
-import { useGithubStore } from "../store/useGithubStore";
-import * as ghApi from "../api/github";
+import { PrMergeBox } from "../components/pr/PrMergeBox";
+import { usePrStore } from "../store/usePrStore";
+import * as prApi from "../api/provider";
 import { prDetail } from "./helpers";
 import * as tauriApi from "../api/tauri";
 
 vi.mock("../api/tauri", () => ({
   queryCliLogs: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("../api/provider", () => ({
+  repoInfo: vi.fn(),
+  prList: vi.fn(),
+  prForBranch: vi.fn(),
+  prView: vi.fn(),
+  prDiff: vi.fn(),
+  prPrefill: vi.fn(),
+  prCreate: vi.fn(),
+  prComment: vi.fn(),
+  prResolveThread: vi.fn(),
+  prReview: vi.fn(),
+  prMerge: vi.fn(),
+  prClose: vi.fn(),
+  prReopen: vi.fn(),
+  prReady: vi.fn(),
+  providerCredentials: vi.fn().mockResolvedValue([]),
+  providerSaveToken: vi.fn(),
+  providerClearToken: vi.fn(),
+  providerTestToken: vi.fn(),
 }));
 
 vi.mock("../api/github", () => ({
@@ -39,21 +60,32 @@ vi.mock("../api/github", () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
-  useGithubStore.getState().reset();
-  vi.mocked(ghApi.ghRepoInfo).mockResolvedValue({
+  usePrStore.getState().reset();
+  vi.mocked(prApi.repoInfo).mockResolvedValue({
+    provider: "github",
     host: "github.com",
     owner: "o",
     name: "r",
+    path: "o/r",
+    capabilities: {
+      reviews: true,
+      inlineComments: true,
+      checks: true,
+      draft: true,
+      readyForReview: true,
+      deleteBranch: true,
+      mergeMethods: ["merge", "squash", "rebase"],
+    },
   });
-  vi.mocked(ghApi.ghPrList).mockResolvedValue([]);
-  vi.mocked(ghApi.ghPrView).mockResolvedValue(prDetail({ number: 12 }));
-  vi.mocked(ghApi.ghPrDiff).mockResolvedValue("");
+  vi.mocked(prApi.prList).mockResolvedValue([]);
+  vi.mocked(prApi.prView).mockResolvedValue(prDetail({ number: 12 }));
+  vi.mocked(prApi.prDiff).mockResolvedValue("");
 });
 
 describe("PrMergeBox", () => {
   it("merges with squash after confirmation and never sends delete-branch to gh", async () => {
-    vi.mocked(ghApi.ghPrMerge).mockResolvedValue(undefined);
-    useGithubStore.setState({
+    vi.mocked(prApi.prMerge).mockResolvedValue(undefined);
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -62,7 +94,7 @@ describe("PrMergeBox", () => {
         mergeStateStatus: "CLEAN",
       }),
     });
-    vi.mocked(ghApi.ghPrView).mockResolvedValue(
+    vi.mocked(prApi.prView).mockResolvedValue(
       prDetail({
         number: 12,
         headRefName: "feat/login",
@@ -76,7 +108,7 @@ describe("PrMergeBox", () => {
     expect(screen.getByTestId("pr-merge-confirm")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "确认合并" }));
     await waitFor(() =>
-      expect(ghApi.ghPrMerge).toHaveBeenCalledWith(
+      expect(prApi.prMerge).toHaveBeenCalledWith(
         "/repo",
         12,
         "squash",
@@ -84,15 +116,15 @@ describe("PrMergeBox", () => {
         "feat/login"
       )
     );
-    await waitFor(() => expect(ghApi.ghPrView).toHaveBeenCalled());
+    await waitFor(() => expect(prApi.prView).toHaveBeenCalled());
     await waitFor(() => expect(tauriApi.queryCliLogs).toHaveBeenCalled());
     await waitFor(() =>
-      expect(useGithubStore.getState().detail?.state).toBe("MERGED")
+      expect(usePrStore.getState().detail?.state).toBe("MERGED")
     );
   });
 
   it("disables merging and explains why when the PR is not mergeable", () => {
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -106,11 +138,11 @@ describe("PrMergeBox", () => {
   });
 
   it("shows the error and keeps the PR open when merging fails", async () => {
-    vi.mocked(ghApi.ghPrMerge).mockRejectedValue({
+    vi.mocked(prApi.prMerge).mockRejectedValue({
       code: "gh_command_failed",
       detail: "branch protection",
     });
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,
@@ -124,12 +156,12 @@ describe("PrMergeBox", () => {
     expect(await screen.findByTestId("pr-merge-error")).toHaveTextContent(
       "branch protection"
     );
-    expect(useGithubStore.getState().detail?.state).toBe("OPEN");
+    expect(usePrStore.getState().detail?.state).toBe("OPEN");
   });
 
   it("closes the PR after confirmation", async () => {
-    vi.mocked(ghApi.ghPrClose).mockResolvedValue(undefined);
-    useGithubStore.setState({
+    vi.mocked(prApi.prClose).mockResolvedValue(undefined);
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({ number: 12, headRefName: "feat/login" }),
     });
@@ -137,7 +169,7 @@ describe("PrMergeBox", () => {
     fireEvent.click(screen.getByRole("button", { name: "关闭 PR" }));
     fireEvent.click(screen.getByRole("button", { name: "确认关闭" }));
     await waitFor(() =>
-      expect(ghApi.ghPrClose).toHaveBeenCalledWith(
+      expect(prApi.prClose).toHaveBeenCalledWith(
         "/repo",
         12,
         false,
@@ -147,33 +179,33 @@ describe("PrMergeBox", () => {
   });
 
   it("reopens a closed PR and marks a draft ready", async () => {
-    vi.mocked(ghApi.ghPrReopen).mockResolvedValue(undefined);
-    vi.mocked(ghApi.ghPrReady).mockResolvedValue(undefined);
-    useGithubStore.setState({
+    vi.mocked(prApi.prReopen).mockResolvedValue(undefined);
+    vi.mocked(prApi.prReady).mockResolvedValue(undefined);
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({ number: 12, state: "CLOSED" }),
     });
     const { rerender } = render(<PrMergeBox worktreePath="/repo" />);
     fireEvent.click(screen.getByRole("button", { name: "重新打开" }));
     await waitFor(() =>
-      expect(ghApi.ghPrReopen).toHaveBeenCalledWith("/repo", 12)
+      expect(prApi.prReopen).toHaveBeenCalledWith("/repo", 12)
     );
 
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({ number: 12, isDraft: true }),
     });
     rerender(<PrMergeBox worktreePath="/repo" />);
     fireEvent.click(screen.getByRole("button", { name: "标记为可审阅" }));
     await waitFor(() =>
-      expect(ghApi.ghPrReady).toHaveBeenCalledWith("/repo", 12)
+      expect(prApi.prReady).toHaveBeenCalledWith("/repo", 12)
     );
   });
 });
 
 describe("PrMergeBox fork pull requests", () => {
   it("hides the delete-branch checkbox for fork PRs", () => {
-    useGithubStore.setState({
+    usePrStore.setState({
       activePrTab: 12,
       detail: prDetail({
         number: 12,

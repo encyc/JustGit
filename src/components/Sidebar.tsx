@@ -31,7 +31,7 @@ import {
   sidebarListBounds,
 } from "./sidebarListBounds";
 import { ChangesSection } from "./ChangesSection";
-import { PrListSection } from "./github/PrListSection";
+import { PrListSection } from "./pr/PrListSection";
 import { GitGraph } from "./GitGraph";
 import { RemoteStashPanel } from "./RemoteStashPanel";
 import {

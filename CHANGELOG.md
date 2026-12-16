@@ -23,6 +23,26 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 _Nothing recorded yet._
 
+## [0.1.6] - 2026-12-16
+
+### Added
+
+- **Multi-provider Pull / Merge Requests (GitHub, Gitee, GitLab)**: abstracted PR
+  workflows behind a provider layer. GitHub continues to use `gh`; Gitee and
+  GitLab (including self-hosted GitLab instances) connect directly via built-in
+  HTTP with personal access tokens stored locally in
+  `~/.justgit/provider_credentials.json` (`0600` permissions, never logged).
+- **Providers settings tab**: replaced the GitHub-only tab with a unified
+  Providers panel for managing GitHub CLI accounts alongside Gitee and GitLab
+  tokens (save, test connection, and clear).
+- **Capability-gated PR UI**: hides unsupported actions per platform (reviews,
+  inline comment threads, draft PRs, ready-for-review, rebase merge, and
+  delete-branch options) instead of failing at runtime.
+- **Commit Amend**: added an "Amend last commit" checkbox in the Changes panel
+  that prefills the latest `HEAD` commit message and merges selected files
+  (or rewords the message) via `git commit --amend --only` without touching
+  other staged files.
+
 ## [0.1.5] - 2026-12-16
 
 ### Added
@@ -128,7 +148,8 @@ _Nothing recorded yet._
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/encyc/JustGit/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/encyc/JustGit/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/encyc/JustGit/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/encyc/JustGit/compare/v0.1.2...v0.1.3

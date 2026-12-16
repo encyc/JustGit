@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useRef, useState } from "react";
-import { useGithubStore } from "../../store/useGithubStore";
+import { usePrStore } from "../../store/usePrStore";
 import { useJustGitStore } from "../../store/useJustGitStore";
 import { useI18n } from "../../i18n/useI18n";
 import { splitPrDiff } from "../../utils/prDiff";
@@ -18,8 +18,11 @@ export function PrFilesPane({
   worktreePath: string;
 }) {
   const { t } = useI18n();
-  const detail = useGithubStore((s) => s.detail);
-  const diffText = useGithubStore((s) => s.diffText);
+  const detail = usePrStore((s) => s.detail);
+  const diffText = usePrStore((s) => s.diffText);
+  const canInlineComments = usePrStore(
+    (s) => s.repoInfo?.capabilities?.inlineComments ?? true
+  );
   const viewMode = useJustGitStore((s) => s.settings.global.diffViewMode);
   const filesPane = usePaneWidth("prFiles");
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -49,7 +52,7 @@ export function PrFilesPane({
   );
 
   const renderAfterLine = (line: DiffLine) => {
-    if (!detail || !currentPath) return null;
+    if (!canInlineComments || !detail || !currentPath) return null;
     if (line.type !== "add" && line.type !== "del") return null;
     const side: "RIGHT" | "LEFT" = line.type === "add" ? "RIGHT" : "LEFT";
     const lineNo = line.type === "add" ? line.newLine : line.oldLine;
@@ -142,7 +145,7 @@ export function PrFilesPane({
           onScroll={updateScrollMetrics}
           className="flex-1 min-w-0 min-h-0 overflow-auto"
         >
-        {outdatedThreads.length > 0 && detail && (
+        {canInlineComments && outdatedThreads.length > 0 && detail && (
           <div data-testid="pr-outdated-threads" className="pt-1">
             <div className="px-3 text-[10px] uppercase tracking-[0.04em] text-ink-dim">
               {t("github.outdatedThreads")}

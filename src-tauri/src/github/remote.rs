@@ -1,3 +1,8 @@
+//! GitHub remote resolution now lives in `crate::provider::remote`; keep thin aliases
+//! for existing call sites.
+
+pub use crate::provider::remote::{parse_remote_url, parse_remote_v};
+use crate::provider::types::{ProviderKind, RepoRef};
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -8,64 +13,38 @@ pub struct GhRepoInfo {
     pub name: String,
 }
 
-fn split_owner_name(path: &str) -> Option<(String, String)> {
-    let cleaned = path.trim_matches('/');
-    let cleaned = cleaned.strip_suffix(".git").unwrap_or(cleaned);
-    let mut parts = cleaned.split('/').filter(|part| !part.is_empty());
-    let owner = parts.next()?.to_string();
-    let name = parts.next()?.to_string();
-    Some((owner, name))
-}
-
-/// Parse `https://`, `ssh://` and scp-style (`git@host:owner/name`) remote URLs.
-pub fn parse_remote_url(url: &str) -> Option<GhRepoInfo> {
-    let url = url.trim();
-    if url.is_empty() || url.starts_with('/') || url.starts_with('.') {
-        return None;
-    }
-    let (host, path) = if let Some(rest) = url.split("://").nth(1) {
-        let without_scheme = url.split("://").nth(1)?;
-        let _ = rest;
-        let (authority, path) = without_scheme.split_once('/')?;
-        let host = authority.rsplit('@').next()?.split(':').next()?.to_string();
-        (host, path.to_string())
-    } else {
-        // scp-like: git@host:owner/name(.git)
-        let (left, path) = url.split_once(':')?;
-        let host = left.rsplit('@').next()?.to_string();
-        (host, path.to_string())
-    };
-    if host.is_empty() || !host.contains('.') {
-        return None;
-    }
-    let (owner, name) = split_owner_name(&path)?;
-    Some(GhRepoInfo { host, owner, name })
-}
-
-/// Parse `git remote -v` output into `(remote, url)` pairs, one per remote.
-pub fn parse_remote_v(stdout: &str) -> Vec<(String, String)> {
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    for line in stdout.lines() {
-        let mut fields = line.split_whitespace();
-        let (Some(name), Some(url)) = (fields.next(), fields.next()) else {
-            continue;
-        };
-        if pairs.iter().any(|(existing, _)| existing == name) {
-            continue;
+impl From<GhRepoInfo> for RepoRef {
+    fn from(info: GhRepoInfo) -> Self {
+        RepoRef {
+            provider: ProviderKind::Github,
+            host: info.host,
+            owner: info.owner,
+            name: info.name,
         }
-        pairs.push((name.to_string(), url.to_string()));
     }
-    pairs
 }
 
-/// Pick the repo remote: `origin` when it points at a usable host, otherwise the
-/// first remote whose host is github.com or one of the authenticated gh hosts.
+impl GhRepoInfo {
+    pub fn into_repo_ref(self) -> RepoRef {
+        self.into()
+    }
+}
+
+/// Pick the repo remote for GitHub: `origin` when it points at a usable host,
+/// otherwise the first remote whose host is github.com or one of the gh hosts.
 pub fn choose_repo_remote(remotes: &[(String, String)], auth_hosts: &[String]) -> Option<GhRepoInfo> {
     let usable = |info: &GhRepoInfo| -> bool {
         info.host == "github.com" || auth_hosts.iter().any(|host| host == &info.host)
     };
+    let parsed = |url: &str| -> Option<GhRepoInfo> {
+        parse_remote_url(url).map(|r| GhRepoInfo {
+            host: r.host,
+            owner: r.owner,
+            name: r.name,
+        })
+    };
     if let Some((_, url)) = remotes.iter().find(|(name, _)| name == "origin") {
-        if let Some(info) = parse_remote_url(url) {
+        if let Some(info) = parsed(url) {
             if usable(&info) {
                 return Some(info);
             }
@@ -73,7 +52,7 @@ pub fn choose_repo_remote(remotes: &[(String, String)], auth_hosts: &[String]) -
     }
     remotes
         .iter()
-        .filter_map(|(_, url)| parse_remote_url(url))
+        .filter_map(|(_, url)| parsed(url))
         .find(|info| usable(info))
 }
 
@@ -94,9 +73,11 @@ mod tests {
             "https://github.com/encyc/JustGit",
             "https://github.com/encyc/JustGit/",
         ] {
-            assert_eq!(parse_remote_url(url), Some(info("github.com", "encyc", "JustGit")), "{url}");
+            let parsed = parse_remote_url(url).unwrap();
+            assert_eq!(GhRepoInfo { host: parsed.host, owner: parsed.owner, name: parsed.name }, info("github.com", "encyc", "JustGit"), "{url}");
         }
-        assert_eq!(parse_remote_url("https://gitlab.com/a/b.git"), Some(info("gitlab.com", "a", "b")));
+        let parsed = parse_remote_url("https://gitlab.com/a/b.git").unwrap();
+        assert_eq!(GhRepoInfo { host: parsed.host, owner: parsed.owner, name: parsed.name }, info("gitlab.com", "a", "b"));
         assert_eq!(parse_remote_url("/local/path/repo"), None);
         assert_eq!(parse_remote_url("https://github.com/only-owner"), None);
     }

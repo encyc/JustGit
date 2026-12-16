@@ -21,6 +21,22 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 _暂无记录。_
 
+## [0.1.6] - 2026-12-16
+
+### 新增
+
+- **多平台 PR / MR 支持（GitHub / Gitee / GitLab）**：将原有 GitHub 协作层抽象为
+  Provider 架构。GitHub 继续通过 `gh` CLI 工作；Gitee 与 GitLab（含自建 GitLab
+  实例）通过内置 HTTP 客户端直连，访问令牌保存在本机
+  `~/.justgit/provider_credentials.json`（`0600` 权限，绝不写入命令日志）。
+- **「代码托管」设置页**：整合 GitHub 账号管理与 Gitee / GitLab 令牌配置
+  （支持保存、测试连接、清除）。
+- **按平台能力自动门控 PR 界面**：根据平台能力自动隐藏不支持的操作（如审阅、
+  行内评论线程、Draft、Rebase 合并、删分支选项等）。
+- **Commit Amend（追加到最新提交）**：在更改面板新增「追加到最新提交 (Amend)」
+  勾选框，勾选时自动预填最新提交说明，并通过 `git commit --amend --only`
+  将所选文件（或仅修改说明）合并进最新 Commit，不影响其他已暂存文件。
+
 ## [0.1.5] - 2026-12-16
 
 ### 新增
@@ -108,7 +124,8 @@ _暂无记录。_
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/encyc/JustGit/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/encyc/JustGit/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/encyc/JustGit/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/encyc/JustGit/compare/v0.1.2...v0.1.3

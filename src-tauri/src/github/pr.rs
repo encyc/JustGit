@@ -1,172 +1,16 @@
-use super::remote::GhRepoInfo;
 use super::GhClient;
+pub use crate::provider::types::{
+    PrCheck, PrChecksSummary, PrComment, PrCommentInput, PrCommit, PrCreateInput, PrDetail,
+    PrFile, PrPrefill, PrReview, PrSummary, PrThread, PrThreadComment,
+};
+pub use crate::provider::types::RepoRef;
 use crate::i18n::ApiError;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::path::Path;
 
 pub const LIST_JSON_FIELDS: &str = "number,title,state,isDraft,author,headRefName,baseRefName,url,createdAt,updatedAt,reviewDecision,mergeable,statusCheckRollup";
 pub const VIEW_JSON_FIELDS: &str = "number,title,state,isDraft,author,headRefName,baseRefName,headRefOid,url,createdAt,updatedAt,body,reviewDecision,mergeable,mergeStateStatus,isCrossRepository,commits,files,comments,reviews,statusCheckRollup";
 pub const THREADS_QUERY: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{id isResolved isOutdated path line diffSide comments(first:50){nodes{id databaseId author{login} body createdAt}}}}}}}}";
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PrChecksSummary {
-    pub passing: u32,
-    pub failing: u32,
-    pub pending: u32,
-    pub total: u32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PrSummary {
-    pub number: u64,
-    pub title: String,
-    pub state: String,
-    pub is_draft: bool,
-    pub author: String,
-    pub head_ref_name: String,
-    pub base_ref_name: String,
-    pub url: String,
-    pub created_at: String,
-    pub updated_at: String,
-    pub review_decision: Option<String>,
-    pub mergeable: Option<String>,
-    pub checks_summary: PrChecksSummary,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PrCommit {
-    pub oid: String,
-    pub headline: String,
-    pub author: Option<String>,
-    pub date: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PrFile {
-    pub path: String,
-    pub additions: u32,
-    pub deletions: u32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PrComment {
-    pub author: String,
-    pub body: String,
-    pub created_at: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PrReview {
-    pub author: String,
-    pub state: String,
-    pub body: String,
-    pub submitted_at: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PrThreadComment {
-    pub id: String,
-    pub database_id: Option<u64>,
-    pub author: String,
-    pub body: String,
-    pub created_at: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PrThread {
-    pub id: String,
-    pub path: String,
-    pub line: Option<i64>,
-    pub side: String,
-    pub is_resolved: bool,
-    pub is_outdated: bool,
-    pub comments: Vec<PrThreadComment>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PrCheck {
-    pub name: String,
-    pub state: String,
-    pub bucket: String,
-    pub link: Option<String>,
-    pub description: Option<String>,
-    pub workflow: Option<String>,
-    pub started_at: Option<String>,
-    pub completed_at: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PrDetail {
-    pub number: u64,
-    pub title: String,
-    pub state: String,
-    pub is_draft: bool,
-    pub author: String,
-    pub head_ref_name: String,
-    pub base_ref_name: String,
-    pub url: String,
-    pub created_at: String,
-    pub updated_at: String,
-    pub review_decision: Option<String>,
-    pub mergeable: Option<String>,
-    pub checks_summary: PrChecksSummary,
-    pub body: String,
-    pub head_ref_oid: String,
-    pub merge_state_status: Option<String>,
-    pub is_cross_repository: bool,
-    pub commits: Vec<PrCommit>,
-    pub files: Vec<PrFile>,
-    pub comments: Vec<PrComment>,
-    pub reviews: Vec<PrReview>,
-    pub threads: Vec<PrThread>,
-    pub checks: Vec<PrCheck>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct PrPrefill {
-    pub title: String,
-    pub body: String,
-    pub base: String,
-    pub base_options: Vec<String>,
-    pub head_pushed: bool,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PrCreateInput {
-    pub base: String,
-    pub head: String,
-    pub title: String,
-    pub body: String,
-    pub draft: bool,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PrCommentInput {
-    pub body: String,
-    #[serde(default)]
-    pub commit_id: Option<String>,
-    #[serde(default)]
-    pub path: Option<String>,
-    #[serde(default)]
-    pub line: Option<u32>,
-    #[serde(default)]
-    pub side: Option<String>,
-    #[serde(default)]
-    pub reply_to_comment_id: Option<u64>,
-}
 
 fn parse_failed(detail: impl Into<String>) -> ApiError {
     ApiError::new("gh_parse_failed").with_detail(detail)
@@ -566,7 +410,7 @@ pub fn general_comment_args(number: u64, body: &str) -> Vec<String> {
 }
 
 pub fn inline_comment_args(
-    repo: &GhRepoInfo,
+    repo: &RepoRef,
     number: u64,
     input: &PrCommentInput,
 ) -> Result<Vec<String>, ApiError> {
@@ -603,7 +447,7 @@ pub fn inline_comment_args(
 }
 
 pub fn reply_comment_args(
-    repo: &GhRepoInfo,
+    repo: &RepoRef,
     number: u64,
     comment_id: u64,
     body: &str,
@@ -643,7 +487,7 @@ pub fn resolve_thread_args(thread_id: &str, resolved: bool) -> Vec<String> {
     args
 }
 
-pub fn threads_args(repo: &GhRepoInfo, number: u64) -> Vec<String> {
+pub fn threads_args(repo: &RepoRef, number: u64) -> Vec<String> {
 
     [
         "api".to_string(),
@@ -705,7 +549,7 @@ pub fn ready_args(number: u64) -> Vec<String> {
     ].to_vec()
 }
 
-pub fn delete_remote_branch_args(repo: &GhRepoInfo, branch: &str) -> Vec<String> {
+pub fn delete_remote_branch_args(repo: &RepoRef, branch: &str) -> Vec<String> {
 
     [
         "api".to_string(),
@@ -713,48 +557,6 @@ pub fn delete_remote_branch_args(repo: &GhRepoInfo, branch: &str) -> Vec<String>
         "DELETE".to_string(),
         format!("repos/{}/{}/git/refs/heads/{}", repo.owner, repo.name, branch),
     ].to_vec()
-}
-
-pub fn prefill_title(branch: &str, headlines: &[String]) -> String {
-    if headlines.len() == 1 {
-        headlines[0].clone()
-    } else {
-        branch.to_string()
-    }
-}
-
-pub fn compose_body(template: Option<&str>, headlines: &[String]) -> String {
-    let block = headlines
-        .iter()
-        .map(|headline| format!("- {headline}"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    match template {
-        Some(text) if !block.is_empty() => format!("{}\n\n{}", text.trim_end(), block),
-        Some(text) => text.trim_end().to_string(),
-        None => block,
-    }
-}
-
-pub fn find_pr_template(worktree: &Path) -> Option<String> {
-    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
-    for dir in [worktree.join(".github"), worktree.to_path_buf()] {
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                if entry
-                    .file_name()
-                    .to_string_lossy()
-                    .eq_ignore_ascii_case("pull_request_template.md")
-                {
-                    candidates.push(entry.path());
-                }
-            }
-        }
-    }
-    candidates.push(worktree.join("docs/pull_request_template.md"));
-    candidates
-        .into_iter()
-        .find_map(|path| std::fs::read_to_string(path).ok())
 }
 
 pub fn list(
@@ -780,7 +582,7 @@ pub fn for_branch(client: &GhClient, cwd: &Path, branch: &str) -> Result<Option<
 pub fn view(
     client: &GhClient,
     cwd: &Path,
-    repo: &GhRepoInfo,
+    repo: &RepoRef,
     number: u64,
 ) -> Result<PrDetail, ApiError> {
     let args = view_args(number);
@@ -829,7 +631,7 @@ pub fn review(
 }
 
 pub fn comment_argv(
-    repo: &GhRepoInfo,
+    repo: &RepoRef,
     number: u64,
     input: &PrCommentInput,
 ) -> Result<Vec<String>, ApiError> {
@@ -843,7 +645,7 @@ pub fn comment_argv(
 pub fn comment(
     client: &GhClient,
     cwd: &Path,
-    repo: &GhRepoInfo,
+    repo: &RepoRef,
     number: u64,
     input: &PrCommentInput,
 ) -> Result<(), ApiError> {
@@ -883,7 +685,7 @@ fn run_logged(client: &GhClient, cwd: &Path, args: &[String]) -> (i32, Option<Ap
 fn delete_branch_after(
     client: &GhClient,
     cwd: &Path,
-    repo: &GhRepoInfo,
+    repo: &RepoRef,
     number: u64,
     head_branch: &str,
 ) -> Option<(Vec<String>, i32, Option<ApiError>)> {
@@ -913,7 +715,7 @@ fn delete_branch_after(
 fn finish_write(
     client: &GhClient,
     cwd: &Path,
-    repo: &GhRepoInfo,
+    repo: &RepoRef,
     number: u64,
     mut executed: Vec<(Vec<String>, i32)>,
     delete_branch: bool,
@@ -941,7 +743,7 @@ fn finish_write(
 pub fn merge(
     client: &GhClient,
     cwd: &Path,
-    repo: &GhRepoInfo,
+    repo: &RepoRef,
     number: u64,
     method: &str,
     delete_branch: bool,
@@ -970,7 +772,7 @@ pub fn merge(
 pub fn close(
     client: &GhClient,
     cwd: &Path,
-    repo: &GhRepoInfo,
+    repo: &RepoRef,
     number: u64,
     delete_branch: bool,
     head_branch: &str,
@@ -1001,8 +803,9 @@ pub fn ready(client: &GhClient, cwd: &Path, number: u64) -> Result<(), ApiError>
 mod tests {
     use super::*;
 
-    fn repo() -> GhRepoInfo {
-        GhRepoInfo {
+    fn repo() -> RepoRef {
+        RepoRef {
+            provider: crate::provider::types::ProviderKind::Github,
             host: "github.com".into(),
             owner: "o".into(),
             name: "r".into(),
@@ -1177,26 +980,6 @@ mod tests {
             delete_remote_branch_args(&repo(), "feat/x"),
             s(&["api", "-X", "DELETE", "repos/o/r/git/refs/heads/feat/x"])
         );
-    }
-
-    #[test]
-    fn prefill_title_and_body() {
-        assert_eq!(prefill_title("feat/x", &["feat: one".into()]), "feat: one");
-        assert_eq!(prefill_title("feat/x", &["a".into(), "b".into()]), "feat/x");
-        assert_eq!(prefill_title("feat/x", &[]), "feat/x");
-        assert_eq!(compose_body(None, &["a".into(), "b".into()]), "- a\n- b");
-        assert_eq!(compose_body(Some("## What\n\n"), &["a".into()]), "## What\n\n- a");
-        assert_eq!(compose_body(None, &[]), "");
-    }
-
-    #[test]
-    fn find_pr_template_checks_github_and_root() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join(".github")).unwrap();
-        std::fs::write(dir.path().join(".github/pull_request_template.md"), "## What\n").unwrap();
-        assert_eq!(find_pr_template(dir.path()).as_deref(), Some("## What\n"));
-        let empty = tempfile::tempdir().unwrap();
-        assert_eq!(find_pr_template(empty.path()), None);
     }
 
     const DETAIL_JSON: &str = r##"{"number":12,"title":"Add login","state":"OPEN","isDraft":false,"author":{"login":"encyc"},"headRefName":"feat/login","baseRefName":"main","headRefOid":"sha","url":"u","createdAt":"c","updatedAt":"u2","body":"B","reviewDecision":null,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","commits":[],"files":[],"comments":[],"reviews":[],"statusCheckRollup":null}"##;

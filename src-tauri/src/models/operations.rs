@@ -16,6 +16,8 @@ pub enum OperationKind {
     Commit {
         files: Vec<String>,
         message: String,
+        #[serde(default)]
+        amend: bool,
     },
     BranchCreate {
         name: String,
