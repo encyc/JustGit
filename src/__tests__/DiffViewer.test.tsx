@@ -623,4 +623,45 @@ describe("DiffViewer", () => {
       layout.restore();
     }
   });
+  it("opens at the first change when switching files in the Changes list", async () => {
+    vi.mocked(tauriApi.fetchDiff).mockResolvedValue(twoHunkDiff);
+    const layout = installHunkLayout([400, 900], {
+      clientHeight: 200,
+      scrollHeight: 2000,
+    });
+    try {
+      // Clicking a changed file in the Changes list selects it as a wip file.
+      useJustGitStore.setState({
+        selectedFile: { source: "wip", path: "a.ts" },
+      });
+      render(<DiffViewer />);
+      expect(
+        await screen.findByText(textContentIs("const a = 2;"))
+      ).toBeInTheDocument();
+      const scroller = screen.getByTestId("diff-scroll-container");
+      await waitFor(() => expect(scroller.scrollTop).toBe(310));
+
+      // The reader is on the second change when they click the next file.
+      fireEvent.click(screen.getByRole("button", { name: "下一个改动" }));
+      expect(scroller.scrollTop).toBe(810);
+
+      vi.mocked(tauriApi.fetchDiff).mockResolvedValue(
+        "@@ -20,1 +20,3 @@\n" +
+          "+const c = 1;\n" +
+          "+const c = 2;\n" +
+          "+const c = 3;\n"
+      );
+      useJustGitStore.setState({
+        selectedFile: { source: "wip", path: "b.ts" },
+      });
+      expect(
+        await screen.findByText(textContentIs("const c = 1;"))
+      ).toBeInTheDocument();
+      await waitFor(() => expect(scroller.scrollTop).toBe(310));
+      expect(screen.getByTestId("hunk-position")).toHaveTextContent("1/1");
+      expect(screen.getByRole("button", { name: "下一个改动" })).toBeDisabled();
+    } finally {
+      layout.restore();
+    }
+  });
 });
