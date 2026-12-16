@@ -21,6 +21,10 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+_Nothing recorded yet._
+
+## [0.1.4] - 2026-12-16
+
 ### Added
 
 - Staging a file now shows it in a collapsible "Staged Changes" group at the
@@ -98,7 +102,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/encyc/JustGit/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/encyc/JustGit/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/encyc/JustGit/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/encyc/JustGit/compare/v0.1.0...v0.1.1
