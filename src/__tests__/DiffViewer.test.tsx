@@ -63,6 +63,69 @@ const sampleDiff =
   "-const b = 2;\n" +
   "+const b = 3;\n";
 
+const twoHunkDiff =
+  "@@ -1,1 +1,1 @@\n" +
+  "-const a = 1;\n" +
+  "+const a = 2;\n" +
+  "@@ -10,1 +10,1 @@\n" +
+  "-const b = 1;\n" +
+  "+const b = 2;\n";
+
+/** Gives the hunks and the scroller a layout in jsdom: hunk `i` sits at
+ *  `hunkTops[i]` px in the content, inside a `clientHeight`-tall viewport. */
+function installHunkLayout(
+  hunkTops: number[],
+  viewport: { clientHeight: number; scrollHeight: number }
+) {
+  const HUNK_HEIGHT = 20;
+  const isScroller = (el: Element) =>
+    (el as HTMLElement).getAttribute("data-testid") === "diff-scroll-container";
+  const rectSpy = vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: Element) {
+      const el = this as HTMLElement;
+      const scroller = isScroller(el)
+        ? el
+        : el.closest<HTMLElement>('[data-testid="diff-scroll-container"]');
+      const scrollTop = scroller ? scroller.scrollTop : 0;
+      const hunk = el.getAttribute("data-diff-hunk");
+      if (hunk !== null) {
+        const index = Number(hunk);
+        const top = (hunkTops[index] ?? 0) - scrollTop;
+        return {
+          top,
+          bottom: top + HUNK_HEIGHT,
+          height: HUNK_HEIGHT,
+        } as DOMRect;
+      }
+      if (isScroller(el)) {
+        return {
+          top: 0,
+          bottom: viewport.clientHeight,
+          height: viewport.clientHeight,
+        } as DOMRect;
+      }
+      return { top: -scrollTop, bottom: 0, height: 0 } as DOMRect;
+    });
+  const clientSpy = vi
+    .spyOn(Element.prototype, "clientHeight", "get")
+    .mockImplementation(function (this: Element) {
+      return isScroller(this) ? viewport.clientHeight : 0;
+    });
+  const scrollSpy = vi
+    .spyOn(Element.prototype, "scrollHeight", "get")
+    .mockImplementation(function (this: Element) {
+      return isScroller(this) ? viewport.scrollHeight : 0;
+    });
+  return {
+    restore() {
+      rectSpy.mockRestore();
+      clientSpy.mockRestore();
+      scrollSpy.mockRestore();
+    },
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.fetchDiff).mockResolvedValue(sampleDiff);
@@ -478,5 +541,86 @@ describe("DiffViewer", () => {
     expect(
       await screen.findByText(/Git 命令执行失败 \(128\): boom/)
     ).toBeInTheDocument();
+  });
+  it("puts the first change of a freshly opened commit-file diff in view", async () => {
+    vi.mocked(tauriApi.fetchDiff).mockResolvedValue(twoHunkDiff);
+    // Hunk 0 sits 400px down the content, in a 200px-tall viewport over 2000px
+    // of scrolled content: centring it means scrollTop 310.
+    const layout = installHunkLayout([400, 900], {
+      clientHeight: 200,
+      scrollHeight: 2000,
+    });
+    try {
+      useJustGitStore.setState({
+        selectedFile: { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
+      });
+      render(<DiffViewer />);
+      expect(
+        await screen.findByText(textContentIs("const a = 2;"))
+      ).toBeInTheDocument();
+      const scroller = screen.getByTestId("diff-scroll-container");
+      await waitFor(() => expect(scroller.scrollTop).toBe(310));
+      expect(screen.getByTestId("hunk-position")).toHaveTextContent("1/2");
+    } finally {
+      layout.restore();
+    }
+  });
+
+  it("jumps between changes with the previous/next buttons and follows the scroll", async () => {
+    vi.mocked(tauriApi.fetchDiff).mockResolvedValue(twoHunkDiff);
+    const layout = installHunkLayout([400, 900], {
+      clientHeight: 200,
+      scrollHeight: 2000,
+    });
+    try {
+      useJustGitStore.setState({
+        selectedFile: { source: "wip", path: "a.ts" },
+      });
+      render(<DiffViewer />);
+      expect(
+        await screen.findByText(textContentIs("const a = 2;"))
+      ).toBeInTheDocument();
+      const scroller = screen.getByTestId("diff-scroll-container");
+      await waitFor(() => expect(scroller.scrollTop).toBe(310));
+
+      const prev = screen.getByRole("button", { name: "上一个改动" });
+      const next = screen.getByRole("button", { name: "下一个改动" });
+      expect(prev).toBeDisabled();
+      expect(next).toBeEnabled();
+      expect(screen.getByTestId("hunk-position")).toHaveTextContent("1/2");
+
+      fireEvent.click(next);
+      expect(scroller.scrollTop).toBe(810);
+      expect(screen.getByTestId("hunk-position")).toHaveTextContent("2/2");
+      expect(next).toBeDisabled();
+      expect(prev).toBeEnabled();
+
+      fireEvent.click(prev);
+      expect(scroller.scrollTop).toBe(310);
+      expect(screen.getByTestId("hunk-position")).toHaveTextContent("1/2");
+
+      // Scrolling by hand brings the change at the middle of the viewport
+      // into the counter and the buttons.
+      scroller.scrollTop = 810;
+      fireEvent.scroll(scroller);
+      expect(screen.getByTestId("hunk-position")).toHaveTextContent("2/2");
+      expect(next).toBeDisabled();
+
+      // Opening another file starts again from its first change.
+      useJustGitStore.setState({
+        selectedFile: { source: "commit", hash: "ccc3333", path: "b.ts" },
+      });
+      await waitFor(() =>
+        expect(tauriApi.fetchDiff).toHaveBeenLastCalledWith(
+          { source: "commit", hash: "ccc3333", path: "b.ts" },
+          "/repo",
+          { staged: false, fullContext: false }
+        )
+      );
+      await waitFor(() => expect(scroller.scrollTop).toBe(310));
+      expect(screen.getByTestId("hunk-position")).toHaveTextContent("1/2");
+    } finally {
+      layout.restore();
+    }
   });
 });

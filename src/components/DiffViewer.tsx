@@ -1,5 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Eye, FileDiff } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Eye,
+  FileDiff,
+} from "lucide-react";
 import { fetchDiff } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { baseName } from "../utils/paths";
@@ -7,6 +20,7 @@ import { isStagedOnly, rootFor } from "../workspace/intent";
 import { useI18n } from "../i18n/useI18n";
 import { parseUnifiedDiff } from "../utils/diff";
 import { languageForPath } from "../utils/highlight";
+import { activeHunkAt, centeredScrollTop } from "../utils/hunks";
 import { FilePreviewPane } from "./FilePreviewPane";
 import { DiffOverviewBar } from "./DiffOverviewBar";
 import { DiffContent } from "./DiffContent";
@@ -37,6 +51,9 @@ export function DiffViewer() {
     settings.global.diffScope === "full"
   );
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [activeHunk, setActiveHunk] = useState(0);
+  const activeHunkRef = useRef(0);
+  const centeredFor = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -117,6 +134,101 @@ export function DiffViewer() {
     [previewOpen, selectedPath, rawDiff, viewMode, fullFile]
   );
 
+  /** Content-space top (px from the start of the scrolled content) of each hunk. */
+  const measureHunkTops = useCallback((): number[] => {
+    const scroll = scrollRef.current;
+    const content = contentRef.current;
+    if (!scroll || !content) return [];
+    const scrollRect = scroll.getBoundingClientRect();
+    return Array.from(
+      content.querySelectorAll<HTMLElement>("[data-diff-hunk]"),
+      (el) => el.getBoundingClientRect().top - scrollRect.top + scroll.scrollTop
+    );
+  }, []);
+
+  const centerHunk = useCallback(
+    (index: number) => {
+      const scroll = scrollRef.current;
+      const content = contentRef.current;
+      const el = content?.querySelector<HTMLElement>(`[data-diff-hunk="${index}"]`);
+      if (!scroll || !content || !el) return;
+      const scrollRect = scroll.getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      scroll.scrollTop = centeredScrollTop(
+        rect.top - scrollRect.top + scroll.scrollTop,
+        rect.height,
+        scroll.clientHeight,
+        scroll.scrollHeight
+      );
+      updateScrollMetrics();
+    },
+    [updateScrollMetrics]
+  );
+
+  const syncActiveHunk = useCallback(() => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    const tops = measureHunkTops();
+    if (tops.length === 0) return;
+    const index = activeHunkAt(
+      tops,
+      scroll.scrollTop,
+      scroll.clientHeight,
+      scroll.scrollHeight
+    );
+    if (index !== activeHunkRef.current) {
+      activeHunkRef.current = index;
+      setActiveHunk(index);
+    }
+  }, [measureHunkTops]);
+
+  const goToHunk = useCallback(
+    (index: number) => {
+      const total = parsed.hunks.length;
+      const target = Math.min(Math.max(0, index), Math.max(0, total - 1));
+      activeHunkRef.current = target;
+      setActiveHunk(target);
+      centerHunk(target);
+    },
+    [centerHunk, parsed.hunks.length]
+  );
+
+  // A newly opened diff starts with its first change in the middle of the
+  // viewport; a re-layout (inline/split, whole-file, preview) keeps the change
+  // the reader was on centred.
+  useLayoutEffect(() => {
+    if (loading || error || parsed.hunks.length === 0) return;
+    const hash =
+      selectedFile?.source === "commit" ? selectedFile.hash : "";
+    const key = `${selectedFile?.source ?? ""}\u0000${hash}\u0000${
+      selectedPath ?? ""
+    }\u0000${fullFile ? "full" : "diff"}\u0000${rawDiff}`;
+    const fresh = centeredFor.current !== key;
+    centeredFor.current = key;
+    const target = fresh
+      ? 0
+      : Math.min(activeHunkRef.current, parsed.hunks.length - 1);
+    activeHunkRef.current = target;
+    setActiveHunk(target);
+    centerHunk(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    rawDiff,
+    viewMode,
+    fullFile,
+    previewOpen,
+    loading,
+    error,
+    parsed,
+    selectedFile,
+    selectedPath,
+  ]);
+
+  const handleScroll = () => {
+    updateScrollMetrics();
+    syncActiveHunk();
+  };
+
   const pathSegments = selectedPath
     ? selectedPath.replace(/\\/g, "/").split("/").filter(Boolean)
     : [];
@@ -162,6 +274,43 @@ export function DiffViewer() {
         </div>
         {selectedFile && (
           <div className="flex items-center gap-1 shrink-0 text-[11px]">
+            {parsed.hunks.length > 0 && !loading && !error && (
+              <>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => goToHunk(activeHunk - 1)}
+                    disabled={activeHunk <= 0}
+                    aria-label={t("diff.prevHunk")}
+                    title={t("diff.prevHunk")}
+                    className="h-[18px] w-[18px] rounded-[2px] flex items-center justify-center text-ink-muted hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer disabled:cursor-default"
+                  >
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  </button>
+                  <span
+                    data-testid="hunk-position"
+                    title={t("diff.hunkPosition", {
+                      index: activeHunk + 1,
+                      total: parsed.hunks.length,
+                    })}
+                    className="min-w-[26px] text-center font-mono text-[10px] text-ink-muted select-none"
+                  >
+                    {`${activeHunk + 1}/${parsed.hunks.length}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => goToHunk(activeHunk + 1)}
+                    disabled={activeHunk >= parsed.hunks.length - 1}
+                    aria-label={t("diff.nextHunk")}
+                    title={t("diff.nextHunk")}
+                    className="h-[18px] w-[18px] rounded-[2px] flex items-center justify-center text-ink-muted hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer disabled:cursor-default"
+                  >
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="w-px h-3 bg-subtle mx-0.5" />
+              </>
+            )}
             <div className="flex items-center gap-0.5">
               <button
                 onClick={() => setFullFile(false)}
@@ -235,7 +384,7 @@ export function DiffViewer() {
         <div className="flex-1 min-w-0 min-h-0 flex">
         <div
           ref={scrollRef}
-          onScroll={updateScrollMetrics}
+          onScroll={handleScroll}
           data-testid="diff-scroll-container"
           className="flex-1 min-w-0 min-h-0 overflow-auto bg-canvas"
         >
@@ -273,7 +422,10 @@ export function DiffViewer() {
               clientHeight={scrollMetrics.clientHeight}
               scrollHeight={scrollMetrics.scrollHeight}
               visibleLines={visibleLines}
-              onJumpRatio={handleOverviewJump}
+              onJumpRatio={(ratio) => {
+                handleOverviewJump(ratio);
+                syncActiveHunk();
+              }}
               title={t("diff.overviewTitle")}
             />
           )}

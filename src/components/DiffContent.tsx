@@ -72,6 +72,7 @@ export function DiffContent({
         {parsed.hunks.map((hunk, hi) => (
           <div key={hi}>
             <div
+              data-diff-hunk={hi}
               data-source-line={hunk.newStart - 0.5}
               className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]"
             >
@@ -133,6 +134,7 @@ export function DiffContent({
       {parsed.hunks.map((hunk, hi) => (
         <div key={hi}>
           <div
+            data-diff-hunk={hi}
             data-source-line={hunk.newStart - 0.5}
             className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]"
           >

@@ -23,6 +23,11 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ### Added
 
+- Previous/next change buttons in the diff toolbar, with a position counter
+  (1/3), jump to each changed block and keep the counter in step as you scroll.
+- Opening a file's diff scrolls straight to its first change (centred when
+  there is room above it) instead of keeping the previous file's scroll
+  position.
 - Syntax highlighting for diffs, the source-file preview and markdown code
   blocks, covering Python, TypeScript/JavaScript, Rust, Go, C/C++, Java,
   Kotlin, Swift, Ruby, PHP, C#, Bash, JSON, YAML, TOML, Markdown, CSS/Sass,
