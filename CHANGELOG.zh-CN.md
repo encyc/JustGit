@@ -1,0 +1,58 @@
+# 更新日志
+
+JustGit 的所有值得记录的变更都写在这份文件里。
+
+格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循
+[语义化版本](https://semver.org/lang/zh-CN/)。条目从 0.1.1 开始；0.1.0 及更早的变更
+只保留在提交历史里。
+
+简体中文 · [English](CHANGELOG.md)
+
+## 维护方式
+
+- 做出变更的同一批改动里，就在 **Unreleased** 下记一条。按类别放进对应的小节：
+  新增、变更、弃用、移除、修复、安全；用不到的小节不写。
+- 写使用者会注意到什么、为什么要紧。实现细节留在提交信息里。
+- 发版时把 **Unreleased** 改名为 `## [x.y.z] - YYYY-MM-DD`，在它上面新开一个空的
+  **Unreleased**，并在文件底部补上版本对比链接。
+- [CHANGELOG.md](CHANGELOG.md) 是本文件的英文版，两份一起更新。
+
+## [Unreleased]
+
+### 新增
+
+- 各处面板都可以拖动调宽：左侧栏、计划侧栏、文件预览、PR 文件列表和冲突解决的各列，
+  拖动内边缘即可调整，双击恢复默认；宽度会被记住。
+- Diff 与文件预览联动滚动，两边对齐到同一源码行；Markdown 预览和 Split 视图补上了
+  按行的锚点。
+- 状态栏显示 JustGit 正在调用的 `git` 版本。
+
+### 变更
+
+- 多项目标签栏改为左上角的项目切换按钮；左侧栏折叠成一个开关按钮，在项目首页也能直接
+  打开设置。
+- macOS：隐藏原生标题栏，由应用自己的首行负责拖动窗口，并为红绿灯按钮留出位置。
+
+### 移除
+
+- 多项目标签。
+
+## [0.1.1] - 2026-12-16
+
+### 修复
+
+- macOS：安装包现在带 ad-hoc 签名，首次打开不会再被 Gatekeeper 判为「已损坏」而
+  无从打开。由于没有 Apple Developer ID，应用仍未通过公证，首次打开前系统会询问
+  一次：macOS 15 及以上先打开一次并关掉提示，再到「系统设置 → 隐私与安全性 →
+  仍要打开」放行；更早的系统右键 App 选「打开」。拷贝到「应用程序」后执行
+  `xattr -cr /Applications/JustGit.app` 可以跳过提示。
+
+### 变更
+
+- 发布流程默认对 macOS 产物做 ad-hoc 签名（`APPLE_SIGNING_IDENTITY`，该 secret
+  未配置时为 `-`），`codesign --verify --deep --strict` 校验不通过就中止发布，
+  签名不完整的安装包不会再发出去。
+- README 补充了首次打开的说明。
+
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/encyc/JustGit/compare/v0.1.0...v0.1.1

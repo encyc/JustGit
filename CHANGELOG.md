@@ -1,0 +1,66 @@
+# Changelog
+
+All notable changes to JustGit are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and JustGit follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Entries start at 0.1.1; 0.1.0 and earlier live in the commit history only.
+
+English · [简体中文](CHANGELOG.zh-CN.md)
+
+## How this file is maintained
+
+- Add an entry under **Unreleased** in the same change set that makes the
+  change. Pick the subsection that fits: Added, Changed, Deprecated, Removed,
+  Fixed, Security. Leave out the ones you don't use.
+- Say what someone will notice and why it matters. Implementation detail belongs
+  in the commit message.
+- To cut a release, rename **Unreleased** to `## [x.y.z] - YYYY-MM-DD`, add a
+  fresh **Unreleased** section above it, and add the compare link at the bottom.
+- [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) mirrors this file. Update both.
+
+## [Unreleased]
+
+### Added
+
+- Resizable panes everywhere: drag the inner edge of the sidebar, plan sidebar,
+  file preview, PR file list and conflict columns (double-click restores the
+  default). Widths are remembered between launches.
+- The diff and its file preview scroll together, keeping them on the same source
+  line; markdown previews and split diffs carry per-line anchors for this.
+- The status bar shows which `git` version JustGit is driving.
+
+### Changed
+
+- The multi-project tab strip is replaced by a project switcher in the top-left
+  corner; the sidebar collapses to a toggle next to it, and Settings is also
+  reachable from the project hub.
+- macOS: the native title bar is hidden, and the app's own first row now drags
+  the window and leaves room for the traffic lights.
+
+### Removed
+
+- Multi-project tabs.
+
+## [0.1.1] - 2026-12-16
+
+### Fixed
+
+- macOS: the app bundle is now ad-hoc signed, so Gatekeeper no longer reports it
+  as "damaged" and refuses to open it. There is still no Apple Developer ID, so
+  it is not notarized and macOS asks once before the first launch: on macOS 15
+  or later, open the app, dismiss the dialog, then allow it under
+  System Settings → Privacy & Security → Open Anyway; on older versions,
+  right-click the app and choose Open. After copying the app to Applications,
+  `xattr -cr /Applications/JustGit.app` skips the prompt.
+
+### Changed
+
+- The release workflow ad-hoc signs the macOS bundle by default
+  (`APPLE_SIGNING_IDENTITY`, `-` unless that secret holds a real Apple
+  identity) and stops the release when `codesign --verify --deep --strict`
+  fails, so an unsealed bundle cannot ship.
+- The READMEs explain how to open the app the first time.
+
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/encyc/JustGit/compare/v0.1.0...v0.1.1
