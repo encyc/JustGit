@@ -19,12 +19,16 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+_暂无记录。_
+
+## [0.1.3] - 2026-12-16
+
 ### 新增
 
 - Diff 工具栏新增「上一个改动 / 下一个改动」按钮和位置计数（如 1/3），一键跳到每处改动，
   手动滚动时计数和按钮也会跟着更新。
-- 打开文件 diff 时直接定位到第一处改动（上方空间够时居中显示），不再沿用上一个文件的
-  滚动位置。
+- 打开文件 diff（从 commit 或从 Changes 列表）时直接定位到第一处改动（上方空间够时
+  居中显示），不再沿用上一个文件的滚动位置。
 - Diff、源码文件预览和 Markdown 代码块支持语法高亮，覆盖 Python、TypeScript/JavaScript、
   Rust、Go、C/C++、Java、Kotlin、Swift、Ruby、PHP、C#、Bash、JSON、YAML、TOML、
   Markdown、CSS/Sass、HTML/XML、SQL、Dockerfile、Makefile 等；配色跟随明暗主题，
@@ -76,6 +80,7 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/encyc/JustGit/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/encyc/JustGit/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/encyc/JustGit/compare/v0.1.0...v0.1.1

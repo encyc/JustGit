@@ -21,13 +21,17 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+_Nothing recorded yet._
+
+## [0.1.3] - 2026-12-16
+
 ### Added
 
 - Previous/next change buttons in the diff toolbar, with a position counter
   (1/3), jump to each changed block and keep the counter in step as you scroll.
-- Opening a file's diff scrolls straight to its first change (centred when
-  there is room above it) instead of keeping the previous file's scroll
-  position.
+- Opening a file's diff — from a commit or from the Changes list — scrolls
+  straight to its first change (centred when there is room above it) instead
+  of keeping the previous file's scroll position.
 - Syntax highlighting for diffs, the source-file preview and markdown code
   blocks, covering Python, TypeScript/JavaScript, Rust, Go, C/C++, Java,
   Kotlin, Swift, Ruby, PHP, C#, Bash, JSON, YAML, TOML, Markdown, CSS/Sass,
@@ -89,6 +93,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/encyc/JustGit/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/encyc/JustGit/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/encyc/JustGit/compare/v0.1.0...v0.1.1
