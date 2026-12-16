@@ -276,7 +276,7 @@ describe("SettingsModal", () => {
         screen.getByText("/Users/me/.justgit/settings.json")
       ).toBeInTheDocument()
     );
-    expect(screen.getByText("0.1.0")).toBeInTheDocument();
+    expect(screen.getByText("0.1.1")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
     fireEvent.click(screen.getByRole("button", { name: "确认恢复" }));
