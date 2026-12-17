@@ -1,13 +1,15 @@
 # JustGit — Git UI 功能覆盖清单与跟踪表
 
 > 用于持续跟踪 JustGit 从 **UI 界面** 层面已实现、部分实现（后端已支持但 UI 未暴露）以及尚未实现的 Git 操作能力。  
-> 最后核对日期：2026-12-16（基于 `src/` 与 `src-tauri/src/` 当前代码实现）。
+> 最后核对日期：2026-12-17（基于 `src/` 与 `src-tauri/src/` 当前代码实现）。
 
 ## 状态图例
 
 - `[x]` **已完成**：后端与 UI 入口均已打通可用
 - `[-]` **部分实现**：后端已有字段/能力，但 UI 尚未暴露完整入口或选项
 - `[ ]` **未实现**：后端与 UI 均未实现
+
+**当前进度**：已完成 52 · 部分实现 1 · 未实现 19（共 72 项）
 
 ---
 
@@ -53,7 +55,7 @@
 | `[x]` | 重命名分支 | `git branch -m <old> <new>` | 分支右键菜单「重命名分支…」→ 弹窗输入新名 → 加入计划队列；回滚自动改回原名 |
 | `[x]` | 删除远端分支 | `git push <remote> --delete <branch>` | 远端分支右键菜单 → 确认框 → 加入计划队列（不可自动回滚，预演中标注）；本地同名分支不受影响 |
 | `[ ]` | 设置 / 修改 Upstream 跟踪分支 | `git branch --set-upstream-to` | 暂无入口 |
-| `[ ]` | 检出指定提交（Detached HEAD） | `git switch --detach <hash>` | 图谱提交右键菜单暂无 Checkout |
+| `[ ]` | 检出指定提交（Detached HEAD） | `git switch --detach <hash>` | 暂无 Checkout；Reflog 弹窗已支持从任意历史点新建分支（间接恢复手段） |
 
 ---
 
@@ -90,11 +92,11 @@
 | 状态 | 功能 | 对应 Git 命令 | UI 入口 / 备注 |
 | :---: | --- | --- | --- |
 | `[x]` | 选择 Remote 并 Fetch（支持 `--prune`） | `git fetch <remote> [--prune]` | `RemoteStashPanel` |
-| `[x]` | Pull 当前分支 | `git pull <remote>` | `RemoteStashPanel`（固定默认策略） |
+| `[x]` | Pull 当前分支 | `git pull <remote>` | `RemoteStashPanel`（策略可选，见下） |
 | `[x]` | Push 当前分支（支持 `-u` 设置 upstream） | `git push [-u] <remote> <branch>` | `RemoteStashPanel` |
 | `[x]` | 查看远端分支列表 & 基于远端分支建本地分支 | `git branch -r` | `RemoteStashPanel` 右键菜单 |
 | `[x]` | Pull 策略选择（`--rebase` / `--ff-only` / merge） | `git pull --rebase` / `--ff-only` | 三种模式齐全：面板临时选择 + 设置默认值；预演拒绝分叉的 ff-only，rebase 冲突走解决流程 |
-| `[ ]` | Fetch All / Fetch Tags | `git fetch --all` / `--tags` | 暂无选项 |
+| `[ ]` | Fetch All / Fetch Tags | `git fetch --all` / `--tags` | 暂无选项（单 Tag 推送已支持，见九 · 标签区） |
 | `[ ]` | 安全强推（`--force-with-lease`，配合 Amend/Rebase） | `git push --force-with-lease` | 当前安全规则禁止 force push，后续可评估受控开放 |
 | `[ ]` | 管理 Remote（新增 / 修改 URL / 重命名 / 删除） | `git remote add/set-url/rename/remove` | 目前仅只读列出已有 remote |
 
@@ -173,13 +175,13 @@
 - [x] **Commit 搜索与翻页**（图谱窗口同时扩到 1000 条）
 - [x] **Clone** 仓库入口
 - [x] **Branch 重命名** & **删除远端分支**
-- [x] **Pull `--ff-only`**（面板勾选 + 设置默认值；预演拒绝分叉）
+- [x] **Pull `--ff-only`**（现并入三态模式选择：面板 + 设置默认值；预演拒绝分叉）
 
 ### 第三批 — Rebase 一组（一起做才闭环）
 - [x] **Rebase**（普通 Rebase + 冲突接入现有 `ConflictResolver`）
 - [ ] **安全强推 `--force-with-lease`**（需先调整"不 force push"安全规则，待定）
-- [ ] **Pull `--rebase`**（依赖 Rebase，冲突会落进 rebase 状态）
-- [ ] **Tag 管理**（查看、创建、删除、推送；独立项，可提前）
+- [x] **Pull `--rebase`**（三态模式选择：merge / ffOnly / rebase，冲突走解决流程）
+- [x] **Tag 管理**（查看、创建、删除、推送；独立项，可提前）
 
 ### 第四批 — 只读检视（互不依赖、零数据风险，可穿插在大项之间）
 - [x] **任意双 Commit / Branch 对比 Diff**
@@ -188,6 +190,7 @@
 - [x] **Reflog 浏览器**（+ 在该点新建分支）
 
 ### 第五批 — 长尾
+> 注：Hunk 级暂存与交互式 Rebase 深度涉及 `DiffViewer` / 图谱交互，建议待样式重构落地后再动工。
 - [ ] **Hunk / 行级 Stage & Discard**
 - [ ] **Remote 增删改** / **设置 Upstream** / **Worktree prune · lock**
 - [ ] **交互式 Rebase（Interactive Rebase）**
