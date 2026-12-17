@@ -21,6 +21,29 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-17
+
+### 新增
+
+- **远端管理**：远端面板新增「管理远端…」弹窗，列出每个远端及其 fetch 地址，
+  支持改地址、重命名、删除与新增。所有写入走同一事务管线：新增 / 改地址 /
+  重命名可精确回滚（移除、恢复原地址、改回原名）；删除会一并移除其跟踪引用，
+  预演中标注无法恢复。
+- **游离 HEAD 检出**：图谱提交右键新增「检出此提交（游离 HEAD）」。回滚返回
+  原分支——原本就在游离 HEAD 时回到原提交。
+- **Worktree 锁定 / 解锁 / 移动**：Worktree 右键菜单可锁定 / 解锁（列表现在
+  会报告每个 worktree 的锁定状态）、把 worktree 连同未提交修改移到新位置；
+  均可回滚到先前状态。
+- **复用最近提交信息**：提交框新增时钟按钮，列出最近十条不重复的完整提交
+  信息，点选即回填。
+
+### 修复
+
+- **merge 提交不再显示为空**：干净合并此前没有文件列表也没有 diff
+  （`git diff-tree` 与 `git show` 对 merge 输出空的 combined diff），最近的
+  合并提交看起来不带任何变更。merge 提交现在显示对第一父的 diff——即这次
+  合并带进来的内容。
+
 ## [0.1.13] - 2026-12-17
 
 ### 变更
@@ -270,6 +293,7 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 - README 补充了首次打开的说明。
 
 [Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.13...HEAD
+[0.1.14]: https://github.com/encyc/JustGit/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/encyc/JustGit/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/encyc/JustGit/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/encyc/JustGit/compare/v0.1.10...v0.1.11

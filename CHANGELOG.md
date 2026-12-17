@@ -24,6 +24,33 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-17
+
+### Added
+
+- **Remote management**: a "Manage remotes" dialog in the Remote & Stash panel
+  lists each remote with its fetch URL and supports editing the URL, renaming,
+  deleting, and adding new remotes. Every write runs the same transaction
+  pipeline: add, retarget, and rename roll back exactly (remove, restore the
+  old URL, rename back); deleting also removes the remote's tracking refs and
+  is called out in the preview as not recoverable.
+- **Detached-HEAD checkout**: the commit graph's context menu gains "Check out
+  this commit (detached HEAD)". The rollback returns to the branch — or
+  re-detaches at the previous HEAD when there was none.
+- **Worktree lock, unlock, and move**: the worktree popover's context menu can
+  lock or unlock a worktree (the list now reports each worktree's locked
+  state) and move one to a new location with its uncommitted changes; both
+  roll back to the exact prior state.
+- **Reuse recent commit messages**: a clock button in the commit box lists the
+  last ten distinct full messages; picking one fills the message field.
+
+### Fixed
+
+- **Merge commits no longer show as empty**: clean merges produced no file
+  list and no diff (`git diff-tree` and `git show` print the empty combined
+  diff for merges), so recent merge commits appeared to carry no changes.
+  Merge commits now show their first-parent diff — what the merge brought in.
+
 ## [0.1.13] - 2026-12-17
 
 ### Changed
@@ -338,6 +365,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 - The READMEs explain how to open the app the first time.
 
 [Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.13...HEAD
+[0.1.14]: https://github.com/encyc/JustGit/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/encyc/JustGit/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/encyc/JustGit/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/encyc/JustGit/compare/v0.1.10...v0.1.11
