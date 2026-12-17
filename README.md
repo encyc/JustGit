@@ -14,50 +14,53 @@ covers everyday Git work (files, commits, branches, merges, worktrees, remotes,
 stashes, conflicts) and the GitHub pull-request lifecycle on top of your existing
 `gh` login — without turning itself into a pile of unexplained buttons.
 
-![JustGit workspace: commit graph, file changes, inline diff with overview minimap, PR list and plan queue](assets/screenshot-workspace.png)
+![JustGit workspace: Linear floating canvas, top context bar, Changes & Graph split, per-hunk staging diff, and plan queue](assets/screenshot-workspace.png)
 
 ![JustGit pull request view: an inline review thread on a changed line, with the merge box below](assets/screenshot-pr.png)
 
 ## What it does
 
 **Plan → Preview → Apply.** Pick operations into a plan queue (commit, branch
-create/switch/delete, merge with `--ff-only` / `--no-ff` / `--squash`, worktree
-add/remove, fetch, pull, push, stage/unstage/discard, stash push/apply/pop/drop).
-JustGit simulates the whole queue without touching your working tree, shows the
-resulting graph and file changes, and only then applies it — step by step, with
-a journal so a failed run can be rolled back.
+create/switch/rename/delete, merge with `--ff-only` / `--no-ff` / `--squash`,
+cherry-pick, revert, reset, rebase, tag create/push/delete, worktree
+add/remove, fetch, pull with merge/ff-only/rebase, push, stage/unstage/discard,
+stash push/apply/pop/drop). JustGit simulates the whole queue without touching
+your working tree, shows the resulting graph and file changes, and only then
+applies it — step by step, with a journal so a failed run can be rolled back.
 
 **Every operation is explained.** Each option states its consequence and how
 reversible it is (`safe`, recoverable via reflog, destructive). Each step shows
-its real `git` argv with flag-by-flag explanations, and every command that runs
-is written to a persistent CLI command log drawer (exit code, duration, output).
+its real `git` argv with flag-by-flag explanations.
 
-**A real workspace.** A project switcher in the top-left corner instead of a
-tab strip; a commit graph with lanes and inline
-file lists; an always-present diff viewer with inline/split views, file/diff
-scope, previous/next change navigation and a pixel-accurate overview minimap; syntax highlighting for diffs,
-source files and markdown code blocks (Python, TypeScript, JavaScript, Rust,
-Go, C/C++, Java and more); markdown file preview; Image and binary fallbacks;
-three-way conflict resolver (base / ours / theirs / result)
-with continue, skip, abort and whole-plan rollback.
+**A modern floating workspace.** A top context bar with Project / Worktree /
+Branch popovers, one-click Merge, Cherry-pick, Pull/Push, Remote & Stash (with
+Tags), PR popover, and an integrated multi-tab native PTY terminal (`xterm.js` +
+`portable-pty`) that lifts cleanly beneath the workspace and Plan Queue. The
+left rail stays dedicated to a resizable **Changes + Commit Graph** split. The
+diff viewer supports inline/split views, diff/full-file scope, contiguous
+change-block navigation, **per-hunk Stage / Unstage / Discard**, partial-stage
+(`Unstaged | Staged`) switching, pixel-accurate overview minimap, syntax
+highlighting, markdown preview, file history, blame, commit/branch compare,
+reflog browser, and a **per-hunk conflict resolver** with Current vs Incoming
+cards, optional full-file compare/editor, and a clean return-to-workspace flow.
 
 **Worktrees first.** Create worktrees under a configurable per-project root
 (default `.worktrees/`, auto-added to `.git/info/exclude`), run parallel work per
-worktree, switch view targets without losing your place.
+worktree, switch view targets from the top context bar without losing your place.
 
-**Remotes and stashes.** Fetch (with optional prune), pull, push (with optional
-upstream setup), remote branches, and a stash panel that honours your settings
-defaults; remote writes always go through the plan preview.
+**Remotes, stashes and tags.** Fetch (with optional prune), pull (merge /
+ff-only / rebase), push (with optional upstream setup), remote branches,
+stashes, and local/annotated tag management; remote writes always go through
+the plan preview.
 
 **GitHub pull requests.** Based on the `gh` CLI you already have logged in
-(version 2.40+): browse and filter PRs, see the PR for the current branch in the
-sidebar and status bar, read the conversation, checks, commits and per-file
-diffs, create a PR from prefilled title/body (with template + commit list,
-head-pushed guard), approve / request changes / comment, post inline review
-comments and resolve/reply to threads, merge (merge / squash / rebase, optional
-remote-only branch delete, fork PRs protected), close, reopen and mark ready.
-Settings → GitHub manages `gh` accounts: in-app device-flow login, multi-account
-switching, logout with confirmation, credential-source and missing-scope hints.
+(version 2.40+): browse and filter PRs from the top bar popover, jump straight
+to the current branch's PR badge, read the conversation, checks, commits and
+per-file diffs, create a PR from prefilled title/body (with template + commit
+list, head-pushed guard), approve / request changes / comment, post inline
+review comments and resolve/reply to threads, merge (merge / squash / rebase,
+optional remote-only branch delete, fork PRs protected), close, reopen and mark
+ready. Settings → Providers manages `gh` accounts and GitLab/Bitbucket tokens.
 
 **Settings, updates and i18n.** A settings modal (Appearance, Diff & Preview, Git
 behaviour, GitHub, Command log, About, current project/worktree) persisted to

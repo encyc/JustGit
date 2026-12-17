@@ -12,36 +12,41 @@
 （文件、提交、分支、合并、worktree、远端、stash、冲突）都覆盖，并在你已有的 `gh` 登录态上
 接入 GitHub PR 生命周期——不做一堆没有解释的按钮。
 
-![JustGit 工作台：提交图谱、文件变更、带 overview minimap 的行内 Diff、PR 列表与操作计划队列](assets/screenshot-workspace.png)
+![JustGit 工作台：Linear 浮岛画布、顶部上下文栏、Changes + 图谱双分屏、Hunk 级暂存 Diff 与操作计划队列](assets/screenshot-workspace.png)
 
 ![JustGit 的 GitHub PR 视图：改动行上的行内审阅线程，底部是合并操作框](assets/screenshot-pr.png)
 
 ## 功能
 
-**先预演，再 Apply。** 把操作放进计划队列（提交、新建/切换/删除分支、`--ff-only` / `--no-ff` /
-`--squash` 合并、添加/移除 worktree、fetch、pull、push、暂存/取消暂存/丢弃、stash 推送/应用/弹出/删除），
-JustGit 不碰工作区就把整条队列模拟出来，展示执行后的图谱和文件变化，确认后才逐步落地；每一步有
-journal，失败可回滚。
+**先预演，再 Apply。** 把操作放进计划队列（提交、新建/切换/重命名/删除分支、
+`--ff-only` / `--no-ff` / `--squash` 合并、Cherry-pick、Revert、Reset、Rebase、
+Tag 新建/推送/删除、添加/移除 worktree、fetch、pull（merge / 仅快进 / rebase）、
+push、暂存/取消暂存/丢弃、stash 推送/应用/弹出/删除），JustGit 不碰工作区就把整条队列
+模拟出来，展示执行后的图谱和文件变化，确认后才逐步落地；每一步有 journal，失败可回滚。
 
-**每个操作都有解释。** 每个选项都说明后果与可逆性（安全 / 可经 reflog 恢复 / 破坏性）；每一步
-展示真实 `git` argv 和逐 flag 解释，每条真正执行的命令写入持久化的命令日志抽屉（退出码、耗时、输出）。
+**每个操作都有解释。** 每个选项都说明后果与可逆性（安全 / 可经 reflog 恢复 / 破坏性）；
+每一步展示真实 `git` argv 和逐 flag 解释。
 
-**完整工作台。** 左上角一个项目切换按钮（不再有多项目标签）；带 swimlane 的提交图谱与行内文件列表；常驻 Diff 查看器（Inline / Split、
-diff / 整个文件、上一处 / 下一处改动跳转、像素级对齐的 overview minimap）；Diff、源码文件与 Markdown 代码块支持语法高亮
-（Python、TypeScript、JavaScript、Rust、Go、C/C++、Java 等）；Markdown 文件预览、图片与二进制兜底；三方冲突解决器
-（base / ours / theirs / result）与 continue、abort、整计划回滚。
+**现代浮岛工作台。** 顶部一体化上下文栏集成 项目 / Worktree / 分支独立浮层、一键合并与
+Cherry-pick、Pull/Push、远端/Stash/Tag 浮层、PR 浮层，以及内置的**原生多 Tab PTY 终端**
+（`xterm.js` + `portable-pty`，只上抬右侧工作区与计划队列，收起保活）。左侧栏专供可上下拖拽的
+**Changes + 提交图谱**双分屏。Diff 查看器支持 Inline / Split、仅 Diff / 整个文件、按真实改动块
+上下跳转、**Hunk 级暂存 / 取消暂存 / 丢弃**、部分暂存（未暂存 | 已暂存）切换、像素级 overview
+minimap、代码语法高亮、Markdown 预览、单文件历史、Blame、提交/分支对比、Reflog 浏览器，以及
+**逐块冲突解决器**（折叠无关上下文、Current vs Incoming 双栏对照卡片、可选全文件对比与源码编辑、
+完成后一键继续或返回工作区）。
 
 **Worktree 优先。** 在可配置的项目级根目录（默认 `.worktrees/`，自动加入 `.git/info/exclude`）下创建
-worktree，按 worktree 并行开发，切换查看目标不丢上下文。
+worktree，按 worktree 并行开发，从顶部上下文栏一键切换目录不丢上下文。
 
-**远端与 Stash。** fetch（可 prune）、pull、push（可设置 upstream）、远端分支列表，以及遵循设置默认值的
-stash 面板；所有远端写操作都走计划预览。
+**远端、Stash 与 Tag。** fetch（可 prune）、pull（merge / 仅快进 / rebase）、push（可设置
+upstream）、远端分支、Stash 与本地/附注 Tag 管理；所有远端写操作都走计划预览。
 
-**GitHub PR。** 依赖本机已登录的 `gh` CLI（需要 2.40+）：按状态筛选 PR 列表、当前分支 PR 在侧栏与状态栏
-显示徽章、查看讨论 / 检查 / 提交 / 逐文件 diff；用预填标题和正文（含 PR 模板与 commit 列表、未推送拦截）
-创建 PR；批准 / 请求修改 / 评论；贴行内评论并回复或 resolve 线程；合并（merge / squash / rebase，可只删
-远端分支，fork PR 有保护）、关闭、重开、标记可审阅。设置 → GitHub 管理 `gh` 账号：应用内设备码登录、
-多账号切换、带确认的登出、凭据来源与缺失 scope 提示。
+**GitHub PR。** 依赖本机已登录的 `gh` CLI（需要 2.40+）：从顶部 PR 浮层按状态筛选 PR 列表，
+当前分支 PR 直接在顶栏显示 `#PR` 徽章；查看讨论 / 检查 / 提交 / 逐文件 diff；用预填标题和正文
+（含 PR 模板与 commit 列表、未推送拦截）创建 PR；批准 / 请求修改 / 评论；贴行内评论并回复或
+resolve 线程；合并（merge / squash / rebase，可只删远端分支，fork PR 有保护）、关闭、重开、
+标记可审阅。设置 → 托管平台统一管理 `gh` 账号与 GitLab/Bitbucket 凭据。
 
 **设置、更新与国际化。** 设置弹窗（外观、Diff 与预览、Git 行为、GitHub、命令日志、关于、当前项目 /
 Worktree）持久化到 `~/.justgit/settings.json`；深色 / 浅色 / 跟随系统主题；中英文完整双语，后端返回

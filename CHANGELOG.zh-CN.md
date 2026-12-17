@@ -21,19 +21,41 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-17
+
 ### 新增
 
-- **Tag 管理**：侧栏「标签」区列出本地标签（附注标签带角标）与目标提交；
-  新建走弹窗（可选说明，填写即为附注标签），推送与删除加入计划队列——
-  删除带二次确认，解释器会注明本地标签删除后无法自动恢复。
+- **原生多 Tab PTY 终端**：右上角 Plan 左侧新增「终端」入口，按一下在
+  Workspace 与 Plan Queue 下方上抬可拖拽高度的 xterm.js + portable-pty
+  原生终端，支持多标签页保活、全彩 ANSI 与交互式命令行，无需独立输入框。
+- **Hunk 级暂存 / 取消暂存 / 丢弃**：WIP 文件 Diff（仅 Diff 与整个文件、
+  Inline 与 Side-by-Side 均支持）的每个改动块上方新增「暂存此块」「取消暂存
+  此块」「丢弃此块」操作条；文件部分暂存时顶部自动出现「未暂存 | 已暂存」切换。
+- **Tag 管理**：在顶部 Remote & Stash 浮层中列出本地标签（附注标签带角标）
+  与目标提交；新建走弹窗（可选说明，填写即为附注标签），推送与删除加入计划
+  队列——删除带二次确认，解释器会注明本地标签删除后无法自动恢复。
 - **Pull 的 Rebase 模式**：拉取策略升级为三选一（merge / 仅快进 / rebase），
   位于 Pull 按钮旁和 设置 → Git。rebase 拉取会把本地提交重放到远端之上；
   预演校验远端分支存在，冲突进入解决流程。
 
 ### 变更
 
+- **Linear 浮岛风格与顶部上下文栏重构**：升级暗/亮双色主题，将 Worktree、
+  Branch、Remote/Stash 与 PR 归入顶部上下文栏独立浮层，左侧栏专供 Changes +
+  Graph 可拖拽上下分屏；顶部报错改为居中弹窗，核心操作按钮放大并增加执行中
+  转圈反馈，移除底部状态栏与 CLI 日志抽屉。
+- **冲突解决器重构**：默认改为聚焦「逐块冲突卡片」（自动折叠无关上下文、
+  Current vs Incoming 双栏对照并支持一键采用），可切换全文件对比与源码编辑，
+  解决完成后提供明确的「继续执行」与「返回工作区」入口。
 - 设置项 `pullFfOnly` 由 `pullMode`（merge / ffOnly / rebase）取代；
   已有设置将回退为 merge。
+
+### 修复
+
+- 修复执行 `git pull` 等耗时操作期间被文件监听器刷新误判为「中断的计划会话
+  （Executing）」的竞态问题。
+- 修复 Diff 查看器在全文件模式下 hunk 计数器始终显示 `1/1` 的问题，改为按
+  实际连续改动块精准计数与跳转。
 
 ## [0.1.10] - 2026-12-17
 
@@ -207,7 +229,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.10...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.11...HEAD
+[0.1.11]: https://github.com/encyc/JustGit/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/encyc/JustGit/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/encyc/JustGit/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/encyc/JustGit/compare/v0.1.7...v0.1.8

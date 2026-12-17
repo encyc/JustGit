@@ -24,11 +24,21 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-17
+
 ### Added
 
-- **Tag management**: a Tags section in the sidebar lists local tags
-  (annotated ones marked) with their target commits; creation runs through a
-  modal where an optional message makes the tag annotated, and push and
+- **Native multi-tab PTY terminal**: a new Terminal button next to Plan in the
+  top bar raises a resizable xterm.js + portable-pty terminal panel beneath the
+  workspace and Plan Queue, supporting multiple persistent tabs, full ANSI
+  colors, and interactive shells without a separate input box.
+- **Per-hunk staging, unstaging, and discard**: each contiguous change block in
+  the WIP diff viewer (both diff-only and full-file modes, inline and
+  side-by-side) now exposes Stage Hunk, Unstage Hunk, and Discard actions, plus
+  an Unstaged / Staged toggle when a file is partially staged.
+- **Tag management**: a Tags section in the Remote & Stash popover lists local
+  tags (annotated ones marked) with their target commits; creation runs through
+  a modal where an optional message makes the tag annotated, and push and
   delete join the plan queue — delete behind a confirmation, with the
   explainer noting a deleted local tag cannot be restored automatically.
 - **Pull rebase mode**: the pull strategy is now a three-way choice
@@ -38,8 +48,26 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ### Changed
 
+- **Linear floating workspace redesign**: refreshed dark and light palettes,
+  moved Worktree, Branch, Remote/Stash, and PR management into a top context
+  bar with dedicated popovers, dedicated the left sidebar to a resizable
+  Changes + Graph split, moved error/recovery notices to centered modals,
+  enlarged primary action buttons with loading spinners, and removed the bottom
+  status bar and CLI log drawer.
+- **Conflict resolver redesign**: replaced the cramped three-column default
+  view with focused per-hunk Current vs Incoming cards (folding unchanged
+  context), optional Compare and raw Editor views, and an explicit Back to
+  workspace completion flow.
 - The `pullFfOnly` setting is replaced by `pullMode` (merge / ffOnly /
   rebase); existing settings fall back to merge.
+
+### Fixed
+
+- Avoided false "interrupted plan session (state: Executing)" recovery alerts
+  when a watcher refresh fired while a long-running plan (such as `git pull`)
+  was actively executing.
+- Fixed diff hunk navigation showing `1/1` in full-file mode by counting and
+  jumping between actual contiguous change blocks instead of `@@` headers.
 
 ## [0.1.10] - 2026-12-17
 
@@ -256,7 +284,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.10...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.11...HEAD
+[0.1.11]: https://github.com/encyc/JustGit/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/encyc/JustGit/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/encyc/JustGit/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/encyc/JustGit/compare/v0.1.7...v0.1.8
