@@ -16,6 +16,8 @@ stashes, conflicts) and the GitHub pull-request lifecycle on top of your existin
 
 ![JustGit workspace: Linear floating canvas, top context bar, Changes & Graph split, per-hunk staging diff, and plan queue](assets/screenshot-workspace.png)
 
+![JustGit conflict resolver: focused per-hunk Current vs Incoming cards with unchanged context folded](assets/screenshot-conflict.png)
+
 ![JustGit pull request view: an inline review thread on a changed line, with the merge box below](assets/screenshot-pr.png)
 
 ## What it does

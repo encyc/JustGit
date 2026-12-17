@@ -14,6 +14,8 @@
 
 ![JustGit 工作台：Linear 浮岛画布、顶部上下文栏、Changes + 图谱双分屏、Hunk 级暂存 Diff 与操作计划队列](assets/screenshot-workspace.png)
 
+![JustGit 冲突解决器：聚焦逐块 Current vs Incoming 双栏卡片，自动折叠无关上下文](assets/screenshot-conflict.png)
+
 ![JustGit 的 GitHub PR 视图：改动行上的行内审阅线程，底部是合并操作框](assets/screenshot-pr.png)
 
 ## 功能
