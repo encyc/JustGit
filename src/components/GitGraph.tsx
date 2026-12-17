@@ -9,8 +9,15 @@ import {
   GitCommitHorizontal,
   Search,
   X,
+  FileInput,
 } from "lucide-react";
 import { ReflogModal } from "./InspectorModals";
+import {
+  exportPatch,
+  pickPatchFiles,
+  pickRepositoryFolder,
+} from "../api/tauri";
+import { KeyRound } from "lucide-react";
 import { fetchCommitFiles, searchCommits } from "../api/tauri";
 import type { CommitNode } from "../types/git";
 import { useJustGitStore } from "../store/useJustGitStore";
@@ -305,6 +312,8 @@ interface DisplayRow {
   date: string;
   refs: string[];
   parents: string[];
+  /** `%G?` signature state, present when the commit is signed. */
+  signature?: string;
   layoutIndex?: number;
 }
 
@@ -347,7 +356,45 @@ export function GitGraph({
   // History-wide commit search. While a query is active the flat result list
   // takes the graph's place; paging appends on demand.
   const SEARCH_PAGE = 50;
-  const [reflogOpen, setReflogOpen] = useState(false);
+    /** Pick patch files and run them through the pipeline immediately. */
+  const handleImportPatches = async () => {
+    if (!repoPath || !activeWorktreePath) return;
+    const files = await pickPatchFiles();
+    if (files.length === 0) return;
+    try {
+      await executeNow({
+        id: crypto.randomUUID(),
+        worktreePath: activeWorktreePath,
+        kind: { type: "patchApply", files },
+      });
+    } catch (e) {
+      useJustGitStore.setState({
+        errorBanner: e instanceof Error ? e.message : String(e),
+      });
+    }
+  };
+
+  /** Export the selected commits (or one) as mail patches. */
+  const handleExportPatch = async (hashes: string[]) => {
+    if (!repoPath || hashes.length === 0) return;
+    const dir = await pickRepositoryFolder(null);
+    if (!dir) return;
+    try {
+      const files = await exportPatch(repoPath, hashes, dir);
+      useJustGitStore.setState({
+        toast: {
+          code: "patch.exportSuccess",
+          params: { count: String(files.length) },
+        },
+      });
+    } catch (e) {
+      useJustGitStore.setState({
+        errorBanner: e instanceof Error ? e.message : String(e),
+      });
+    }
+  };
+
+const [reflogOpen, setReflogOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<CommitNode[]>([]);
@@ -442,6 +489,7 @@ export function GitGraph({
         date: c.date,
         refs: c.refs,
         parents: c.parents,
+        signature: c.signature,
         layoutIndex: idx,
       })),
     [realCommits]
@@ -566,6 +614,15 @@ export function GitGraph({
         </button>
         {!collapsed && (
           <div className="flex items-center gap-1 min-w-0 shrink-0 normal-case font-normal">
+            <button
+              onClick={() => void handleImportPatches()}
+              title={t("menu.importPatch")}
+              aria-label={t("menu.importPatch")}
+              data-testid="graph-import-patch"
+              className="h-[22px] w-[22px] rounded-[6px] flex items-center justify-center text-ink-muted hover:text-ink hover:bg-elevated transition cursor-pointer shrink-0"
+            >
+              <FileInput className="w-3.5 h-3.5" />
+            </button>
             <button
               onClick={() => setReflogOpen(true)}
               title={t("reflog.title")}
@@ -790,6 +847,12 @@ export function GitGraph({
                         onSelect: () => onOpenReset?.(row.hash),
                       },
                       {
+                        id: "export-patch",
+                        label: t("menu.commit.exportPatch"),
+                        disabled: !repoPath,
+                        onSelect: () => void handleExportPatch([row.hash]),
+                      },
+                      {
                         id: "checkout-commit",
                         label: t("menu.checkoutCommit"),
                         disabled: !activeWorktreePath,
@@ -878,6 +941,15 @@ export function GitGraph({
                     })}
                     <span className="ml-auto shrink-0 font-mono text-[10px] text-ink-dim">
                       {row.shortHash}
+                      {row.signature && (
+                        <KeyRound
+                          className={`w-3 h-3 shrink-0 ${
+                            row.signature === "G" || row.signature === "Y"
+                              ? "text-lane-2"
+                              : "text-danger"
+                          }`}
+                        />
+                      )}
                     </span>
                   </div>
                 </div>

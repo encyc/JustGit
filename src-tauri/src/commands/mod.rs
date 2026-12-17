@@ -642,6 +642,83 @@ pub fn get_local_config(
         .map_err(ApiError::from)
 }
 
+/// Export commits as mail-formatted patch files into `dir` (`git format-patch
+/// -o`). A pure file write: no repository state changes, so no plan needed.
+#[tauri::command]
+pub fn export_patch(
+    repo_path: String,
+    hashes: Vec<String>,
+    dir: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, ApiError> {
+    if hashes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut args: Vec<&str> = vec!["format-patch", "-o", dir.as_str()];
+    let refs: Vec<String> = hashes
+        .iter()
+        .filter(|h| !crate::ops::ensure_oid(h).is_err())
+        .cloned()
+        .collect();
+    if refs.len() != hashes.len() {
+        return Err(ApiError::from(GitError::ParseError(
+            "patch export needs bare commit ids".into(),
+        )));
+    }
+    for r in &refs {
+        args.push(r.as_str());
+    }
+    let out = state
+        .adapter
+        .run(&PathBuf::from(repo_path), &args, &[])
+        .map_err(ApiError::from)?;
+    if out.code != 0 {
+        return Err(ApiError::from(GitError::CommandFailed {
+            code: out.code,
+            stderr: out.stderr,
+            stdout: out.stdout,
+        }));
+    }
+    Ok(out.stdout.lines().map(String::from).collect())
+}
+
+/// Pick one or more patch files (macOS file dialog; other platforms return
+/// an empty list).
+#[tauri::command]
+pub fn pick_patch_files(
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, ApiError> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = state;
+        let script = r#"choose file with multiple selections allowed"#;
+        let out = std::process::Command::new("osascript")
+            .args(["-e", script])
+            .output()
+            .map_err(|e| ApiError::new("folder_picker_failed").with_detail(e.to_string()))?;
+        if !out.status.success() {
+            return Ok(Vec::new());
+        }
+        let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if raw.is_empty() {
+            return Ok(Vec::new());
+        }
+        // AppleScript lists POSIX paths comma-separated inside braces.
+        let inner = raw.trim_start_matches('{').trim_end_matches('}');
+        let files = inner
+            .split(',')
+            .map(|p| p.trim().trim_matches('"').to_string())
+            .filter(|p| !p.is_empty())
+            .collect();
+        Ok(files)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = state;
+        Ok(Vec::new())
+    }
+}
+
 /// The non-merge commits `upstream..head`, oldest first, for the interactive
 /// rebase editor.
 #[tauri::command]

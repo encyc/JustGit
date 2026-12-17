@@ -9,7 +9,7 @@
 - `[-]` **部分实现**：后端已有字段/能力，但 UI 尚未暴露完整入口或选项
 - `[ ]` **未实现**：后端与 UI 均未实现
 
-**当前进度**：已完成 66 · 部分实现 0 · 未实现 6（共 72 项）
+**当前进度**：已完成 68 · 部分实现 0 · 未实现 4（共 72 项）
 
 ---
 
@@ -38,7 +38,7 @@
 | `[x]` | 批量一键 Stage All / Unstage All / Discard All（Discard 按文件清理未跟踪文件，带二次确认） | `git add -A` / `git reset` / `git restore .` | `ChangesSection` 标题行批量按钮；冲突文件留给冲突解决器 |
 | `[x]` | Hunk 级 / 行级 Stage、Unstage、Discard | `git apply --cached` / `git apply -R` | WIP Diff 每个改动块（仅 Diff 与整文件、Inline 与 Split 均支持）上方的「暂存/取消暂存/丢弃此块」按钮；精确补丁 `git apply` 即时生效，部分暂存文件提供 Unstaged/Staged 切换 |
 | `[x]` | 快捷添加到 `.gitignore` / `.git/info/exclude` | 编辑 ignore 文件 | 未跟踪文件右键「忽略此文件（.gitignore）」/「仅本地忽略（.git/info/exclude）」：去重写入后立即刷新状态（应用层文件编辑，不走计划队列） |
-| `[ ]` | 空提交 / 签名提交（GPG / SSH） | `git commit --allow-empty` / `-S` | 暂无选项与签名状态展示 |
+| `[x]` | 空提交 / 签名提交（GPG / SSH） | `git commit --allow-empty` / `-S` | 提交框「空提交」（未选文件时可用）与「签名提交」勾选；签名状态以 %G? 角标显示在图谱行（有效签名绿色、失效/未知红色） |
 | `[x]` | 多行 Commit Message / 历史提交信息复用 | — | 多行输入（textarea，⌘Enter 提交）；Amend 预填完整 HEAD 消息含正文；提交框右上时钟按钮列出最近 10 条去重完整消息，点击回填 |
 
 ---
@@ -140,7 +140,7 @@
 | `[x]` | 单文件提交历史（File History） | `git log --follow -- <file>` | 更改区文件右键「查看此文件的提交历史…」→ 弹窗逐提交列出（自动跟踪改名）；点击行即打开该提交中的此文件 |
 | `[x]` | 逐行代码追溯（Blame / Annotate） | `git blame --porcelain` | 文件预览栏 blame 开关（文本文件）：每行显示引入提交 / 作者 / 行号；wip 目标看工作区版本（未提交行标注），commit 目标看该提交版本 |
 | `[x]` | 任意两个 Commit / Branch 对比 Diff | `git diff <refA>...<refB>` | 图谱双选 → 选择栏「对比这 2 个提交」（新→旧为 head→base）；分支右键「与当前分支对比…」→ 弹窗列出单侧提交与改动文件（三点 merge-base），文件行展开逐文件 diff |
-| `[ ]` | Patch 导入 / 导出 | `git format-patch` / `git apply` | 暂无入口 |
+| `[x]` | Patch 导入 / 导出 | `git format-patch` / `git am -3` | 提交右键「导出为 Patch…」选目录写出（纯文件操作）；图谱标题「导入 Patch…」选文件走计划队列：`am -3` 保留作者信息，预演用 `apply --check --3way` 验证可应用性，冲突进解决器（am 状态识别 + --continue/--abort），回滚恢复分支 |
 | `[ ]` | 二分查错（Bisect） | `git bisect` | 暂无入口 |
 
 ---
@@ -213,6 +213,10 @@
 ### 第八批 — 交互式 Rebase（已完成）
 - [x] **交互式 Rebase**（todo 编辑器：pick / squash / fixup / reword / drop / 排序；执行器以 cherry-pick+amend 序列驱动，冲突接入解决器，回滚恢复分支）
 
-### 剩余（收尾批候选）
-- [ ] Patch 导入导出 / Bisect / Submodule / LFS / 签名与空提交
+### 第九批 — Patch 与提交选项（已完成）
+- [x] **Patch 导入 / 导出**（format-patch 导出 + `git am -3` 导入，冲突接入解决器）
+- [x] **空提交 / 签名提交**（提交框勾选 + %G? 签名角标）
+
+### 剩余（最后一批候选）
+- [ ] Bisect / Submodule / LFS
 - [ ] `--force-with-lease`（待定：需先修订「不 force push」安全规则）

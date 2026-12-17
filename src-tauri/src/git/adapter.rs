@@ -67,6 +67,8 @@ pub enum OperationInProgress {
     CherryPick,
     Revert,
     Rebase,
+    /// `git am` is running (rebase-apply/applying exists).
+    Am,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -116,6 +118,9 @@ pub struct CommitNode {
     pub message: String,
     pub author: String,
     pub date: String,
+    /// `git log %G?`: signature state of the commit (None when unsigned).
+    #[serde(default)]
+    pub signature: Option<String>,
     pub refs: Vec<String>,
 }
 
@@ -258,7 +263,7 @@ pub fn validate_min_version(ver: (u32, u32, u32)) -> Result<(), GitError> {
     Ok(())
 }
 
-const COMMIT_LOG_FORMAT: &str = "--format=%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%aI%x1f%D%x1e";
+const COMMIT_LOG_FORMAT: &str = "--format=%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%aI%x1f%D%x1f%G?%x1e";
 
 /// A diff/log argument that is either a bare object id or a well-formed ref.
 fn ensure_ref_arg(rev: &str) -> Result<(), GitError> {
@@ -355,7 +360,7 @@ fn parse_commit_log(stdout: &str) -> Vec<CommitNode> {
             continue;
         }
         let fields: Vec<&str> = rec.split('\x1f').collect();
-        if fields.len() < 7 {
+        if fields.len() < 8 {
             continue;
         }
         let parents = fields[2]
@@ -369,6 +374,10 @@ fn parse_commit_log(stdout: &str) -> Vec<CommitNode> {
             .filter(|s| !s.is_empty())
             .map(ToString::to_string)
             .collect();
+        let signature = match fields[7].trim() {
+            "" | "N" => None,
+            other => Some(other.to_string()),
+        };
         commits.push(CommitNode {
             hash: fields[0].to_string(),
             short_hash: fields[1].to_string(),
@@ -377,6 +386,7 @@ fn parse_commit_log(stdout: &str) -> Vec<CommitNode> {
             author: fields[4].to_string(),
             date: fields[5].to_string(),
             refs,
+            signature,
         });
     }
     commits
@@ -530,6 +540,8 @@ impl GitAdapter {
             Ok(OperationInProgress::CherryPick)
         } else if git_dir.join("REVERT_HEAD").exists() {
             Ok(OperationInProgress::Revert)
+        } else if git_dir.join("rebase-apply").join("applying").exists() {
+            Ok(OperationInProgress::Am)
         } else if git_dir.join("rebase-merge").exists() || git_dir.join("rebase-apply").exists() {
             Ok(OperationInProgress::Rebase)
         } else {
@@ -985,7 +997,7 @@ impl GitAdapter {
                 if !oid.is_empty() {
                     let out = self.run_allow_exit(
                         repo_path,
-                        &["log", "-1", &format!("--format=%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%aI%x1f%D%x1e"), &oid],
+                        &["log", "-1", COMMIT_LOG_FORMAT, &oid],
                         &[],
                     )?;
                     push_all(&out.stdout, &mut hits, &mut seen);

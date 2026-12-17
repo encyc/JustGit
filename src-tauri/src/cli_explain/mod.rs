@@ -52,7 +52,7 @@ fn flag(f: &str, meaning: Message) -> FlagExplanation {
 pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
     let argv = invocations(op);
     match &op.kind {
-        OperationKind::Commit { files, amend, .. } => {
+        OperationKind::Commit { files, amend, allow_empty, sign, .. } => {
             if *amend {
                 let mut commands = Vec::new();
                 if !files.is_empty() {
@@ -63,13 +63,15 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                     ));
                 }
                 let amend_cmd = if files.is_empty() { &argv[0] } else { &argv[1] };
+                let mut amend_flags = vec![flag("--amend", msg("cli.commit.flagAmend"))];
+                if *sign {
+                    amend_flags.push(flag("-S", msg("cli.commit.flagSign")));
+                }
+                amend_flags.push(flag("-m", msg("cli.commit.flagM")));
                 commands.push(spec(
                     amend_cmd,
                     msg("cli.commit.amendSummary"),
-                    vec![
-                        flag("--amend", msg("cli.commit.flagAmend")),
-                        flag("-m", msg("cli.commit.flagM")),
-                    ],
+                    amend_flags,
                 ));
                 OperationExplanation {
                     title: if files.is_empty() {
@@ -82,22 +84,33 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                     commands,
                 }
             } else {
+                // An empty commit carries no paths: a single command.
+                let offset = if *allow_empty && files.is_empty() { 0 } else { 1 };
+                let mut commit_flags = Vec::new();
+                if *sign {
+                    commit_flags.push(flag("-S", msg("cli.commit.flagSign")));
+                }
+                if offset == 0 {
+                    commit_flags.push(flag(
+                        "--allow-empty",
+                        msg("cli.commit.flagAllowEmpty"),
+                    ));
+                }
+                commit_flags.push(flag("-m", msg("cli.commit.flagM")));
+                let mut commands = Vec::new();
+                if offset == 1 {
+                    commands.push(spec(
+                        &argv[0],
+                        msg("cli.commit.addSummary"),
+                        vec![flag("--", msg("cli.commit.addFlagSep"))],
+                    ));
+                }
+                commands.push(spec(&argv[offset], msg("cli.commit.commitSummary"), commit_flags));
                 OperationExplanation {
                     title: msg("cli.commit.title").param("count", files.len()),
                     consequence: msg("cli.commit.consequence"),
                     reversibility: Reversibility::Safe,
-                    commands: vec![
-                        spec(
-                            &argv[0],
-                            msg("cli.commit.addSummary"),
-                            vec![flag("--", msg("cli.commit.addFlagSep"))],
-                        ),
-                        spec(
-                            &argv[1],
-                            msg("cli.commit.commitSummary"),
-                            vec![flag("-m", msg("cli.commit.flagM"))],
-                        ),
-                    ],
+                    commands,
                 }
             }
         }
@@ -693,6 +706,16 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 commands,
             }
         }
+        OperationKind::PatchApply { files } => OperationExplanation {
+            title: msg("cli.patchApply.title").param("count", files.len()),
+            consequence: msg("cli.patchApply.consequence"),
+            reversibility: Reversibility::Safe,
+            commands: vec![spec(
+                &argv[0],
+                msg("cli.patchApply.summary"),
+                vec![flag("-3", msg("cli.patchApply.flag3way"))],
+            )],
+        },
         OperationKind::RemoteAdd { name, url } => OperationExplanation {
             title: msg("cli.remoteAdd.title")
                 .param("name", name)
@@ -857,6 +880,8 @@ mod tests {
             files: vec!["a.ts".into()],
             message: "feat: x\n\nbody\tline".into(),
             amend: false,
+            allow_empty: false,
+            sign: false,
         }));
 
         // the shown command keeps its line, while the argv still carries the real message
@@ -915,16 +940,29 @@ mod tests {
                 files: vec!["src/a.ts".into(), "src/b.ts".into()],
                 message: "feat: x".into(),
                 amend: false,
+                allow_empty: false,
+                sign: false,
             },
             OperationKind::Commit {
                 files: vec!["src/a.ts".into()],
                 message: "feat: amend x".into(),
                 amend: true,
+                allow_empty: false,
+                sign: true,
             },
             OperationKind::Commit {
                 files: vec![],
                 message: "feat: reword x".into(),
                 amend: true,
+                allow_empty: false,
+                sign: false,
+            },
+            OperationKind::Commit {
+                files: vec![],
+                message: "feat: empty x".into(),
+                amend: false,
+                allow_empty: true,
+                sign: true,
             },
             OperationKind::BranchCreate {
                 name: "feat/b".into(),
@@ -1133,6 +1171,12 @@ mod tests {
             OperationKind::RebaseInteractive {
                 upstream: "main".into(),
                 steps: vec![RebaseStep::Pick { hash: "aaa1111".into() }],
+            },
+            OperationKind::PatchApply {
+                files: vec![
+                    PathBuf::from("/tmp/0001-x.patch"),
+                    PathBuf::from("/tmp/0002-y.patch"),
+                ],
             },
         ];
         for kind in samples {

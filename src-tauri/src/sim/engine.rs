@@ -198,8 +198,10 @@ impl SimulationEngine {
                 files,
                 message,
                 amend,
+                allow_empty,
+                ..
             } => {
-                if !*amend && files.is_empty() {
+                if !*amend && files.is_empty() && !*allow_empty {
                     return Ok(invalid_step(op, explanation, msg("sim.commit.noFiles")));
                 }
                 if message.trim().is_empty() {
@@ -2132,6 +2134,46 @@ impl SimulationEngine {
                     explanation,
                 })
             }
+            OperationKind::PatchApply { files } => {
+                if !state.has_worktree(&wt_key) {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                if files.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.patchApply.noFiles")));
+                }
+                for f in files {
+                    if !f.exists() {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.patchApply.missing").param("file", f.display()),
+                        ));
+                    }
+                    // --check reads objects only; nothing is written.
+                    let out = self.adapter.run_allow_exit(
+                        repo_path,
+                        &["apply", "--check", "--3way", f.to_str().unwrap_or("")],
+                        &[],
+                    )?;
+                    if out.code != 0 {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.patchApply.cannotApply").param("file", f.display()),
+                        ));
+                    }
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.patchApply.ready").param("count", files.len()),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
             OperationKind::SetUpstream { branch, upstream } => {
                 if !state.has_branch(branch) {
                     return Ok(invalid_step(
@@ -2674,6 +2716,8 @@ mod tests {
                     files: vec!["notes.txt".into()],
                     message: "wip notes".into(),
                     amend: false,
+                    allow_empty: false,
+                    sign: false,
                 },
             },
             GitOperation {
@@ -2785,6 +2829,8 @@ mod tests {
                             files: vec!["dirty.txt".into()],
                             message: "save dirty".into(),
                             amend: false,
+                            allow_empty: false,
+                            sign: false,
                         },
                     },
                     GitOperation {
