@@ -218,7 +218,7 @@ describe("App shell", () => {
     expect(screen.queryByTestId("diff-viewer")).not.toBeInTheDocument();
   });
 
-  it("renders the workspace with top context bar, graph, diff, and plan sidebar without CLI drawer", () => {
+  it("renders the workspace with top context bar, graph, and diff without plan sidebar or CLI drawer", () => {
     useJustGitStore.setState({
       activeView: "workspace",
       repoPath: "/Users/mac/JustGit",
@@ -239,8 +239,7 @@ describe("App shell", () => {
     expect(screen.getByText("图谱 (1)")).toBeInTheDocument();
     expect(screen.getByTestId("diff-viewer")).toBeInTheDocument();
     expect(screen.getByText("Diff 查看器")).toBeInTheDocument();
-    expect(screen.getByTestId("plan-sidebar")).toBeInTheDocument();
-    expect(screen.getByText("操作计划队列")).toBeInTheDocument();
+    expect(screen.queryByTestId("plan-sidebar")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /展开日志/ })).not.toBeInTheDocument();
     expect(screen.queryByText("选择你的 Git 项目")).not.toBeInTheDocument();
 
@@ -335,7 +334,7 @@ describe("App shell", () => {
     expect(useJustGitStore.getState().sidebarOpen).toBe(true);
   });
 
-  it("sizes both sidebars from the remembered widths and exposes their edges", () => {
+  it("sizes the left sidebar from the remembered width and exposes its resize edge", () => {
     useJustGitStore.setState({
       activeView: "workspace",
       repoPath: "/Users/mac/JustGit",
@@ -348,42 +347,10 @@ describe("App shell", () => {
     expect(screen.getByTestId("source-control-sidebar").parentElement).toHaveStyle(
       { width: "420px" }
     );
-    expect(screen.getByTestId("plan-sidebar").parentElement).toHaveStyle({
-      width: "280px",
-    });
+    expect(screen.queryByTestId("plan-sidebar")).not.toBeInTheDocument();
     expect(
       screen.getByRole("separator", { name: /拖动调整左侧栏宽度/ })
     ).toHaveAttribute("data-testid", "resize-sidebar");
-    expect(
-      screen.getByRole("separator", { name: /拖动调整计划侧栏宽度/ })
-    ).toHaveAttribute("data-testid", "resize-plan");
-  });
-
-  it("toggles the plan sidebar from the workspace tab row", () => {
-    useJustGitStore.setState({
-      activeView: "workspace",
-      repoPath: "/Users/mac/JustGit",
-      activeWorktreePath: "/Users/mac/JustGit",
-      snapshot,
-      planQueue: [
-        {
-          id: "op-1",
-          worktreePath: "/Users/mac/JustGit",
-          kind: { type: "branchCreate", name: "feat/x", startPoint: "main" },
-        },
-      ],
-      planSidebarOpen: true,
-    });
-    render(<App />);
-
-    const toggle = screen.getByRole("button", { name: "计划 (1)" });
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(toggle);
-    expect(useJustGitStore.getState().planSidebarOpen).toBe(false);
-    expect(screen.queryByTestId("plan-sidebar")).not.toBeInTheDocument();
-    fireEvent.click(toggle);
-    expect(useJustGitStore.getState().planSidebarOpen).toBe(true);
-    expect(screen.getByTestId("plan-sidebar")).toBeInTheDocument();
   });
 
   it("opens settings from the sidebar gear and saves a validated worktree root", async () => {

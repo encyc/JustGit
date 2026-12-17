@@ -157,7 +157,7 @@ describe("ChangesSection", () => {
     expect(screen.getByText("a.ts")).toBeInTheDocument();
   });
 
-  it("collapses directories and queues a WIP commit", () => {
+  it("collapses directories and commits immediately without a queue button", async () => {
     render(<ChangesSection />);
     fireEvent.click(screen.getAllByText("src")[0]);
     expect(screen.queryByText("a.ts")).not.toBeInTheDocument();
@@ -165,23 +165,30 @@ describe("ChangesSection", () => {
     fireEvent.click(screen.getAllByText("src")[0]);
     expect(screen.getByText("a.ts")).toBeInTheDocument();
 
-    const queueBtn = screen.getByLabelText("加入计划");
-    expect(queueBtn).toBeDisabled();
+    expect(screen.queryByLabelText("加入计划")).not.toBeInTheDocument();
+    const commitBtn = screen.getByRole("button", { name: "提交到 main" });
+    expect(commitBtn).toBeDisabled();
     fireEvent.click(screen.getByLabelText("选择 src/a.ts"));
     fireEvent.change(screen.getByPlaceholderText(/消息（⌘Enter 提交到 "main"）/), {
       target: { value: "feat: a" },
     });
-    expect(queueBtn).toBeEnabled();
-    fireEvent.click(queueBtn);
+    expect(commitBtn).toBeEnabled();
+    fireEvent.click(commitBtn);
 
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "commit",
-      files: ["src/b.ts", "src/a.ts"],
-      message: "feat: a",
-    });
-    expect(screen.getByPlaceholderText(/消息/)).toHaveValue("");
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "commit",
+            files: ["src/b.ts", "src/a.ts"],
+            message: "feat: a",
+          },
+        }),
+      ])
+    );
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText(/消息/)).toHaveValue("")
+    );
   });
 
   it("commits immediately via the primary button and Cmd+Enter", async () => {
@@ -253,15 +260,19 @@ describe("ChangesSection", () => {
     expect(tauriApi.fetchCommitMessage).toHaveBeenCalledWith("/repo", "aaa1111");
     expect(screen.getByRole("button", { name: "Amend 到 main" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText("加入计划"));
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "commit",
-      files: ["BotPage.tsx"],
-      message: "feat: initial bot page\n\nRenders the bot grid.",
-      amend: true,
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Amend 到 main" }));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "commit",
+            files: ["BotPage.tsx"],
+            message: "feat: initial bot page\n\nRenders the bot grid.",
+            amend: true,
+          },
+        }),
+      ])
+    );
   });
 
   it("accepts a multi-line commit message and falls back to the subject", async () => {

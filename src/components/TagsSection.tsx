@@ -16,7 +16,7 @@ export function TagsSection({
 }: {
   onOpenTagCreate?: () => void;
 } = {}) {
-  const { snapshot, activeWorktreePath, addOperation, selectTarget } =
+  const { snapshot, activeWorktreePath, executeNow, selectTarget } =
     useJustGitStore();
   const { t } = useI18n();
   const tags = snapshot?.tags ?? [];
@@ -63,7 +63,7 @@ export function TagsSection({
                 disabled: !remote || !worktreeOk(activeWorktreePath),
                 onSelect: () => {
                   if (!remote || !activeWorktreePath) return;
-                  addOperation({
+                  void executeNow({
                     id: crypto.randomUUID(),
                     worktreePath: activeWorktreePath,
                     kind: { type: "tagPush", remote, tag: tag.name },
@@ -138,7 +138,7 @@ export function TagsSection({
                   const name = confirmDelete;
                   setConfirmDelete(null);
                   if (!activeWorktreePath) return;
-                  addOperation({
+                  void executeNow({
                     id: crypto.randomUUID(),
                     worktreePath: activeWorktreePath,
                     kind: { type: "tagDelete", name },

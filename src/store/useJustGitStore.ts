@@ -244,7 +244,7 @@ interface JustGitState {
   clearPlan: () => void;
   runSimulation: () => Promise<void>;
   applyPlan: () => Promise<void>;
-  executeNow: (op: GitOperation) => Promise<void>;
+  executeNow: (op: GitOperation | GitOperation[]) => Promise<void>;
   continueAfterConflict: () => Promise<void>;
   abortCurrentStep: () => Promise<void>;
   rollbackWholePlan: () => Promise<void>;
@@ -757,14 +757,20 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       }
     },
 
-    executeNow: async (op: GitOperation) => {
+    executeNow: async (opOrOps: GitOperation | GitOperation[]) => {
       const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
+      const ops = Array.isArray(opOrOps) ? opOrOps : [opOrOps];
+      if (ops.length === 0) return;
       try {
-        const sim = await api.simulatePlan(repoPath, [op]);
+        const sim = await api.simulatePlan(repoPath, ops);
         if (!sim.canApply) {
-          const reason = sim.steps[0]?.message
-            ? pickMessage(sim.steps[0].message, get().settings.global.locale)
+          const blocking =
+            sim.steps.find(
+              (s) => s.status === "invalid" || s.status === "blockedByPrevious"
+            ) ?? sim.steps[0];
+          const reason = blocking?.message
+            ? pickMessage(blocking.message, get().settings.global.locale)
             : formatApiError(
                 { code: "git_parse_error" },
                 get().settings.global.locale
@@ -775,7 +781,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         const outcome = await api.applyPlan(
           repoPath,
           sim.fingerprint,
-          [op],
+          ops,
           activeWorktreePath
         );
         applyOutcome(outcome, {

@@ -1,12 +1,20 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { RepoConfigSection } from "../components/settings/RepoConfigSection";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 
 vi.mock("../api/tauri", () => ({
   fetchLocalConfig: vi.fn(async () => []),
+  simulatePlan: vi.fn(async () => ({
+    fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+    steps: [],
+    virtualCommits: [],
+    virtualRefs: {},
+    canApply: false,
+  })),
+  applyPlan: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -27,7 +35,7 @@ describe("RepoConfigSection", () => {
     expect(tauriApi.fetchLocalConfig).not.toHaveBeenCalled();
   });
 
-  it("prefills the commit identity and queues a configSet edit", async () => {
+  it("prefills the commit identity and applies a configSet edit", async () => {
     vi.mocked(tauriApi.fetchLocalConfig).mockResolvedValue([
       { key: "user.name", value: "Base Name" },
       { key: "user.email", value: "base@justgit.dev" },
@@ -44,16 +52,20 @@ describe("RepoConfigSection", () => {
 
     fireEvent.change(name, { target: { value: "Renamed" } });
     fireEvent.click(screen.getByTestId("repo-config-name-set"));
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "configSet",
-      key: "user.name",
-      value: "Renamed",
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "configSet",
+            key: "user.name",
+            value: "Renamed",
+          },
+        }),
+      ])
+    );
   });
 
-  it("queues an unset when the value is cleared", async () => {
+  it("applies an unset when the value is cleared", async () => {
     vi.mocked(tauriApi.fetchLocalConfig).mockResolvedValue([
       { key: "user.name", value: "Base Name" },
     ]);
@@ -62,20 +74,21 @@ describe("RepoConfigSection", () => {
     const name = await screen.findByTestId("repo-config-name");
     fireEvent.change(name, { target: { value: "" } });
     fireEvent.click(screen.getByTestId("repo-config-name-set"));
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "configSet",
-      key: "user.name",
-      value: null,
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "configSet",
+            key: "user.name",
+            value: null,
+          },
+        }),
+      ])
+    );
     // the row's own remove button unsets directly
     fireEvent.click(screen.getByTestId("repo-config-name-unset"));
-    expect(useJustGitStore.getState().planQueue).toHaveLength(2);
-    expect(useJustGitStore.getState().planQueue[1].kind).toEqual({
-      type: "configSet",
-      key: "user.name",
-      value: null,
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledTimes(2)
+    );
   });
 });

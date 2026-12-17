@@ -34,7 +34,7 @@ export function WorktreePopover({
   onOpenWorktreeAdd,
   onOpenMerge,
 }: WorktreePopoverProps) {
-  const { snapshot, activeWorktreePath, setActiveWorktree, addOperation } =
+  const { snapshot, activeWorktreePath, setActiveWorktree, executeNow } =
     useJustGitStore();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
@@ -96,7 +96,7 @@ export function WorktreePopover({
     if (!confirmDelete || !activeWorktreePath) return;
     const { path } = confirmDelete;
     setConfirmDelete(null);
-    addOperation({
+    void executeNow({
       id: crypto.randomUUID(),
       worktreePath: activeWorktreePath,
       kind: { type: "worktreeRemove", path, force: forceDelete },
@@ -157,7 +157,7 @@ export function WorktreePopover({
                     if (!activeWorktreePath) return;
                     // Prune only drops metadata for directories that are
                     // already gone, so it can go straight to the plan.
-                    addOperation({
+                    void executeNow({
                       id: crypto.randomUUID(),
                       worktreePath: activeWorktreePath,
                       kind: { type: "worktreePrune" },

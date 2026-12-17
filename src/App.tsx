@@ -9,7 +9,6 @@ import { Sidebar } from "./components/Sidebar";
 import { EditorTabs } from "./components/EditorTabs";
 import { WorkspaceTabs } from "./components/WorkspaceTabs";
 import { DiffViewer } from "./components/DiffViewer";
-import { PlanSidebar } from "./components/PlanSidebar";
 import { TerminalPanel } from "./components/TerminalPanel";
 import { TopContextBar } from "./components/TopContextBar";
 import { ConflictResolver } from "./components/ConflictResolver";
@@ -42,7 +41,6 @@ export default function App() {
     errorBanner,
     toast,
     sidebarOpen,
-    planSidebarOpen,
     terminalOpen,
     clearError,
     clearToast,
@@ -50,11 +48,9 @@ export default function App() {
     loadSettings,
     refreshRepo,
     rollbackWholePlan,
-    setPlanSidebarOpen,
   } = useJustGitStore();
   const { t, pick } = useI18n();
   const sidebarPane = usePaneWidth("sidebar");
-  const planPane = usePaneWidth("plan");
 
   const [mergeOpen, setMergeOpen] = useState(false);
   const [mergeSource, setMergeSource] = useState<string | null>(null);
@@ -82,9 +78,6 @@ export default function App() {
   const [cherryPickSource, setCherryPickSource] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("appearance");
-  const [narrow, setNarrow] = useState(
-    () => typeof window !== "undefined" && window.innerWidth < 1200
-  );
 
   useEffect(() => {
     void checkVersion();
@@ -107,16 +100,6 @@ export default function App() {
       if (unlisten) unlisten();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (narrow) setPlanSidebarOpen(false);
-  }, [narrow, setPlanSidebarOpen]);
-
-  useEffect(() => {
-    const handleResize = () => setNarrow(window.innerWidth < 1200);
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
   }, []);
 
   const repoPathForPr = useJustGitStore((s) => s.repoPath);
@@ -231,7 +214,7 @@ export default function App() {
                   id="sidebar"
                   side="left"
                   className="relative"
-                  reserved={planSidebarOpen ? planPane.width : 0}
+                  reserved={0}
                   label={t("sidebar.resize")}
                   {...sidebarPane}
                 >
@@ -256,18 +239,14 @@ export default function App() {
                   />
                 </ResizableRail>
               )}
-              {/* Right area: Workspace + Plan Queue above, optional Terminal raised underneath */}
+              {/* Right area: Workspace above, optional Terminal raised underneath */}
               <div
                 className={`flex-1 min-w-0 min-h-0 flex flex-col pb-1.5 ${
                   sidebarOpen ? "pl-0.5" : "pl-1.5"
                 } pr-1.5`}
               >
                 <div className="flex-1 min-w-0 min-h-0 flex relative">
-                  <main
-                    className={`flex-1 min-w-0 min-h-0 flex flex-col ${
-                      planSidebarOpen && !narrow ? "pr-0.5" : ""
-                    }`}
-                  >
+                  <main className="flex-1 min-w-0 min-h-0 flex flex-col">
                     <div className="linear-island flex-1 min-w-0 min-h-0 flex flex-col rounded-[10px] overflow-hidden">
                       {isConflict ? (
                         <div className="flex-1 min-h-0 min-w-0">
@@ -283,23 +262,6 @@ export default function App() {
                       )}
                     </div>
                   </main>
-
-                  {planSidebarOpen && (
-                    <ResizableRail
-                      id="plan"
-                      side="right"
-                      className={
-                        narrow
-                          ? "absolute inset-y-0 right-0 z-30 shadow-2xl"
-                          : "relative z-10"
-                      }
-                      reserved={sidebarOpen ? sidebarPane.width : 0}
-                      label={t("plan.resize")}
-                      {...planPane}
-                    >
-                      <PlanSidebar />
-                    </ResizableRail>
-                  )}
                 </div>
 
                 <TerminalPanel hidden={!terminalOpen} />

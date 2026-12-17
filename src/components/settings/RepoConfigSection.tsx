@@ -8,7 +8,7 @@ import type { ConfigEntry } from "../../types/git";
 /** Edits the open repository's `.git/config`. Every write queues a
  *  `configSet` step, so the plan sidebar previews it like any other op. */
 export function RepoConfigSection() {
-  const { repoPath, activeWorktreePath, addOperation } = useJustGitStore();
+  const { repoPath, activeWorktreePath, executeNow } = useJustGitStore();
   const { t, errorText } = useI18n();
   const [entries, setEntries] = useState<ConfigEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +43,7 @@ export function RepoConfigSection() {
 
   const queue = (key: string, value: string | null) => {
     if (!activeWorktreePath) return;
-    addOperation({
+    void executeNow({
       id: crypto.randomUUID(),
       worktreePath: activeWorktreePath,
       kind: { type: "configSet", key, value },

@@ -122,7 +122,7 @@ beforeEach(() => {
 });
 
 describe("MergeModal", () => {
-  it("shows 3 comparison cards with scenario/graph/reversibility labels and queues squash", async () => {
+  it("shows 3 comparison cards with scenario/graph/reversibility labels and applies squash", async () => {
     const onClose = vi.fn();
     render(<MergeModal isOpen={true} onClose={onClose} />);
 
@@ -134,27 +134,30 @@ describe("MergeModal", () => {
     expect(screen.getAllByText(/可逆性提示/)).toHaveLength(3);
 
     fireEvent.click(screen.getByText(/Squash（压缩为单提交）/));
-    const queueBtn = screen.getByRole("button", { name: "加入计划队列" });
-    expect(queueBtn).toBeDisabled();
+    const applyBtn = screen.getByRole("button", { name: "立即 Apply" });
+    expect(applyBtn).toBeDisabled();
 
     fireEvent.change(
       screen.getByPlaceholderText("填写 Squash 合并后的单一提交说明..."),
       { target: { value: "feat: squash feat/x" } }
     );
-    expect(queueBtn).toBeEnabled();
-    fireEvent.click(queueBtn);
+    expect(applyBtn).toBeEnabled();
+    fireEvent.click(applyBtn);
 
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toMatchObject({
-      type: "merge",
-      strategy: "squash",
-      sourceBranch: "feat/x",
-      targetBranch: "master",
-      squashMessage: "feat: squash feat/x",
-    });
-    expect(onClose).toHaveBeenCalled();
-    await new Promise((r) => setTimeout(r, 180));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: expect.objectContaining({
+            type: "merge",
+            strategy: "squash",
+            sourceBranch: "feat/x",
+            targetBranch: "master",
+            squashMessage: "feat: squash feat/x",
+          }),
+        }),
+      ])
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it("立即 Apply runs simulate then apply immediately", async () => {
@@ -182,76 +185,62 @@ describe("MergeModal", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it("warns when target branch is not checked out and prepends a branch switch step", async () => {
+  it("warns when target branch is not checked out and switches then merges immediately", async () => {
     useJustGitStore.setState({
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: makeSnapshot({ branch: "master", checkedOutIn: null }),
       planQueue: [],
     });
-    render(<MergeModal isOpen={true} onClose={vi.fn()} />);
+    const onClose = vi.fn();
+    render(<MergeModal isOpen={true} onClose={onClose} />);
 
     expect(
       screen.getByText(/尚未在任何 Worktree 中检出/)
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "前置切分支步骤" }));
-    let queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({ type: "branchSwitch", branch: "master" });
-
-    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
-    queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(2);
-    expect(queue[1].kind).toMatchObject({ type: "merge" });
-    await new Promise((r) => setTimeout(r, 180));
+    await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalled());
+    const ops = vi.mocked(tauriApi.simulatePlan).mock.calls[0][1];
+    expect(ops).toHaveLength(2);
+    expect(ops[0].kind).toEqual({ type: "branchSwitch", branch: "master" });
+    expect(ops[1].kind).toMatchObject({ type: "merge" });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it("initializes defaults from the latest snapshot when opened", () => {
+  it("initializes defaults from the latest snapshot when opened", async () => {
     useJustGitStore.setState({ snapshot: null });
     const { rerender } = render(<MergeModal isOpen={false} onClose={vi.fn()} />);
 
     useJustGitStore.setState({ snapshot: makeSnapshot() });
     rerender(<MergeModal isOpen={true} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
+    fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
 
-    expect(useJustGitStore.getState().planQueue).toHaveLength(1);
-    expect(useJustGitStore.getState().planQueue[0].kind).toMatchObject({
-      type: "merge",
-      sourceBranch: "feat/x",
-      targetBranch: "master",
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: expect.objectContaining({
+            type: "merge",
+            sourceBranch: "feat/x",
+            targetBranch: "master",
+          }),
+        }),
+      ])
+    );
   });
 });
 
 describe("BranchCreateModal", () => {
-  it("queues branch creation and supports 立即 Apply", async () => {
+  it("supports immediate apply for branch creation", async () => {
     const onClose = vi.fn();
     render(<BranchCreateModal isOpen={true} onClose={onClose} />);
 
     const nameInput = screen.getByPlaceholderText("例如: feat/login");
     const startInput = screen.getByPlaceholderText("起点分支，例如: main");
     expect(startInput).toHaveValue("master");
-    expect(screen.getByRole("button", { name: "加入计划队列" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "立即 Apply" })).toBeDisabled();
 
-    fireEvent.change(nameInput, { target: { value: "feat/login" } });
-    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
-    expect(useJustGitStore.getState().planQueue[0].kind).toEqual({
-      type: "branchCreate",
-      name: "feat/login",
-      startPoint: "master",
-    });
-    expect(onClose).toHaveBeenCalled();
-    await new Promise((r) => setTimeout(r, 180));
-
-    vi.clearAllMocks();
-    useJustGitStore.setState({ planQueue: [] });
-    const { rerender } = render(
-      <BranchCreateModal isOpen={true} onClose={onClose} />
-    );
-    fireEvent.change(screen.getAllByPlaceholderText("例如: feat/login")[1], {
-      target: { value: "feat/now" },
-    });
-    fireEvent.click(screen.getAllByRole("button", { name: "立即 Apply" })[1]);
+    fireEvent.change(nameInput, { target: { value: "feat/now" } });
+    fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
     await waitFor(() =>
       expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
         "/repo",
@@ -266,12 +255,12 @@ describe("BranchCreateModal", () => {
         ])
       )
     );
-    rerender(<BranchCreateModal isOpen={false} onClose={onClose} />);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 });
 
 describe("WorktreeAddModal", () => {
-  it("supports queueing and immediate apply for worktree creation", async () => {
+  it("supports immediate apply for worktree creation", async () => {
     const onClose = vi.fn();
     render(<WorktreeAddModal isOpen={true} onClose={onClose} />);
 
@@ -283,39 +272,25 @@ describe("WorktreeAddModal", () => {
       target: { value: "feat/agent-1" },
     });
     expect(pathInput).toHaveValue("/repo/.worktrees/feat-agent-1");
-    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
+    fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
 
-    expect(useJustGitStore.getState().planQueue[0].kind).toEqual({
-      type: "worktreeAdd",
-      path: "/repo/.worktrees/feat-agent-1",
-      branch: "feat/agent-1",
-      createBranch: true,
-      startPoint: "HEAD",
-    });
-    expect(onClose).toHaveBeenCalled();
-    await new Promise((r) => setTimeout(r, 180));
-
-    vi.clearAllMocks();
-    useJustGitStore.setState({ planQueue: [] });
-    render(<WorktreeAddModal isOpen={true} onClose={vi.fn()} />);
-    fireEvent.change(
-      screen.getAllByPlaceholderText("分支名称，例如: feat/agent-1")[1],
-      { target: { value: "feat/agent-2" } }
-    );
-    fireEvent.click(screen.getAllByRole("button", { name: "立即 Apply" })[1]);
     await waitFor(() =>
       expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
         "/repo",
         expect.arrayContaining([
           expect.objectContaining({
-            kind: expect.objectContaining({
+            kind: {
               type: "worktreeAdd",
-              branch: "feat/agent-2",
-            }),
+              path: "/repo/.worktrees/feat-agent-1",
+              branch: "feat/agent-1",
+              createBranch: true,
+              startPoint: "HEAD",
+            },
           }),
         ])
       )
     );
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it("uses the project worktreeRoot setting for the default path", async () => {
@@ -342,7 +317,7 @@ describe("WorktreeAddModal", () => {
 });
 
 describe("ResetModal", () => {
-  it("defaults to mixed, switches modes with hints, and queues the reset", () => {
+  it("defaults to mixed, switches modes with hints, and applies the reset", async () => {
     const onClose = vi.fn();
     render(
       <ResetModal isOpen={true} onClose={onClose} initialTarget="aaa1111" />
@@ -350,7 +325,6 @@ describe("ResetModal", () => {
 
     expect(screen.getByText(/master/)).toBeInTheDocument();
     expect(screen.getByText(/aaa1111/)).toBeInTheDocument();
-    // mixed is the default and stays unselected-free in the queue
     expect(screen.getByTestId("reset-mode-mixed").className).toContain(
       "border-preview"
     );
@@ -360,15 +334,19 @@ describe("ResetModal", () => {
       screen.getByText(/--hard 要求工作区干净/)
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "reset",
-      target: "aaa1111",
-      mode: "hard",
-    });
-    expect(onClose).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "reset",
+            target: "aaa1111",
+            mode: "hard",
+          },
+        }),
+      ])
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it("runs 立即 Apply through simulate and apply", async () => {
@@ -386,13 +364,12 @@ describe("ResetModal", () => {
 
   it("refuses a target that is not a bare object id", () => {
     render(<ResetModal isOpen={true} onClose={vi.fn()} initialTarget="not-a-hash" />);
-    expect(screen.getByRole("button", { name: "加入计划队列" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "立即 Apply" })).toBeDisabled();
   });
 });
 
 describe("TagModal", () => {
-  it("prefills HEAD as the target and queues annotated creation", () => {
+  it("prefills HEAD as the target and applies annotated creation", async () => {
     const onClose = vi.fn();
     render(<TagModal isOpen={true} onClose={onClose} />);
 
@@ -404,17 +381,21 @@ describe("TagModal", () => {
     fireEvent.change(screen.getByTestId("tag-message"), {
       target: { value: "release" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "加入计划" }));
+    fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
 
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "tagCreate",
-      name: "v9",
-      target: "1111111",
-      message: "release",
-    });
-    expect(onClose).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "tagCreate",
+            name: "v9",
+            target: "1111111",
+            message: "release",
+          },
+        }),
+      ])
+    );
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it("disables submission for an invalid tag name", () => {
@@ -422,6 +403,6 @@ describe("TagModal", () => {
     fireEvent.change(screen.getByTestId("tag-name"), {
       target: { value: "-rf" },
     });
-    expect(screen.getByRole("button", { name: "加入计划" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "立即 Apply" })).toBeDisabled();
   });
 });

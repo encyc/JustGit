@@ -152,20 +152,16 @@ describe("GitGraph", () => {
     });
   });
 
-  it("renders multi-lane SVG edges, commit rows, and preview nodes with toggle", () => {
+  it("renders multi-lane SVG edges and commit rows without preview toggle", () => {
     render(<GitGraph />);
 
     expect(screen.getAllByTestId("real-commit-node")).toHaveLength(4);
-    expect(screen.getAllByTestId("virtual-commit-node")).toHaveLength(1);
-    expect(screen.queryByTestId("wip-row")).not.toBeInTheDocument();
-    expect(screen.getByText("图谱 (5)")).toBeInTheDocument();
-    expect(screen.getAllByTestId("graph-curve").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("预览提交")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /仅看当前/ }));
     expect(screen.queryAllByTestId("virtual-commit-node")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: /叠加预览/ }));
-    expect(screen.getAllByTestId("virtual-commit-node")).toHaveLength(1);
+    expect(screen.queryByTestId("wip-row")).not.toBeInTheDocument();
+    expect(screen.getByText("图谱 (4)")).toBeInTheDocument();
+    expect(screen.getAllByTestId("graph-curve").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByRole("button", { name: /仅看当前/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /叠加预览/ })).not.toBeInTheDocument();
   });
 
   it("expands inline file tree under the selected commit and clicking a file selects it", async () => {

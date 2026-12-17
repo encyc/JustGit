@@ -79,13 +79,11 @@ export function ModalShell({
 
 export function ModalFooter({
   onCancel,
-  onQueue,
   onApply,
   disabled,
   applyDisabled,
 }: {
   onCancel: () => void;
-  onQueue: () => void;
   onApply: () => void;
   disabled: boolean;
   applyDisabled?: boolean;
@@ -98,13 +96,6 @@ export function ModalFooter({
         className="px-3 py-1.5 rounded-md text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
       >
         {t("common.cancel")}
-      </button>
-      <button
-        onClick={onQueue}
-        disabled={disabled}
-        className="px-3 py-1.5 rounded-md text-xs bg-elevated hover:bg-subtle disabled:opacity-40 text-ink border border-subtle transition cursor-pointer"
-      >
-        {t("common.addToQueue")}
       </button>
       <button
         onClick={onApply}
@@ -129,8 +120,6 @@ export function MergeModal({
   const {
     snapshot,
     activeWorktreePath,
-    addOperation,
-    prependOperations,
     executeNow,
   } = useJustGitStore();
   const { t } = useI18n();
@@ -202,13 +191,6 @@ export function MergeModal({
     };
   };
 
-  const handleQueue = () => {
-    const op = buildOp();
-    if (!op) return;
-    addOperation(op);
-    onClose();
-  };
-
   const handleApplyNow = async () => {
     const op = buildOp();
     if (!op) return;
@@ -216,15 +198,19 @@ export function MergeModal({
     onClose();
   };
 
-  const handleAutoPrependSwitch = () => {
+  const handleAutoPrependSwitch = async () => {
     if (!activeWorktreePath || !targetBranch) return;
-    prependOperations([
+    const ops: GitOperation[] = [
       {
         id: crypto.randomUUID(),
         worktreePath: activeWorktreePath,
         kind: { type: "branchSwitch", branch: targetBranch },
       },
-    ]);
+    ];
+    const mergeOp = buildOp();
+    if (mergeOp) ops.push({ ...mergeOp, worktreePath: activeWorktreePath });
+    await executeNow(ops);
+    onClose();
   };
 
   return (
@@ -274,7 +260,7 @@ export function MergeModal({
             {t("modal.merge.targetNotCheckedOut", { branch: targetBranch })}
           </span>
           <button
-            onClick={handleAutoPrependSwitch}
+            onClick={() => void handleAutoPrependSwitch()}
             className="px-2 py-1 rounded-md bg-wip/20 hover:bg-wip/30 border border-wip/40 text-wip shrink-0 cursor-pointer"
           >
             {t("modal.merge.prependSwitch")}
@@ -345,7 +331,6 @@ export function MergeModal({
 
       <ModalFooter
         onCancel={onClose}
-        onQueue={handleQueue}
         onApply={() => void handleApplyNow()}
         disabled={!valid}
       />
@@ -358,8 +343,7 @@ export function BranchCreateModal({
   onClose,
   initialStartPoint,
 }: ModalProps & { initialStartPoint?: string | null }) {
-  const { snapshot, activeWorktreePath, addOperation, executeNow } =
-    useJustGitStore();
+  const { snapshot, activeWorktreePath, executeNow } = useJustGitStore();
   const { t } = useI18n();
   const defaultStart =
     snapshot?.branches.find((b) => b.isCurrent)?.name ??
@@ -422,12 +406,6 @@ export function BranchCreateModal({
       </div>
       <ModalFooter
         onCancel={onClose}
-        onQueue={() => {
-          const op = buildOp();
-          if (!op) return;
-          addOperation(op);
-          onClose();
-        }}
         onApply={() => {
           const op = buildOp();
           if (!op) return;
@@ -449,7 +427,6 @@ export function WorktreeAddModal({
     snapshot,
     settings,
     activeWorktreePath,
-    addOperation,
     executeNow,
   } = useJustGitStore();
   const { t } = useI18n();
@@ -535,12 +512,6 @@ export function WorktreeAddModal({
       </div>
       <ModalFooter
         onCancel={onClose}
-        onQueue={() => {
-          const op = buildOp();
-          if (!op) return;
-          addOperation(op);
-          onClose();
-        }}
         onApply={() => {
           const op = buildOp();
           if (!op) return;
@@ -587,8 +558,7 @@ export function ResetModal({
   onClose,
   initialTarget,
 }: ModalProps & { initialTarget?: string | null }) {
-  const { snapshot, activeWorktreePath, addOperation, executeNow } =
-    useJustGitStore();
+  const { snapshot, activeWorktreePath, executeNow } = useJustGitStore();
   const { t } = useI18n();
   const branch = snapshot?.activeStatus.branch ?? null;
   const [mode, setMode] = useState<ResetMode>("mixed");
@@ -613,13 +583,6 @@ export function ResetModal({
       worktreePath: activeWorktreePath,
       kind: { type: "reset", target: target.trim(), mode },
     };
-  };
-
-  const handleQueue = () => {
-    const op = buildOp();
-    if (!op) return;
-    addOperation(op);
-    onClose();
   };
 
   return (
@@ -677,7 +640,6 @@ export function ResetModal({
 
       <ModalFooter
         onCancel={onClose}
-        onQueue={handleQueue}
         onApply={() => {
           const op = buildOp();
           if (!op) return;
@@ -694,7 +656,7 @@ export function BranchRenameModal({
   onClose,
   initialFrom,
 }: ModalProps & { initialFrom?: string | null }) {
-  const { activeWorktreePath, addOperation } = useJustGitStore();
+  const { activeWorktreePath, executeNow } = useJustGitStore();
   const { t } = useI18n();
   const [to, setTo] = useState(initialFrom ?? "");
 
@@ -713,14 +675,13 @@ export function BranchRenameModal({
     !to.trim().includes("..") &&
     !/\s/.test(to.trim());
 
-  const queue = () => {
+  const submit = () => {
     if (!valid || !activeWorktreePath || !initialFrom) return;
-    addOperation({
+    void executeNow({
       id: crypto.randomUUID(),
       worktreePath: activeWorktreePath,
       kind: { type: "branchRename", from: initialFrom, to: to.trim() },
-    });
-    onClose();
+    }).then(onClose);
   };
 
   return (
@@ -732,7 +693,7 @@ export function BranchRenameModal({
         value={to}
         onChange={(e) => setTo(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && valid) queue();
+          if (e.key === "Enter" && valid) submit();
         }}
         placeholder={t("modal.rename.placeholder")}
         data-testid="rename-input"
@@ -746,12 +707,12 @@ export function BranchRenameModal({
           {t("common.cancel")}
         </button>
         <button
-          onClick={queue}
+          onClick={submit}
           disabled={!valid}
           data-testid="rename-submit"
           className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
         >
-          {t("common.addToPlan")}
+          {t("common.applyNow")}
         </button>
       </div>
     </ModalShell>
@@ -763,7 +724,7 @@ export function TagModal({
   onClose,
   initialTarget,
 }: ModalProps & { initialTarget?: string | null }) {
-  const { snapshot, activeWorktreePath, addOperation } = useJustGitStore();
+  const { snapshot, activeWorktreePath, executeNow } = useJustGitStore();
   const { t } = useI18n();
   const headOid = snapshot?.activeStatus.headOid ?? null;
   const [name, setName] = useState("");
@@ -790,10 +751,10 @@ export function TagModal({
   const targetValid = /^[0-9a-f]{4,64}$/i.test(target.trim());
   const valid = !!activeWorktreePath && nameValid && targetValid;
 
-  const queue = () => {
+  const submit = () => {
     if (!valid || !activeWorktreePath) return;
     const text = message.trim();
-    addOperation({
+    void executeNow({
       id: crypto.randomUUID(),
       worktreePath: activeWorktreePath,
       kind: {
@@ -802,8 +763,7 @@ export function TagModal({
         target: target.trim(),
         message: text.length > 0 ? text : null,
       },
-    });
-    onClose();
+    }).then(onClose);
   };
 
   return (
@@ -826,7 +786,7 @@ export function TagModal({
         value={name}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && valid) queue();
+          if (e.key === "Enter" && valid) submit();
         }}
         placeholder={t("modal.tag.namePlaceholder")}
         data-testid="tag-name"
@@ -854,12 +814,12 @@ export function TagModal({
           {t("common.cancel")}
         </button>
         <button
-          onClick={queue}
+          onClick={submit}
           disabled={!valid}
           data-testid="tag-submit"
           className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
         >
-          {t("common.addToPlan")}
+          {t("common.applyNow")}
         </button>
       </div>
     </ModalShell>
@@ -872,7 +832,7 @@ export function UpstreamModal({
   onClose,
   branch,
 }: ModalProps & { branch?: string | null }) {
-  const { snapshot, activeWorktreePath, addOperation } = useJustGitStore();
+  const { snapshot, activeWorktreePath, executeNow } = useJustGitStore();
   const { t } = useI18n();
   const [upstream, setUpstream] = useState("");
   const [unset, setUnset] = useState(false);
@@ -899,9 +859,9 @@ export function UpstreamModal({
   const valid =
     !!activeWorktreePath && !!branch && (unset || upstreamValid);
 
-  const queue = () => {
+  const submit = () => {
     if (!valid || !activeWorktreePath || !branch) return;
-    addOperation({
+    void executeNow({
       id: crypto.randomUUID(),
       worktreePath: activeWorktreePath,
       kind: {
@@ -909,8 +869,7 @@ export function UpstreamModal({
         branch,
         upstream: unset ? null : trimmed,
       },
-    });
-    onClose();
+    }).then(onClose);
   };
 
   return (
@@ -922,7 +881,7 @@ export function UpstreamModal({
         value={upstream}
         onChange={(e) => setUpstream(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && valid && !unset) queue();
+          if (e.key === "Enter" && valid && !unset) submit();
         }}
         placeholder={t("modal.upstream.placeholder")}
         list="upstream-suggestions"
@@ -957,12 +916,12 @@ export function UpstreamModal({
           {t("common.cancel")}
         </button>
         <button
-          onClick={queue}
+          onClick={submit}
           disabled={!valid}
           data-testid="upstream-submit"
           className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
         >
-          {t("common.addToPlan")}
+          {t("common.applyNow")}
         </button>
       </div>
     </ModalShell>
@@ -975,7 +934,7 @@ export function StashBranchModal({
   onClose,
   index,
 }: ModalProps & { index: number | null }) {
-  const { activeWorktreePath, addOperation } = useJustGitStore();
+  const { activeWorktreePath, executeNow } = useJustGitStore();
   const { t } = useI18n();
   const [name, setName] = useState("");
 
@@ -993,14 +952,13 @@ export function StashBranchModal({
     !/\s/.test(trimmed);
   const valid = !!activeWorktreePath && index !== null && nameValid;
 
-  const queue = () => {
+  const submit = () => {
     if (!valid || !activeWorktreePath || index === null) return;
-    addOperation({
+    void executeNow({
       id: crypto.randomUUID(),
       worktreePath: activeWorktreePath,
       kind: { type: "stashBranch", name: trimmed, index },
-    });
-    onClose();
+    }).then(onClose);
   };
 
   return (
@@ -1012,7 +970,7 @@ export function StashBranchModal({
         value={name}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && valid) queue();
+          if (e.key === "Enter" && valid) submit();
         }}
         placeholder={t("modal.stashBranch.namePlaceholder")}
         data-testid="stash-branch-name"
@@ -1027,12 +985,12 @@ export function StashBranchModal({
           {t("common.cancel")}
         </button>
         <button
-          onClick={queue}
+          onClick={submit}
           disabled={!valid}
           data-testid="stash-branch-submit"
           className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
         >
-          {t("common.addToPlan")}
+          {t("common.applyNow")}
         </button>
       </div>
     </ModalShell>

@@ -28,7 +28,7 @@ export function RemoteStashPanel({
   onOpenBranchCreate?: (startPoint?: string) => void;
   onOpenStashBranch?: (index: number) => void;
 } = {}) {
-  const { snapshot, repoPath, activeWorktreePath, executeNow, addOperation, settings } =
+  const { snapshot, repoPath, activeWorktreePath, executeNow, settings } =
     useJustGitStore();
   const { t } = useI18n();
   const remotes = snapshot?.remotes ?? [];
@@ -544,7 +544,7 @@ export function RemoteStashPanel({
                   if (!worktreePath) return;
                   // A remote write joins the plan queue for preview first,
                   // like every other remote mutation.
-                  addOperation({
+                  void executeNow({
                     id: crypto.randomUUID(),
                     worktreePath,
                     kind: {
@@ -585,7 +585,7 @@ export function RemoteStashPanel({
                   if (!worktreePath) return;
                   // Clearing cannot be undone, so it joins the plan queue
                   // like every other destructive step.
-                  addOperation({
+                  void executeNow({
                     id: crypto.randomUUID(),
                     worktreePath,
                     kind: { type: "stashClear" },

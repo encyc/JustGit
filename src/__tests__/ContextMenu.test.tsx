@@ -159,7 +159,7 @@ beforeEach(() => {
 });
 
 describe("Right-click context menus", () => {
-  it("opens branch menu with merge, worktree, and delete actions", () => {
+  it("opens branch menu with merge, worktree, and delete actions", async () => {
     const onOpenMerge = vi.fn();
     const onOpenWorktreeAdd = vi.fn();
     const onOpenBranchCreate = vi.fn();
@@ -195,18 +195,22 @@ describe("Right-click context menus", () => {
 
     fireEvent.click(screen.getByTestId("context-branch-trigger"));
     fireEvent.contextMenu(screen.getByText("feat/a"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "删除分支（加入计划）" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "删除分支…" }));
     fireEvent.click(screen.getByTestId("confirm-delete"));
-    expect(useJustGitStore.getState().planQueue[
-      useJustGitStore.getState().planQueue.length - 1
-    ]?.kind).toEqual({
-      type: "branchDelete",
-      branch: "feat/a",
-      force: false,
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "branchDelete",
+            branch: "feat/a",
+            force: false,
+          },
+        }),
+      ])
+    );
   });
 
-  it("opens worktree menu with switch, merge target, and remove actions", () => {
+  it("opens worktree menu with switch, merge target, and remove actions", async () => {
     const onOpenMerge = vi.fn();
     render(<WorktreePopover onOpenMerge={onOpenMerge} />);
     fireEvent.click(screen.getByTestId("context-worktree-trigger"));
@@ -220,19 +224,23 @@ describe("Right-click context menus", () => {
 
     fireEvent.click(screen.getByTestId("context-worktree-trigger"));
     fireEvent.contextMenu(screen.getByTitle("/repo-wt"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "移除此 Worktree（加入计划）" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "移除此 Worktree…" }));
     fireEvent.click(screen.getByTestId("confirm-delete"));
-    expect(useJustGitStore.getState().planQueue[
-      useJustGitStore.getState().planQueue.length - 1
-    ]?.kind).toEqual({
-      type: "worktreeRemove",
-      path: "/repo-wt",
-      force: false,
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "worktreeRemove",
+            path: "/repo-wt",
+            force: false,
+          },
+        }),
+      ])
+    );
 
     fireEvent.contextMenu(within(screen.getByTestId("worktree-list")).getByTitle("/repo"));
     expect(
-      screen.getByRole("menuitem", { name: "移除此 Worktree（加入计划）" })
+      screen.getByRole("menuitem", { name: "移除此 Worktree…" })
     ).toBeDisabled();
   });
 
@@ -255,18 +263,22 @@ describe("Right-click context menus", () => {
     expect(onOpenCherryPick).toHaveBeenCalledWith(["aaa1111"]);
   });
 
-  it("queues a revert from the commit menu and opens the reset modal", () => {
+  it("executes a revert from the commit menu and opens the reset modal", async () => {
     const onOpenReset = vi.fn();
     render(<GitGraph onOpenReset={onOpenReset} />);
 
     fireEvent.contextMenu(screen.getByText("init repo"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "回滚此提交（加入计划）" }));
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "revert",
-      commits: ["aaa1111"],
-    });
+    fireEvent.click(screen.getByRole("menuitem", { name: "回滚此提交" }));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "revert",
+            commits: ["aaa1111"],
+          },
+        }),
+      ])
+    );
 
     fireEvent.contextMenu(screen.getByText("init repo"));
     fireEvent.click(screen.getByRole("menuitem", { name: "把分支重置到此提交…" }));
@@ -325,17 +337,19 @@ describe("Right-click context menus", () => {
     );
   });
 
-  it("queues a rebase from the branch menu onto the clicked branch", () => {
+  it("executes a rebase from the branch menu onto the clicked branch", async () => {
     render(<BranchPopover />);
     fireEvent.click(screen.getByTestId("context-branch-trigger"));
 
     fireEvent.contextMenu(screen.getByText("feat/a"));
     fireEvent.click(
-      screen.getByRole("menuitem", { name: "把 main 变基到此分支（加入计划）" })
+      screen.getByRole("menuitem", { name: "把 main 变基到此分支" })
     );
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({ type: "rebase", upstream: "feat/a" });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({ kind: { type: "rebase", upstream: "feat/a" } }),
+      ])
+    );
   });
 
   it("opens branch menu and cherry-picks from that branch", () => {
@@ -490,41 +504,53 @@ describe("Right-click context menus", () => {
     );
   });
 
-  it("renders tags and queues their push and confirmed deletion", () => {
+  it("renders tags and executes their push and confirmed deletion", async () => {
     const snap = makeSnapshot();
     snap.tags = [
       { name: "v1", oid: "ddd4444", annotated: true, targetOid: "aaa1111" },
     ];
     snap.remotes = ["origin"];
+    vi.mocked(tauriApi.applyPlan).mockResolvedValue(
+      planOutcome(snap, { sessionId: "s" })
+    );
     useJustGitStore.setState({ snapshot: snap });
     render(<TagsSection />);
 
     expect(screen.getByText("v1")).toBeInTheDocument();
 
-    // push queues against the first remote
+    // push executes against the first remote
     fireEvent.contextMenu(screen.getByText("v1"));
     fireEvent.click(
-      screen.getByRole("menuitem", { name: "推送此 Tag（加入计划）" })
+      screen.getByRole("menuitem", { name: "推送此 Tag" })
     );
-    let queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "tagPush",
-      remote: "origin",
-      tag: "v1",
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "tagPush",
+            remote: "origin",
+            tag: "v1",
+          },
+        }),
+      ])
+    );
 
     // deletion asks for confirmation first
     fireEvent.contextMenu(screen.getByText("v1"));
     fireEvent.click(
-      screen.getByRole("menuitem", { name: "删除此 Tag（加入计划）" })
+      screen.getByRole("menuitem", { name: "删除此 Tag…" })
     );
     expect(screen.getByText("删除标签 v1？")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("confirm-tag-delete"));
-    queue = useJustGitStore.getState().planQueue;
-    expect(queue[queue.length - 1].kind).toEqual({
-      type: "tagDelete",
-      name: "v1",
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "tagDelete",
+            name: "v1",
+          },
+        }),
+      ])
+    );
   });
 });
