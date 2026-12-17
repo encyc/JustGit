@@ -493,6 +493,13 @@ impl PlanExecutor {
         repo_path: &Path,
     ) -> Result<Option<ExecutionSnapshot>, ExecError> {
         let common_dir = self.adapter.get_common_dir(repo_path)?;
+        let lock = self.locks.acquire(&common_dir);
+        // If the per-repo execution lock is currently held, an operation
+        // (such as `git pull`/`push`) is actively running right now — do not
+        // mistake its live `Executing` journal for an interrupted crash state.
+        let Ok(_guard) = lock.try_lock() else {
+            return Ok(None);
+        };
         let Some(journal) = ExecutionJournal::load(&self.journal_dir, &common_dir)? else {
             return Ok(None);
         };
