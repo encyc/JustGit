@@ -642,7 +642,7 @@ impl GitAdapter {
         let max_arg = format!("-n{}", offset.saturating_add(limit).max(1));
         let mut hits: Vec<CommitNode> = Vec::new();
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-        let mut push_all = |stdout: &str, hits: &mut Vec<CommitNode>, seen: &mut std::collections::HashSet<String>| {
+        let push_all = |stdout: &str, hits: &mut Vec<CommitNode>, seen: &mut std::collections::HashSet<String>| {
             for node in parse_commit_log(stdout) {
                 if seen.insert(node.hash.clone()) {
                     hits.push(node);

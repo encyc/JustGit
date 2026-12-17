@@ -78,10 +78,13 @@ pub struct ReqwestClient;
 impl HttpClient for ReqwestClient {
     fn send<'a>(&'a self, request: HttpRequest) -> BoxFuture<'a, Result<HttpResponse, String>> {
         Box::pin(async move {
-            // reqwest is built with rustls-no-provider; make sure a crypto provider is installed.
-            if rustls::crypto::CryptoProvider::get_default().is_none() {
-                let _ = rustls::crypto::ring::default_provider().install_default();
-            }
+            // reqwest is built with rustls-no-provider; make sure a crypto
+            // provider is installed. Ring is a deliberate choice (no
+            // aws-lc-rs build tooling); rustls 0.23.48 deprecates its
+            // provider only to nudge that migration, with no replacement in
+            // the ring module.
+            #[allow(deprecated)]
+            let _ = rustls::crypto::ring::default_provider().install_default();
             let client = reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECS))
                 .user_agent("JustGit")
