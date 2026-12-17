@@ -119,12 +119,27 @@ export type OperationKind =
   | { type: "remoteDelete"; name: string }
   /** Detached checkout of one commit (`switch --detach`). */
   | { type: "checkoutCommit"; hash: string }
+  /** Interactive rebase todo, oldest first; squashes fold into the
+   *  previous kept step and rewords carry the final message. */
+  | {
+      type: "rebaseInteractive";
+      upstream: string;
+      steps: RebaseStep[];
+    }
   | { type: "worktreeLock"; path: string; locked: boolean }
   | { type: "worktreeMove"; from: string; to: string };
 
 export type ResetMode = "soft" | "mixed" | "hard";
 
 export type PullMode = "merge" | "ffOnly" | "rebase";
+
+/** One line of an interactive rebase todo, in application order. */
+export type RebaseStep =
+  | { action: "pick"; hash: string }
+  | { action: "squash"; hash: string; message: string }
+  | { action: "fixup"; hash: string }
+  | { action: "reword"; hash: string; message: string }
+  | { action: "drop"; hash: string };
 
 export interface TagEntry {
   name: string;

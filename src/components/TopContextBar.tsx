@@ -39,6 +39,7 @@ export function TopContextBar({
   onOpenBranchRename,
   onOpenCompare,
   onOpenSetUpstream,
+  onOpenRebaseInteractive,
   onOpenTagCreate,
   onOpenSettings,
   onOpenGithubSettings,
@@ -178,6 +179,7 @@ export function TopContextBar({
           onOpenBranchRename={onOpenBranchRename}
           onOpenCompare={onOpenCompare}
           onOpenSetUpstream={onOpenSetUpstream}
+          onOpenRebaseInteractive={onOpenRebaseInteractive}
         />
       </div>
 

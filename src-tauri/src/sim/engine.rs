@@ -2,7 +2,7 @@ use crate::cherrypick::{first_parent_gap, mainline_base, resolve_commits, suppor
 use crate::cli_explain::explain_operation;
 use crate::git::{GitAdapter, GitError};
 use crate::i18n::{msg, Message};
-use crate::models::{GitOperation, MergeStrategy, OperationExplanation, OperationKind, PullMode};
+use crate::models::{GitOperation, MergeStrategy, OperationExplanation, OperationKind, PullMode, RebaseStep};
 use crate::ops::squash_commit_message;
 use super::state::{EphemeralOdb, VirtualRepoState, VirtualWorktree};
 use serde::{Deserialize, Serialize};
@@ -1826,6 +1826,303 @@ impl SimulationEngine {
                     status: if warnings.is_empty() { StepStatus::Ready } else { StepStatus::Warning },
                     message: msg("sim.rebase.ready")
                         .param("count", picked.len())
+                        .param("branch", branch)
+                        .param("upstream", upstream),
+                    warnings,
+                    predicted_conflicts: vec![],
+                    diff_summary,
+                    created_commit_hash,
+                    explanation,
+                })
+            }
+            OperationKind::RebaseInteractive { upstream, steps } => {
+                if steps.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.rebaseI.noSteps")));
+                }
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                if !wt.dirty_files.is_empty() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.rebase.dirty").param("count", wt.dirty_files.len()),
+                    ));
+                }
+                let Some(branch) = wt.branch.clone() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.reset.detached")));
+                };
+                let Some(branch_head) = state.head_of(&branch).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                let Some(upstream_head) = state.head_of(upstream).cloned() else {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.rebase.upstreamMissing").param("upstream", upstream),
+                    ));
+                };
+                if branch == *upstream {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.rebase.selfRebase").param("branch", branch),
+                    ));
+                }
+
+                // Every step must name a distinct commit inside the replay
+                // range, and cherry-pick cannot carry merges.
+                let mut seen = std::collections::BTreeSet::new();
+                for (index, step) in steps.iter().enumerate() {
+                    let hash = match step {
+                        RebaseStep::Pick { hash }
+                        | RebaseStep::Squash { hash, .. }
+                        | RebaseStep::Fixup { hash }
+                        | RebaseStep::Reword { hash, .. }
+                        | RebaseStep::Drop { hash } => hash,
+                    };
+                    if crate::ops::ensure_oid(hash).is_err() {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.cherryPick.commitInvalid").param("hash", hash),
+                        ));
+                    }
+                    if !seen.insert(hash.clone()) {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.rebaseI.duplicate")
+                                .param("hash", &hash.chars().take(7).collect::<String>()),
+                        ));
+                    }
+                    let in_range = self.is_ancestor(repo_path, upstream, hash)
+                        && self.is_ancestor(repo_path, hash, &branch_head)
+                        && hash != upstream.as_str();
+                    if !in_range {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.rebaseI.outOfRange")
+                                .param("hash", &hash.chars().take(7).collect::<String>()),
+                        ));
+                    }
+                    if let RebaseStep::Squash { message, .. } = step {
+                        if message.trim().is_empty() {
+                            return Ok(invalid_step(
+                                op,
+                                explanation,
+                                msg("sim.rebaseI.squashNoMessage"),
+                            ));
+                        }
+                    }
+                    // The first kept step cannot fold into anything.
+                    if index == 0
+                        && matches!(
+                            step,
+                            RebaseStep::Squash { .. } | RebaseStep::Fixup { .. }
+                        )
+                    {
+                        return Ok(invalid_step(op, explanation, msg("sim.rebaseI.squashFirst")));
+                    }
+                }
+
+                let picked = match resolve_commits(
+                    &self.adapter,
+                    repo_path,
+                    &steps
+                        .iter()
+                        .map(|st| match st {
+                            RebaseStep::Pick { hash }
+                            | RebaseStep::Squash { hash, .. }
+                            | RebaseStep::Fixup { hash }
+                            | RebaseStep::Reword { hash, .. }
+                            | RebaseStep::Drop { hash } => hash.clone(),
+                        })
+                        .collect::<Vec<_>>(),
+                    &odb_envs,
+                ) {
+                    Ok(picked) => picked,
+                    Err(ResolveError::Invalid(hash)) => {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.cherryPick.commitInvalid").param("hash", hash),
+                        ))
+                    }
+                    Err(ResolveError::Missing(hash)) => {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.cherryPick.commitMissing").param("hash", hash),
+                        ))
+                    }
+                    Err(ResolveError::Git(e)) => return Err(e),
+                };
+                let by_hash: std::collections::HashMap<&str, &_> =
+                    picked.iter().map(|c| (c.oid.as_str(), c)).collect();
+                for c in &picked {
+                    if c.parents.len() > 1 {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.rebaseI.mergeCommit")
+                                .param("hash", c.oid.chars().take(7).collect::<String>()),
+                        ));
+                    }
+                }
+
+                let version = self.adapter.check_version()?;
+                if !supports_merge_base((version.major, version.minor, version.patch)) {
+                    return Ok(StepSimulation {
+                        op_id: op.id.clone(),
+                        status: StepStatus::Warning,
+                        message: msg("sim.cherryPick.noPrediction").param("version", version.raw),
+                        warnings: vec![],
+                        predicted_conflicts: vec![],
+                        diff_summary: vec![],
+                        created_commit_hash: None,
+                        explanation,
+                    });
+                }
+
+                let mut head = upstream_head.clone();
+                let mut head_tree = self.object_tree(repo_path, &head, &odb_envs)?;
+                let mut created_commit_hash = None;
+                let mut skipped = 0usize;
+                for (index, step) in steps.iter().enumerate() {
+                    let (hash, message) = match step {
+                        RebaseStep::Drop { .. } => continue,
+                        RebaseStep::Pick { hash } => (hash.clone(), None),
+                        RebaseStep::Reword { hash, message } => {
+                            (hash.clone(), Some(message.clone()))
+                        }
+                        RebaseStep::Squash { hash, message } => {
+                            (hash.clone(), Some(message.clone()))
+                        }
+                        RebaseStep::Fixup { hash } => (hash.clone(), None),
+                    };
+                    let commit = by_hash.get(hash.as_str()).copied();
+                    let Some(commit) = commit else {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.cherryPick.commitMissing").param("hash", hash),
+                        ));
+                    };
+                    let base = commit.parents.first().map(String::as_str).unwrap_or("");
+                    let merged = self.adapter.run_allow_exit(
+                        repo_path,
+                        &[
+                            "merge-tree",
+                            "--write-tree",
+                            &format!("--merge-base={base}"),
+                            &head,
+                            &commit.oid,
+                        ],
+                        &odb_envs,
+                    )?;
+                    if merged.code != 0 {
+                        let conflicts = parse_merge_tree_conflicts(&merged.stdout);
+                        if conflicts.is_empty() {
+                            return Err(GitError::CommandFailed {
+                                code: merged.code,
+                                stderr: merged.stderr,
+                                stdout: merged.stdout,
+                            });
+                        }
+                        return Ok(StepSimulation {
+                            op_id: op.id.clone(),
+                            status: StepStatus::ConflictPredicted,
+                            message: msg("sim.rebaseI.conflicts")
+                                .param("index", index + 1)
+                                .param("subject", &commit.subject)
+                                .param("count", conflicts.len()),
+                            warnings: vec![],
+                            predicted_conflicts: conflicts,
+                            diff_summary: vec![],
+                            created_commit_hash: None,
+                            explanation,
+                        });
+                    }
+                    let tree = merged.stdout.lines().next().unwrap_or("").trim().to_string();
+                    let folds = matches!(step, RebaseStep::Squash { .. } | RebaseStep::Fixup { .. });
+                    if tree == head_tree {
+                        // The commit adds nothing here: a real rebase with
+                        // --empty=drop drops it, and folding nothing changes
+                        // nothing either.
+                        skipped += 1;
+                        continue;
+                    }
+                    if folds {
+                        // Replace the previous kept commit with the folded
+                        // result: same parents, new tree, message per action.
+                        let Some(prev) = virtual_commits.last_mut() else {
+                            return Ok(invalid_step(op, explanation, msg("sim.rebaseI.squashFirst")));
+                        };
+                        if prev.step_id != op.id {
+                            return Ok(invalid_step(op, explanation, msg("sim.rebaseI.squashFirst")));
+                        }
+                        let parents = prev.parents.clone();
+                        let message = match (step, message.clone()) {
+                            (RebaseStep::Squash { .. }, Some(m)) => m,
+                            _ => prev.message.clone(),
+                        };
+                        let mut commit_args: Vec<&str> =
+                            vec!["commit-tree", &tree, "-m", &message];
+                        for p in &parents {
+                            commit_args.push("-p");
+                            commit_args.push(p);
+                        }
+                        let new_oid = self
+                            .adapter
+                            .run(repo_path, &commit_args, &odb_envs)?
+                            .stdout
+                            .trim()
+                            .to_string();
+                        prev.hash = new_oid.clone();
+                        prev.short_hash = new_oid.chars().take(7).collect();
+                        prev.message = message;
+                        created_commit_hash = Some(new_oid.clone());
+                        head = new_oid;
+                        head_tree = tree;
+                        continue;
+                    }
+                    let message = message.clone().unwrap_or_else(|| commit.subject.clone());
+                    let new_oid = self
+                        .adapter
+                        .run(
+                            repo_path,
+                            &["commit-tree", &tree, "-p", &head, "-m", &message],
+                            &odb_envs,
+                        )?
+                        .stdout
+                        .trim()
+                        .to_string();
+                    virtual_commits.push(VirtualCommitNode {
+                        hash: new_oid.clone(),
+                        short_hash: new_oid.chars().take(7).collect(),
+                        parents: vec![head.clone()],
+                        message,
+                        branch: branch.clone(),
+                        step_id: op.id.clone(),
+                    });
+                    created_commit_hash = Some(new_oid.clone());
+                    head = new_oid;
+                    head_tree = tree;
+                }
+
+                let mut warnings = Vec::new();
+                if skipped > 0 {
+                    warnings.push(msg("sim.cherryPick.emptySkipped").param("count", skipped));
+                }
+                let diff_summary = self.diff_trees(repo_path, &branch_head, &head_tree, &odb_envs)?;
+                state.set_head(&branch, head);
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: if warnings.is_empty() { StepStatus::Ready } else { StepStatus::Warning },
+                    message: msg("sim.rebaseI.ready")
+                        .param("count", steps.len() - skipped)
                         .param("branch", branch)
                         .param("upstream", upstream),
                     warnings,

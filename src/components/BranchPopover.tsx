@@ -27,6 +27,7 @@ export interface BranchPopoverProps {
   onOpenBranchRename?: (branch: string) => void;
   onOpenCompare?: (base: string, head: string) => void;
   onOpenSetUpstream?: (branch: string) => void;
+  onOpenRebaseInteractive?: (branch: string) => void;
 }
 
 export function BranchPopover({
@@ -37,6 +38,7 @@ export function BranchPopover({
   onOpenBranchRename,
   onOpenCompare,
   onOpenSetUpstream,
+  onOpenRebaseInteractive,
 }: BranchPopoverProps) {
   const {
     snapshot,
@@ -302,6 +304,15 @@ export function BranchPopover({
                           if (!currentBranch) return;
                           setOpen(false);
                           onOpenCompare?.(currentBranch, b.name);
+                        },
+                      },
+                      {
+                        id: "rebase-interactive",
+                        label: t("menu.branch.rebaseInteractive"),
+                        disabled: isCurrent || checkedOutElsewhere,
+                        onSelect: () => {
+                          setOpen(false);
+                          onOpenRebaseInteractive?.(b.name);
                         },
                       },
                       {

@@ -27,6 +27,7 @@ import {
   WorktreeAddModal,
   ResetModal,
 } from "./components/GuidedModals";
+import { InteractiveRebaseModal } from "./components/InteractiveRebaseModal";
 import {
   FileHistoryModal,
   CompareModal,
@@ -70,6 +71,7 @@ export default function App() {
   const [stashBranchOpen, setStashBranchOpen] = useState(false);
   const [stashBranchIndex, setStashBranchIndex] = useState<number | null>(null);
   const [remoteManageOpen, setRemoteManageOpen] = useState(false);
+  const [rebaseIOpen, setRebaseIOpen] = useState(false);
   const [worktreeMoveOpen, setWorktreeMoveOpen] = useState(false);
   const [worktreeMoveFrom, setWorktreeMoveFrom] = useState<string | null>(null);
   const [tagModalOpen, setTagModalOpen] = useState(false);
@@ -197,6 +199,7 @@ export default function App() {
               setUpstreamBranch(branch);
               setUpstreamOpen(true);
             }}
+            onOpenRebaseInteractive={() => setRebaseIOpen(true)}
             onOpenStashBranch={(index) => {
               setStashBranchIndex(index);
               setStashBranchOpen(true);
@@ -471,6 +474,10 @@ export default function App() {
       <RemoteManageModal
         isOpen={remoteManageOpen}
         onClose={() => setRemoteManageOpen(false)}
+      />
+      <InteractiveRebaseModal
+        isOpen={rebaseIOpen}
+        onClose={() => setRebaseIOpen(false)}
       />
       <WorktreeMoveModal
         isOpen={worktreeMoveOpen}

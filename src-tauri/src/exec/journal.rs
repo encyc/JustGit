@@ -93,6 +93,14 @@ pub enum UndoKind {
     WorktreeMove,
 }
 
+/// Where an interactive rebase sequence stopped: `cursor` is the index of
+/// the todo step in progress (or the next one to run).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InteractiveRun {
+    pub cursor: usize,
+}
+
 /// Where a running cherry-pick stopped. `cursor` is the pick in progress (or
 /// the next one to run), `skipped` the picks dropped as empty so far.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -171,6 +179,10 @@ pub struct ExecutionJournal {
     pub active_merge_strategy: Option<MergeStrategy>,
     #[serde(default)]
     pub active_cherry_pick: Option<CherryPickRun>,
+    /// The interactive-rebase sequence in flight, for conflict pauses and
+    /// crash recovery.
+    #[serde(default)]
+    pub active_interactive: Option<InteractiveRun>,
     /// The per-commit outcome of the cherry-pick step that paused or finished.
     #[serde(default)]
     pub cherry_pick_progress: Option<Vec<CherryPickCommitState>>,
