@@ -24,6 +24,41 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-17
+
+### Added
+
+- **Set or remove a branch's upstream**: a branch context-menu entry opens a
+  dialog that points the branch at a remote-tracking ref (with suggestions
+  from the remote branches) or unticks to stop tracking. Only the tracking
+  binding changes, and the rollback restores the previous binding — unsetting
+  it again when there was none.
+- **Branch from a stash** (`git stash branch`): a stash context-menu entry
+  names a new branch that starts at the stash's original base commit with the
+  stash applied as uncommitted changes. The rollback rewinds, switches back,
+  deletes the branch, and re-stores the dropped stash entry, so nothing the
+  user stashed is lost.
+- **Clear all stashes**: a header action in the stash section, behind a
+  confirmation that states the removal cannot be undone. It joins the plan
+  queue like every destructive step; the preview shows how many entries will
+  go.
+- **Fetch all remotes and fetch tags**: the Remote & Stash panel gains a
+  "Fetch all" button (`git fetch --all`, no remote pick needed) and an
+  "Include tags" checkbox (`--tags`) that also applies to a single-remote
+  fetch.
+- **Worktree prune**: a header action in the worktree popover drops stale
+  worktree metadata (`git worktree prune`) through the plan queue; directories
+  that still exist are never touched.
+- **Repository-level config editor**: Settings → Git gains a repository
+  section listing every `git config --local` entry, with commit-identity
+  shortcuts (user.name / user.email) and per-row set and remove controls.
+  Writes join the plan queue, and the rollback restores the previous value or
+  removes a key that did not exist before.
+- **Ignore files from the changes tree**: untracked files gain two context
+  menu entries — append to `.gitignore`, or local-only `.git/info/exclude` —
+  deduplicated on write and followed by an immediate status refresh. This is
+  an app-side file edit, so it takes effect without a plan.
+
 ## [0.1.11] - 2026-12-17
 
 ### Added
@@ -285,6 +320,7 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 - The READMEs explain how to open the app the first time.
 
 [Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.11...HEAD
+[0.1.12]: https://github.com/encyc/JustGit/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/encyc/JustGit/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/encyc/JustGit/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/encyc/JustGit/compare/v0.1.8...v0.1.9

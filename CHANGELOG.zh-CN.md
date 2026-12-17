@@ -21,6 +21,31 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-17
+
+### 新增
+
+- **设置 / 取消分支上游**：分支右键新增「设置上游分支…」弹窗，把本地分支指向
+  一个远端跟踪分支（从远端分支列表给出提示），也可勾选取消跟踪。只改跟踪
+  关系不动提交；整计划回滚时恢复原绑定——原本没有就再次解除。
+- **从储藏创建分支**（`git stash branch`）：储藏右键「从储藏创建分支…」为
+  新分支命名，它从储藏原本的基点创建并把储藏内容应用为未提交修改。回滚会
+  重置、切回原分支、删除新分支，并用 `stash store` 还原被移除的储藏条目，
+  储藏内容不会丢。
+- **清空全部储藏**：储藏区标题新增「清空储藏」，确认框明确说明无法自动
+  恢复。与其他破坏性步骤一样进计划队列，预演中显示将删除的条数。
+- **拉取全部远端 / 拉取 Tags**：远端面板新增「拉取全部远端」按钮
+  （`git fetch --all`，无需选择远端）与「包含 Tags」勾选（`--tags`），
+  对单个远端的 fetch 同样生效。
+- **Worktree prune**：Worktree 弹窗标题行新增「清理失效的 Worktree」，经计划
+  队列执行 `git worktree prune`，只清理目录已丢失的元数据。
+- **仓库级配置编辑**：设置 › Git 新增「仓库级配置」区，列出全部
+  `git config --local` 键值，提供提交身份（user.name / user.email）快捷编辑
+  与逐行设值 / 移除。写入走计划队列，回滚恢复原值（原本不存在的键则移除）。
+- **从变更树忽略文件**：未跟踪文件右键新增「忽略此文件（.gitignore）」与
+  「仅本地忽略（.git/info/exclude）」，写入去重并立即刷新状态。这是应用层
+  文件编辑，无需计划即时生效。
+
 ## [0.1.11] - 2026-12-17
 
 ### 新增
@@ -230,6 +255,7 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 - README 补充了首次打开的说明。
 
 [Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.11...HEAD
+[0.1.12]: https://github.com/encyc/JustGit/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/encyc/JustGit/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/encyc/JustGit/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/encyc/JustGit/compare/v0.1.8...v0.1.9

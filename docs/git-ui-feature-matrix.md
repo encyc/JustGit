@@ -9,7 +9,7 @@
 - `[-]` **部分实现**：后端已有字段/能力，但 UI 尚未暴露完整入口或选项
 - `[ ]` **未实现**：后端与 UI 均未实现
 
-**当前进度**：已完成 60 · 部分实现 1 · 未实现 11（共 72 项）
+**当前进度**：已完成 61 · 部分实现 1 · 未实现 10（共 72 项）
 
 ---
 
@@ -36,7 +36,7 @@
 | `[x]` | 按勾选文件提交（支持立刻执行或加入计划） | `git add` + `git commit -m` | `ChangesSection` 勾选框 + 输入框 + `Cmd/Ctrl+Enter` |
 | `[x]` | 修改上次提交（Amend） | `git commit --amend` | `ChangesSection` Amend 勾选框 |
 | `[x]` | 批量一键 Stage All / Unstage All / Discard All（Discard 按文件清理未跟踪文件，带二次确认） | `git add -A` / `git reset` / `git restore .` | `ChangesSection` 标题行批量按钮；冲突文件留给冲突解决器 |
-| `[ ]` | Hunk 级 / 行级 Stage、Unstage、Discard | `git add -p` / `git apply --cached` | `DiffViewer` 目前为纯只读展示 |
+| `[x]` | Hunk 级 / 行级 Stage、Unstage、Discard | `git apply --cached` / `git apply -R` | WIP Diff 每个改动块（仅 Diff 与整文件、Inline 与 Split 均支持）上方的「暂存/取消暂存/丢弃此块」按钮；精确补丁 `git apply` 即时生效，部分暂存文件提供 Unstaged/Staged 切换 |
 | `[x]` | 快捷添加到 `.gitignore` / `.git/info/exclude` | 编辑 ignore 文件 | 未跟踪文件右键「忽略此文件（.gitignore）」/「仅本地忽略（.git/info/exclude）」：去重写入后立即刷新状态（应用层文件编辑，不走计划队列） |
 | `[ ]` | 空提交 / 签名提交（GPG / SSH） | `git commit --allow-empty` / `-S` | 暂无选项与签名状态展示 |
 | `[-]` | 多行 Commit Message / 历史提交信息复用 | — | 多行输入已支持（textarea，⌘Enter 提交；Amend 预填完整 HEAD 消息含正文）；模板与历史复用未做 |
@@ -191,7 +191,7 @@
 
 ### 第五批 — 长尾（部分完成）
 > Hunk 级暂存与交互式 Rebase 深度涉及 `DiffViewer` / 图谱交互，与样式重构协同排期。
-- [ ] **Hunk / 行级 Stage & Discard**
+- [x] **Hunk / 行级 Stage & Discard**（v0.1.11 随冲突解决器重构落地）
 - [ ] **交互式 Rebase（Interactive Rebase）**
 - [x] 冲突解决器升级为 **Hunk 级冲突块选择**（current / incoming / both / custom 卡片，hunks/compare/editor 三视图）
 - [ ] Patch 导入导出 / Bisect / Submodule / LFS / 签名提交 / Detached HEAD
@@ -206,6 +206,6 @@
 
 ### 剩余（第七批候选）
 - [ ] **Remote 增删改** / **Worktree lock · move**
-- [ ] **Hunk / 行级 Stage & Discard** 与 **交互式 Rebase**（两个大件）
+- [ ] **交互式 Rebase（Interactive Rebase）**（最后一个大件）
 - [ ] Patch 导入导出 / Bisect / Submodule / LFS / 签名提交 / Detached HEAD / commit 模板复用
 - [ ] `--force-with-lease`（待定：需先修订「不 force push」安全规则）
