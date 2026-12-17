@@ -257,14 +257,34 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 commands: vec![spec(&argv[0], msg("cli.worktreeRemove.summary"), flags)],
             }
         }
-        OperationKind::Fetch { remote, prune } => {
+        OperationKind::Fetch {
+            remote,
+            prune,
+            tags,
+        } => {
             let mut flags = Vec::new();
+            if remote.is_none() {
+                flags.push(flag("--all", msg("cli.fetch.flagAll")));
+            }
             if *prune {
                 flags.push(flag("--prune", msg("cli.fetch.flagPrune")));
             }
+            if *tags {
+                flags.push(flag("--tags", msg("cli.fetch.flagTags")));
+            }
+            let (title, consequence) = match remote {
+                Some(r) => (
+                    msg("cli.fetch.title").param("remote", r.clone()),
+                    msg("cli.fetch.consequence").param("remote", r),
+                ),
+                None => (
+                    msg("cli.fetchAll.title"),
+                    msg("cli.fetchAll.consequence"),
+                ),
+            };
             OperationExplanation {
-                title: msg("cli.fetch.title").param("remote", remote),
-                consequence: msg("cli.fetch.consequence").param("remote", remote),
+                title,
+                consequence,
                 reversibility: Reversibility::Safe,
                 commands: vec![spec(&argv[0], msg("cli.fetch.summary"), flags)],
             }
@@ -527,6 +547,72 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 vec![flag("--empty=drop", msg("cli.rebase.flagEmpty"))],
             )],
         },
+        OperationKind::SetUpstream { branch, upstream } => {
+            let (title, consequence, flags) = match upstream {
+                Some(u) => (
+                    msg("cli.setUpstream.title").param("branch", branch).param("upstream", u),
+                    msg("cli.setUpstream.consequence").param("branch", branch).param("upstream", u),
+                    vec![flag("-u", msg("cli.setUpstream.flagU"))],
+                ),
+                None => (
+                    msg("cli.setUpstream.unsetTitle").param("branch", branch),
+                    msg("cli.setUpstream.unsetConsequence").param("branch", branch),
+                    vec![flag("--unset-upstream", msg("cli.setUpstream.flagUnset"))],
+                ),
+            };
+            OperationExplanation {
+                title,
+                consequence,
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(&argv[0], msg("cli.setUpstream.summary"), flags)],
+            }
+        }
+        OperationKind::WorktreePrune => OperationExplanation {
+            title: msg("cli.worktreePrune.title"),
+            consequence: msg("cli.worktreePrune.consequence"),
+            reversibility: Reversibility::Safe,
+            commands: vec![spec(
+                &argv[0],
+                msg("cli.worktreePrune.summary"),
+                vec![],
+            )],
+        },
+        OperationKind::StashBranch { name, index } => OperationExplanation {
+            title: msg("cli.stashBranch.title")
+                .param("name", name)
+                .param("index", index),
+            consequence: msg("cli.stashBranch.consequence")
+                .param("name", name)
+                .param("index", index),
+            reversibility: Reversibility::Safe,
+            commands: vec![spec(&argv[0], msg("cli.stashBranch.summary"), vec![])],
+        },
+        OperationKind::StashClear => OperationExplanation {
+            title: msg("cli.stashClear.title"),
+            consequence: msg("cli.stashClear.consequence"),
+            reversibility: Reversibility::Destructive,
+            commands: vec![spec(&argv[0], msg("cli.stashClear.summary"), vec![])],
+        },
+        OperationKind::ConfigSet { key, value } => {
+            let (title, consequence, flags) = match value {
+                Some(v) => (
+                    msg("cli.configSet.title").param("key", key).param("value", v),
+                    msg("cli.configSet.consequence").param("key", key).param("value", v),
+                    vec![],
+                ),
+                None => (
+                    msg("cli.configSet.unsetTitle").param("key", key),
+                    msg("cli.configSet.unsetConsequence").param("key", key),
+                    vec![flag("--unset", msg("cli.configSet.flagUnset"))],
+                ),
+            };
+            OperationExplanation {
+                title,
+                consequence,
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(&argv[0], msg("cli.configSet.summary"), flags)],
+            }
+        }
     }
 }
 
@@ -705,8 +791,14 @@ mod tests {
                 force: true,
             },
             OperationKind::Fetch {
-                remote: "origin".into(),
+                remote: Some("origin".into()),
                 prune: true,
+                tags: false,
+            },
+            OperationKind::Fetch {
+                remote: None,
+                prune: true,
+                tags: true,
             },
             OperationKind::Pull {
                 remote: "origin".into(),
@@ -800,6 +892,28 @@ mod tests {
             OperationKind::TagPush {
                 remote: "origin".into(),
                 tag: "v1".into(),
+            },
+            OperationKind::SetUpstream {
+                branch: "feat/a".into(),
+                upstream: Some("origin/main".into()),
+            },
+            OperationKind::SetUpstream {
+                branch: "feat/a".into(),
+                upstream: None,
+            },
+            OperationKind::WorktreePrune,
+            OperationKind::StashBranch {
+                name: "rescue".into(),
+                index: 0,
+            },
+            OperationKind::StashClear,
+            OperationKind::ConfigSet {
+                key: "user.name".into(),
+                value: Some("Justin".into()),
+            },
+            OperationKind::ConfigSet {
+                key: "user.name".into(),
+                value: None,
             },
         ];
         for kind in samples {

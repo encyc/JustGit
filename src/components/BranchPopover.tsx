@@ -26,6 +26,7 @@ export interface BranchPopoverProps {
   onOpenWorktreeAdd?: (branch?: string) => void;
   onOpenBranchRename?: (branch: string) => void;
   onOpenCompare?: (base: string, head: string) => void;
+  onOpenSetUpstream?: (branch: string) => void;
 }
 
 export function BranchPopover({
@@ -35,6 +36,7 @@ export function BranchPopover({
   onOpenWorktreeAdd,
   onOpenBranchRename,
   onOpenCompare,
+  onOpenSetUpstream,
 }: BranchPopoverProps) {
   const {
     snapshot,
@@ -280,6 +282,14 @@ export function BranchPopover({
                         onSelect: () => {
                           setOpen(false);
                           onOpenBranchRename?.(b.name);
+                        },
+                      },
+                      {
+                        id: "upstream",
+                        label: t("menu.setUpstream"),
+                        onSelect: () => {
+                          setOpen(false);
+                          onOpenSetUpstream?.(b.name);
                         },
                       },
                       {

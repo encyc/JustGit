@@ -1,6 +1,7 @@
 import { useJustGitStore } from "../../store/useJustGitStore";
 import { useI18n } from "../../i18n/useI18n";
 import { SettingRow, Switch } from "./controls";
+import { RepoConfigSection } from "./RepoConfigSection";
 import type { PullMode } from "../../types/git";
 
 export function GitTab() {
@@ -68,6 +69,10 @@ export function GitTab() {
           label={t("settings.git.stashIncludeUntracked")}
         />
       </SettingRow>
+
+      <div className="border-t border-subtle pt-4">
+        <RepoConfigSection />
+      </div>
     </div>
   );
 }

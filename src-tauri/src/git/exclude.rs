@@ -49,6 +49,43 @@ pub fn ensure_worktree_excluded(
     Ok(())
 }
 
+/// Append one ignore pattern to `.gitignore` in the worktree, or to
+/// `.git/info/exclude` for a local-only entry. Deduplicates: an existing
+/// identical line is left alone and the call is a no-op.
+pub fn append_ignore_entry(
+    adapter: &GitAdapter,
+    repo_path: &Path,
+    pattern: &str,
+    local_only: bool,
+) -> Result<PathBuf, GitError> {
+    let target = if local_only {
+        adapter.get_common_dir(repo_path)?.join("info").join("exclude")
+    } else {
+        let worktrees = adapter.list_worktrees(repo_path)?;
+        worktrees
+            .into_iter()
+            .find(|w| w.is_main)
+            .map(|w| w.path)
+            .unwrap_or_else(|| repo_path.to_path_buf())
+            .join(".gitignore")
+    };
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let existing = std::fs::read_to_string(&target).unwrap_or_default();
+    if existing.lines().any(|line| line.trim() == pattern) {
+        return Ok(target);
+    }
+    let mut content = existing;
+    if !content.is_empty() && !content.ends_with('\n') {
+        content.push('\n');
+    }
+    content.push_str(pattern);
+    content.push('\n');
+    std::fs::write(&target, content)?;
+    Ok(target)
+}
+
 fn canonicalize_best(path: &Path) -> PathBuf {
     let mut suffix = Vec::new();
     let mut cur = path.to_path_buf();

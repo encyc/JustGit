@@ -7,6 +7,7 @@ import type {
   CommitFileEntry,
   CommitNode,
   CompareResult,
+  ConfigEntry,
   ConflictFileSummary,
   ReflogEntry,
   TagEntry,
@@ -198,6 +199,19 @@ export const fetchStashDiff = (
   repoPath: string,
   index: number
 ): Promise<string> => invoke("get_stash_diff", { repoPath, index });
+
+/** The repository's local config (`git config --local`), key/value rows. */
+export const fetchLocalConfig = (
+  repoPath: string
+): Promise<ConfigEntry[]> => invoke("get_local_config", { repoPath });
+
+/** Append one ignore pattern to `.gitignore`, or to `.git/info/exclude`. */
+export const addIgnoreEntry = (
+  repoPath: string,
+  pattern: string,
+  localOnly: boolean
+): Promise<string> =>
+  invoke("add_ignore_entry", { repoPath, pattern, localOnly });
 
 // ---- plan: explain, simulate, apply, recover -------------------------------
 

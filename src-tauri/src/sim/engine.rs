@@ -722,22 +722,40 @@ impl SimulationEngine {
                 })
             }
 
-            OperationKind::Fetch { remote, prune } => {
-                let remotes = self.adapter.list_remotes(repo_path)?;
-                if !remotes.iter().any(|r| r == remote) {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.remote.unknown").param("remote", remote),
-                    ));
-                }
+            OperationKind::Fetch {
+                remote,
+                prune,
+                tags,
+            } => {
+                let (message, warnings) = match remote {
+                    Some(r) => {
+                        let remotes = self.adapter.list_remotes(repo_path)?;
+                        if !remotes.iter().any(|x| x == r) {
+                            return Ok(invalid_step(
+                                op,
+                                explanation,
+                                msg("sim.remote.unknown").param("remote", r),
+                            ));
+                        }
+                        (
+                            msg("sim.remote.fetch")
+                                .param("remote", r)
+                                .param("prune", if *prune { "true" } else { "false" }),
+                            vec![],
+                        )
+                    }
+                    None => (
+                        msg("sim.fetchAll.ready")
+                            .param("prune", if *prune { "true" } else { "false" })
+                            .param("tags", if *tags { "true" } else { "false" }),
+                        vec![],
+                    ),
+                };
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
-                    message: msg("sim.remote.fetch")
-                        .param("remote", remote)
-                        .param("prune", if *prune { "true" } else { "false" }),
-                    warnings: vec![],
+                    message,
+                    warnings,
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -1817,6 +1835,196 @@ impl SimulationEngine {
                     explanation,
                 })
             }
+            OperationKind::SetUpstream { branch, upstream } => {
+                if !state.has_branch(branch) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.branch.missing").param("branch", branch),
+                    ));
+                }
+                if let Some(u) = upstream {
+                    if crate::ops::ensure_ref_name(u).is_err() {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.config.invalidKey").param("key", u),
+                        ));
+                    }
+                    let resolved = self
+                        .adapter
+                        .run_allow_exit(repo_path, &["rev-parse", "--verify", "--quiet", u], &odb_envs)
+                        .map(|out| out.code == 0)
+                        .unwrap_or(false);
+                    if !resolved {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.setUpstream.unknown").param("upstream", u),
+                        ));
+                    }
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: if upstream.is_some() {
+                        msg("sim.setUpstream.ready")
+                            .param("branch", branch)
+                            .param("upstream", upstream.as_deref().unwrap_or(""))
+                    } else {
+                        msg("sim.setUpstream.unset").param("branch", branch)
+                    },
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::WorktreePrune => Ok(StepSimulation {
+                op_id: op.id.clone(),
+                status: StepStatus::Ready,
+                message: msg("sim.worktreePrune.ready"),
+                warnings: vec![],
+                predicted_conflicts: vec![],
+                diff_summary: vec![],
+                created_commit_hash: None,
+                explanation,
+            }),
+            OperationKind::StashBranch { name, index } => {
+                if crate::ops::ensure_ref_name(name).is_err() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.branchRename.invalidName").param("name", name),
+                    ));
+                }
+                if state.has_branch(name) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.branch.exists").param("name", name),
+                    ));
+                }
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                if !wt.dirty_files.is_empty() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.stashBranch.dirty").param("count", wt.dirty_files.len()),
+                    ));
+                }
+                let stashes = self.adapter.list_stashes(repo_path)?;
+                if !stashes.iter().any(|s| s.index == *index) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.stash.missing").param("index", index),
+                    ));
+                }
+                let Some(stash_oid) = self
+                    .adapter
+                    .run_allow_exit(
+                        repo_path,
+                        &["rev-parse", "--verify", "--quiet", &format!("stash@{{{}}}", index)],
+                        &odb_envs,
+                    )
+                    .ok()
+                    .filter(|out| out.code == 0)
+                    .map(|out| out.stdout.trim().to_string())
+                    .filter(|oid| !oid.is_empty())
+                else {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.stash.missing").param("index", index),
+                    ));
+                };
+                // `stash branch` re-creates the branch the stash was taken on
+                // and applies it there, where it cannot conflict by
+                // construction. The stash commit's tree holds the post-stash
+                // state, so the diff against its base is what lands dirty.
+                let base = self
+                    .adapter
+                    .run(repo_path, &["rev-parse", &format!("stash@{{{}}}^", index)], &odb_envs)?
+                    .stdout
+                    .trim()
+                    .to_string();
+                let diff_summary = self.diff_trees(repo_path, &base, &stash_oid, &odb_envs)?;
+                state.set_head(name, base);
+                state.switch_branch(&wt_key, name);
+                state.mark_dirty(&wt_key, diff_summary.iter().map(|f| f.path.clone()));
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.stashBranch.ready")
+                        .param("name", name)
+                        .param("index", index)
+                        .param("count", diff_summary.len()),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary,
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::StashClear => {
+                let count = self.adapter.list_stashes(repo_path)?.len();
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.stashClear.ready").param("count", count),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::ConfigSet { key, value } => {
+                let key_ok = !key.is_empty()
+                    && !key.starts_with('-')
+                    && !key.chars().any(|c| c.is_whitespace() || c.is_control());
+                if !key_ok {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.config.invalidKey").param("key", key),
+                    ));
+                }
+                if value.is_none() {
+                    let exists = self
+                        .adapter
+                        .run_allow_exit(repo_path, &["config", "--get", key.as_str()], &[])
+                        .map(|out| out.code == 0)
+                        .unwrap_or(false);
+                    if !exists {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.config.missing").param("key", key),
+                        ));
+                    }
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: if value.is_some() {
+                        msg("sim.config.ready")
+                            .param("key", key)
+                            .param("value", value.as_deref().unwrap_or(""))
+                    } else {
+                        msg("sim.config.unset").param("key", key)
+                    },
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
         }
     }
 
@@ -2814,5 +3022,209 @@ mod tests {
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
+    }
+
+    #[test]
+    fn simulate_fetch_all_needs_no_remote_but_named_fetch_does() {
+        let (tmp, adapter) = setup_diverged_repo(false);
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+
+        let all = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::Fetch { remote: None, prune: true, tags: false })],
+            )
+            .unwrap();
+        assert_eq!(all.steps[0].status, StepStatus::Ready);
+        assert_eq!(all.steps[0].message.code, "sim.fetchAll.ready");
+
+        let named = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::Fetch { remote: Some("origin".into()), prune: false, tags: true })],
+            )
+            .unwrap();
+        assert_eq!(named.steps[0].status, StepStatus::Invalid);
+    }
+
+    #[test]
+    fn simulate_set_upstream_validates_branch_and_upstream_ref() {
+        let (tmp, adapter) = setup_diverged_repo(false);
+        let dir = tmp.path();
+        // A second handle for fixture setup, since the engine takes one.
+        let setup_adapter = adapter.clone();
+        let engine = SimulationEngine::new(adapter);
+
+        // no such remote-tracking ref yet
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::SetUpstream {
+                    branch: "main".into(),
+                    upstream: Some("origin/main".into()),
+                })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        assert_eq!(res.steps[0].message.code, "sim.setUpstream.unknown");
+
+        // a missing branch is invalid before anything else
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::SetUpstream {
+                    branch: "ghost".into(),
+                    upstream: None,
+                })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+
+        // with the remote-tracking ref in place it goes ready; unset too
+        let bare = tmp.path().join("origin.git");
+        setup_adapter
+            .run(tmp.path(), &["init", "--bare", bare.to_str().unwrap()], &[])
+            .unwrap();
+        setup_adapter
+            .run(dir, &["remote", "add", "origin", bare.to_str().unwrap()], &[])
+            .unwrap();
+        setup_adapter.run(dir, &["push", "origin", "main"], &[]).unwrap();
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::SetUpstream {
+                    branch: "main".into(),
+                    upstream: Some("origin/main".into()),
+                })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        assert_eq!(res.steps[0].message.code, "sim.setUpstream.ready");
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::SetUpstream { branch: "main".into(), upstream: None })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        assert_eq!(res.steps[0].message.code, "sim.setUpstream.unset");
+    }
+
+    #[test]
+    fn simulate_stash_branch_seeds_the_branch_at_the_base_and_marks_dirty() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        adapter.run(dir, &["add", "."], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+        let init = rev_parse(dir, &adapter, "HEAD");
+
+        std::fs::write(dir.join("a.txt"), "a2\n").unwrap();
+        std::fs::write(dir.join("new.txt"), "n\n").unwrap();
+        adapter.run(dir, &["stash", "push", "-u", "-m", "wip"], &[]).unwrap();
+
+        let engine = SimulationEngine::new(adapter);
+        // a taken name is invalid
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::StashBranch { name: "main".into(), index: 0 })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::StashBranch { name: "rescue".into(), index: 0 })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        assert_eq!(res.steps[0].message.code, "sim.stashBranch.ready");
+        assert_eq!(res.virtual_refs["rescue"], init);
+        // the stash's files are predicted dirty on the worktree
+        let paths: Vec<_> = res.steps[0].diff_summary.iter().map(|f| f.path.clone()).collect();
+        assert!(paths.contains(&"a.txt".to_string()));
+        let _ = engine;
+    }
+
+    #[test]
+    fn simulate_stash_clear_warns_with_the_stash_count() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        adapter.run(dir, &["add", "."], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a2\n").unwrap();
+        adapter.run(dir, &["stash", "push", "-m", "wip"], &[]).unwrap();
+
+        let engine = SimulationEngine::new(adapter);
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::StashClear)],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Warning);
+        assert_eq!(res.steps[0].message.params["count"], "1");
+        assert!(res.can_apply);
+    }
+
+    #[test]
+    fn simulate_config_set_and_unset_check_the_real_config() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "Base"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        adapter.run(dir, &["add", "."], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        let engine = SimulationEngine::new(adapter);
+        // an invalid key shape is invalid
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::ConfigSet { key: "-x".into(), value: Some("v".into()) })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        // unset of a key that does not exist is invalid
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::ConfigSet { key: "core.something".into(), value: None })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        // set is ready and carries the value
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::ConfigSet { key: "user.name".into(), value: Some("Next".into()) })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        assert_eq!(res.steps[0].message.code, "sim.config.ready");
+        // unset of an existing key is ready
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::ConfigSet { key: "user.name".into(), value: None })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        assert_eq!(res.steps[0].message.code, "sim.config.unset");
     }
 }

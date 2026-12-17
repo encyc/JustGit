@@ -19,6 +19,8 @@ import { SettingsModal, type SettingsTab } from "./components/settings/SettingsM
 import {
   BranchCreateModal,
   BranchRenameModal,
+  UpstreamModal,
+  StashBranchModal,
   MergeModal,
   TagModal,
   WorktreeAddModal,
@@ -65,6 +67,10 @@ export default function App() {
   const [resetTarget, setResetTarget] = useState<string | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameFrom, setRenameFrom] = useState<string | null>(null);
+  const [upstreamOpen, setUpstreamOpen] = useState(false);
+  const [upstreamBranch, setUpstreamBranch] = useState<string | null>(null);
+  const [stashBranchOpen, setStashBranchOpen] = useState(false);
+  const [stashBranchIndex, setStashBranchIndex] = useState<number | null>(null);
   const [tagModalOpen, setTagModalOpen] = useState(false);
   const [fileHistoryPath, setFileHistoryPath] = useState<string | null>(null);
   const [compareRefs, setCompareRefs] = useState<{
@@ -198,6 +204,14 @@ export default function App() {
             onOpenBranchRename={(branch) => {
               setRenameFrom(branch);
               setRenameOpen(true);
+            }}
+            onOpenSetUpstream={(branch) => {
+              setUpstreamBranch(branch);
+              setUpstreamOpen(true);
+            }}
+            onOpenStashBranch={(index) => {
+              setStashBranchIndex(index);
+              setStashBranchOpen(true);
             }}
             onOpenCompare={(base, head) =>
               setCompareRefs({ base, head })
@@ -465,6 +479,22 @@ export default function App() {
           setRenameFrom(null);
         }}
         initialFrom={renameFrom}
+      />
+      <UpstreamModal
+        isOpen={upstreamOpen}
+        onClose={() => {
+          setUpstreamOpen(false);
+          setUpstreamBranch(null);
+        }}
+        branch={upstreamBranch}
+      />
+      <StashBranchModal
+        isOpen={stashBranchOpen}
+        onClose={() => {
+          setStashBranchOpen(false);
+          setStashBranchIndex(null);
+        }}
+        index={stashBranchIndex}
       />
       <ResetModal
         isOpen={resetOpen}

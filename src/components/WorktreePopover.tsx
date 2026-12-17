@@ -148,9 +148,30 @@ export function WorktreePopover({
                 <Layers className="w-4 h-4 text-lane-2 shrink-0" />
                 <span>{t("sidebar.worktrees")}</span>
               </div>
-              <span className="text-[11px] text-ink-dim tabular-nums">
-                {shownWorktrees.length}
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="worktree-prune"
+                  title={t("worktree.prune")}
+                  onClick={() => {
+                    if (!activeWorktreePath) return;
+                    // Prune only drops metadata for directories that are
+                    // already gone, so it can go straight to the plan.
+                    addOperation({
+                      id: crypto.randomUUID(),
+                      worktreePath: activeWorktreePath,
+                      kind: { type: "worktreePrune" },
+                    });
+                    setOpen(false);
+                  }}
+                  className="text-[11px] text-ink-dim hover:text-ink cursor-pointer"
+                >
+                  {t("worktree.prune")}
+                </button>
+                <span className="text-[11px] text-ink-dim tabular-nums">
+                  {shownWorktrees.length}
+                </span>
+              </div>
             </div>
             <div className="flex items-center gap-1.5 h-[30px] px-2.5 rounded-[7px] bg-canvas border border-subtle focus-within:border-accent/80 transition">
               <Search className="w-3.5 h-3.5 text-ink-dim shrink-0" />
