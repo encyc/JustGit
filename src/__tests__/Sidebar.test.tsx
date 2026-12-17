@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { WorktreePopover } from "../components/WorktreePopover";
 import { BranchPopover } from "../components/BranchPopover";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
@@ -141,7 +141,14 @@ describe("Worktree & Branch popover delete confirmations", () => {
     fireEvent.click(screen.getByTestId("context-worktree-trigger"));
   }
 
-  it("queues a safe branch delete by default", () => {
+  it("executes a safe branch delete by default", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+      steps: [],
+      virtualCommits: [],
+      virtualRefs: {},
+      canApply: false,
+    });
     openBranchPopover();
 
     fireEvent.click(screen.getByLabelText("删除分支 feat/a"));
@@ -150,39 +157,55 @@ describe("Worktree & Branch popover delete confirmations", () => {
 
     fireEvent.click(screen.getByTestId("confirm-delete"));
 
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "branchDelete",
-      branch: "feat/a",
-      force: false,
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "branchDelete",
+            branch: "feat/a",
+            force: false,
+          },
+        }),
+      ])
+    );
     expect(screen.queryByText("删除分支 feat/a？")).not.toBeInTheDocument();
   });
 
-  it("queues a forced branch delete when the checkbox is ticked", () => {
+  it("executes a forced branch delete when the checkbox is ticked", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+      steps: [],
+      virtualCommits: [],
+      virtualRefs: {},
+      canApply: false,
+    });
     openBranchPopover();
 
     fireEvent.click(screen.getByLabelText("删除分支 feat/a"));
     fireEvent.click(screen.getByTestId("force-delete-check"));
     fireEvent.click(screen.getByTestId("confirm-delete"));
 
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue[0].kind).toEqual({
-      type: "branchDelete",
-      branch: "feat/a",
-      force: true,
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "branchDelete",
+            branch: "feat/a",
+            force: true,
+          },
+        }),
+      ])
+    );
   });
 
-  it("cancelling leaves the plan queue untouched and resets the checkbox", () => {
+  it("cancelling does not run anything and resets the checkbox", () => {
     openBranchPopover();
 
     fireEvent.click(screen.getByLabelText("删除分支 feat/a"));
     fireEvent.click(screen.getByTestId("force-delete-check"));
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
 
-    expect(useJustGitStore.getState().planQueue).toHaveLength(0);
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
     expect(screen.queryByText("删除分支 feat/a？")).not.toBeInTheDocument();
 
     // the next dialog starts from the safe default again
@@ -190,7 +213,14 @@ describe("Worktree & Branch popover delete confirmations", () => {
     expect(screen.getByTestId("force-delete-check")).not.toBeChecked();
   });
 
-  it("queues a safe worktree removal by default", () => {
+  it("executes a safe worktree removal by default", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+      steps: [],
+      virtualCommits: [],
+      virtualRefs: {},
+      canApply: false,
+    });
     openWorktreePopover();
 
     fireEvent.click(screen.getByLabelText("移除 Worktree feat/wt"));
@@ -198,26 +228,43 @@ describe("Worktree & Branch popover delete confirmations", () => {
 
     fireEvent.click(screen.getByTestId("confirm-delete"));
 
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue[0].kind).toEqual({
-      type: "worktreeRemove",
-      path: "/repo-wt",
-      force: false,
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "worktreeRemove",
+            path: "/repo-wt",
+            force: false,
+          },
+        }),
+      ])
+    );
   });
 
-  it("queues a forced worktree removal when the checkbox is ticked", () => {
+  it("executes a forced worktree removal when the checkbox is ticked", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+      steps: [],
+      virtualCommits: [],
+      virtualRefs: {},
+      canApply: false,
+    });
     openWorktreePopover();
 
     fireEvent.click(screen.getByLabelText("移除 Worktree feat/wt"));
     fireEvent.click(screen.getByTestId("force-delete-check"));
     fireEvent.click(screen.getByTestId("confirm-delete"));
 
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue[0].kind).toEqual({
-      type: "worktreeRemove",
-      path: "/repo-wt",
-      force: true,
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "worktreeRemove",
+            path: "/repo-wt",
+            force: true,
+          },
+        }),
+      ])
+    );
   });
 });

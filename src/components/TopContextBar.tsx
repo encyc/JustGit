@@ -5,7 +5,6 @@ import {
   Download,
   GitMerge,
   GitPullRequest,
-  ListChecks,
   Loader2,
   RefreshCw,
   Settings,
@@ -50,11 +49,8 @@ export function TopContextBar({
   const {
     snapshot,
     activeWorktreePath,
-    planSidebarOpen,
-    planQueue,
     terminalOpen,
     settings,
-    setPlanSidebarOpen,
     setTerminalOpen,
     refreshRepo,
     executeNow,
@@ -402,25 +398,6 @@ export function TopContextBar({
         >
           <Terminal className="w-4 h-4 text-accent" />
           <span>{t("top.terminal")}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setPlanSidebarOpen(!planSidebarOpen)}
-          aria-pressed={planSidebarOpen}
-          title={planSidebarOpen ? t("plan.collapse") : t("plan.expand")}
-          className={`${actionBtn} ${
-            planQueue.length > 0
-              ? "linear-btn-primary border-transparent"
-              : planSidebarOpen
-                ? "bg-elevated border-strong text-ink"
-                : "bg-elevated/60 border-subtle text-ink hover:bg-elevated hover:border-strong"
-          }`}
-        >
-          <ListChecks className="w-4 h-4" />
-          <span className="tabular-nums">
-            {t("top.planCount", { count: planQueue.length })}
-          </span>
         </button>
 
         <button

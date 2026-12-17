@@ -205,7 +205,14 @@ describe("RemoteStashPanel", () => {
     );
   });
 
-  it("confirms before queueing a remote branch deletion", async () => {
+  it("confirms before executing a remote branch deletion", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+      steps: [],
+      virtualCommits: [],
+      virtualRefs: {},
+      canApply: false,
+    });
     const base = snapshotWithRemote();
     useJustGitStore.setState({
       snapshot: {
@@ -220,19 +227,23 @@ describe("RemoteStashPanel", () => {
     // right-click the remote branch row and pick the delete entry
     fireEvent.contextMenu(screen.getByText("origin/feat"));
     fireEvent.click(
-      screen.getByRole("menuitem", { name: "删除远端分支（加入计划）" })
+      screen.getByRole("menuitem", { name: "删除远端分支…" })
     );
     expect(screen.getByText("删除远端分支 feat？")).toBeInTheDocument();
-    expect(useJustGitStore.getState().planQueue).toHaveLength(0);
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("confirm-remote-delete"));
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "remoteBranchDelete",
-      remote: "origin",
-      branch: "feat",
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "remoteBranchDelete",
+            remote: "origin",
+            branch: "feat",
+          },
+        }),
+      ])
+    );
   });
 
   it("queues a fetch --all with the tags flag without picking a remote", async () => {
@@ -256,10 +267,16 @@ describe("RemoteStashPanel", () => {
     );
   });
 
-  it("confirms before queueing a stash clear", () => {
+  it("confirms before executing a stash clear", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+      steps: [],
+      virtualCommits: [],
+      virtualRefs: {},
+      canApply: false,
+    });
     const base = snapshotWithRemote();
     useJustGitStore.setState({
-      planQueue: [],
       snapshot: {
         ...base,
         stashes: [
@@ -277,12 +294,14 @@ describe("RemoteStashPanel", () => {
 
     fireEvent.click(screen.getByTestId("stash-clear"));
     expect(screen.getByText("清空全部储藏？")).toBeInTheDocument();
-    expect(useJustGitStore.getState().planQueue).toHaveLength(0);
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("confirm-stash-clear"));
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({ type: "stashClear" });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({ kind: { type: "stashClear" } }),
+      ])
+    );
   });
 
   it("opens the branch-from-stash modal through the callback", () => {

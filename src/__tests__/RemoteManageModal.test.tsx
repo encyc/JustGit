@@ -1,12 +1,14 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { RemoteManageModal } from "../components/GuidedModals";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 
 vi.mock("../api/tauri", () => ({
   fetchRemoteUrls: vi.fn(async () => []),
+  simulatePlan: vi.fn(),
+  applyPlan: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -31,15 +33,26 @@ describe("RemoteManageModal", () => {
     const input = screen.getByTestId("remote-url-origin");
     expect(input).toHaveAttribute("placeholder", "https://old.example.com/x.git");
 
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+      steps: [],
+      virtualCommits: [],
+      virtualRefs: {},
+      canApply: true,
+    });
     fireEvent.change(input, { target: { value: "git@host:x.git" } });
     fireEvent.click(screen.getByRole("button", { name: "设为" }));
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "remoteSetUrl",
-      name: "origin",
-      url: "git@host:x.git",
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "remoteSetUrl",
+            name: "origin",
+            url: "git@host:x.git",
+          },
+        }),
+      ])
+    );
   });
 
   it("queues a remote add from the bottom form", async () => {
@@ -53,14 +66,25 @@ describe("RemoteManageModal", () => {
     fireEvent.change(screen.getByTestId("remote-add-url"), {
       target: { value: "https://example.com/x.git" },
     });
-    fireEvent.click(screen.getByTestId("remote-add-submit"));
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(1);
-    expect(queue[0].kind).toEqual({
-      type: "remoteAdd",
-      name: "upstream",
-      url: "https://example.com/x.git",
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+      steps: [],
+      virtualCommits: [],
+      virtualRefs: {},
+      canApply: true,
     });
+    fireEvent.click(screen.getByTestId("remote-add-submit"));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "remoteAdd",
+            name: "upstream",
+            url: "https://example.com/x.git",
+          },
+        }),
+      ])
+    );
   });
 
   it("queues a remote delete from the row", async () => {
@@ -70,10 +94,20 @@ describe("RemoteManageModal", () => {
     render(<RemoteManageModal isOpen onClose={() => {}} />);
 
     await screen.findByTestId("remote-manage-row");
-    fireEvent.click(screen.getByTestId("remote-delete-origin"));
-    expect(useJustGitStore.getState().planQueue[0]?.kind).toEqual({
-      type: "remoteDelete",
-      name: "origin",
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+      steps: [],
+      virtualCommits: [],
+      virtualRefs: {},
+      canApply: true,
     });
+    fireEvent.click(screen.getByTestId("remote-delete-origin"));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: { type: "remoteDelete", name: "origin" },
+        }),
+      ])
+    );
   });
 });

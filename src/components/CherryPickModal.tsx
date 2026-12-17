@@ -175,8 +175,6 @@ export function CherryPickModal({
     repoPath,
     snapshot,
     activeWorktreePath,
-    addOperation,
-    prependOperations,
     executeNow,
   } = useJustGitStore();
   const { t, pick, errorText } = useI18n();
@@ -510,13 +508,6 @@ export function CherryPickModal({
   const canRun =
     localReady && !!preview && preview.canApply && step?.status !== "invalid";
 
-  const handleQueue = () => {
-    const op = buildOp();
-    if (!op) return;
-    addOperation(op);
-    onClose();
-  };
-
   const handleApplyNow = async () => {
     const op = buildOp();
     if (!op) return;
@@ -524,7 +515,7 @@ export function CherryPickModal({
     onClose();
   };
 
-  const handlePrependSwitch = () => {
+  const handlePrependSwitch = async () => {
     if (!activeWorktreePath || !targetBranch) return;
     const cp = buildOp();
     const ops: GitOperation[] = [
@@ -535,7 +526,7 @@ export function CherryPickModal({
       },
     ];
     if (cp) ops.push({ ...cp, worktreePath: activeWorktreePath });
-    prependOperations(ops);
+    await executeNow(ops);
     onClose();
   };
 
@@ -1055,7 +1046,6 @@ export function CherryPickModal({
 
         <ModalFooter
           onCancel={onClose}
-          onQueue={handleQueue}
           onApply={() => void handleApplyNow()}
           disabled={!canRun}
           applyDisabled={!canRun}

@@ -10,7 +10,6 @@ import {
   Folder,
   FolderOpen,
   History,
-  ListPlus,
   Loader2,
   Minus,
   Plus,
@@ -71,7 +70,6 @@ export function ChangesSection({
     activeWorktreePath,
     selectedFile,
     selectFile,
-    addOperation,
     executeNow,
     refreshRepo,
   } = useJustGitStore();
@@ -278,13 +276,6 @@ export function ChangesSection({
       ...(amend ? { amend: true } : {}),
     },
   });
-
-  const handleQueue = () => {
-    if (!canCommit) return;
-    addOperation(buildOp());
-    setMessage("");
-    setAmend(false);
-  };
 
   const handleCommit = async () => {
     if (!canCommit || committing) return;
@@ -679,15 +670,6 @@ export function ChangesSection({
                         ? t("changes.amendCommit", { branch })
                         : t("changes.commit", { branch })}
                     </span>
-                  </button>
-                  <button
-                    onClick={handleQueue}
-                    disabled={!canCommit}
-                    title={t("common.addToPlan")}
-                    aria-label={t("common.addToPlan")}
-                    className="h-[34px] w-[34px] shrink-0 rounded-[7px] bg-elevated hover:bg-elevated/80 border border-subtle hover:border-strong disabled:opacity-40 disabled:cursor-not-allowed text-ink-muted hover:text-ink flex items-center justify-center transition cursor-pointer"
-                  >
-                    <ListPlus className="w-4 h-4" />
                   </button>
                 </div>
               </div>

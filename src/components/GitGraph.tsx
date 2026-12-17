@@ -322,15 +322,13 @@ export function GitGraph({
   const {
     snapshot,
     repoPath,
-    simulation,
     selectedTarget,
     selectTarget,
     focusedBranch,
     activeWorktreePath,
-    addOperation,
+    executeNow,
   } = useJustGitStore();
   const { t } = useI18n();
-  const [showPreview, setShowPreview] = useState(true);
   const [collapsed, setCollapsed] = useState(loadGraphCollapsed);
   const [expandedKey, setExpandedKey] = useState<string | null>(
     selectedTarget.type === "commit" ? selectedTarget.hash : null
@@ -425,49 +423,29 @@ export function GitGraph({
   const realCommits = snapshot?.commits ?? [];
   const headOid = snapshot?.activeStatus.headOid ?? null;
 
-  const virtualCommits = useMemo(
-    () => (showPreview ? [...(simulation?.virtualCommits ?? [])].reverse() : []),
-    [showPreview, simulation?.virtualCommits]
-  );
-
   const layoutInputs: LayoutInput[] = useMemo(
-    () => [
-      ...virtualCommits.map((v) => ({ hash: v.hash, parents: v.parents })),
-      ...realCommits.map((c) => ({ hash: c.hash, parents: c.parents })),
-    ],
-    [virtualCommits, realCommits]
+    () => realCommits.map((c) => ({ hash: c.hash, parents: c.parents })),
+    [realCommits]
   );
 
   const layout = useMemo(() => computeGraphLayout(layoutInputs), [layoutInputs]);
 
-  const rows: DisplayRow[] = useMemo(() => {
-    const virtualRows: DisplayRow[] = virtualCommits.map((v) => ({
-      key: `v-${v.hash}`,
-      kind: "virtual",
-      hash: v.hash,
-      shortHash: v.shortHash,
-      message: v.message,
-      author: t("graph.previewAuthor"),
-      date: t("graph.previewDate"),
-      refs: [t("graph.previewRef", { branch: v.branch })],
-      parents: v.parents,
-    }));
-    const realRows: DisplayRow[] = realCommits.map((c) => ({
-      key: c.hash,
-      kind: "commit",
-      hash: c.hash,
-      shortHash: c.shortHash,
-      message: c.message,
-      author: c.author,
-      date: c.date,
-      refs: c.refs,
-      parents: c.parents,
-    }));
-    return [...virtualRows, ...realRows].map((row, idx) => ({
-      ...row,
-      layoutIndex: idx,
-    }));
-  }, [virtualCommits, realCommits, t]);
+  const rows: DisplayRow[] = useMemo(
+    () =>
+      realCommits.map((c, idx) => ({
+        key: c.hash,
+        kind: "commit",
+        hash: c.hash,
+        shortHash: c.shortHash,
+        message: c.message,
+        author: c.author,
+        date: c.date,
+        refs: c.refs,
+        parents: c.parents,
+        layoutIndex: idx,
+      })),
+    [realCommits]
+  );
 
   const reachable = useMemo(() => {
     if (!focusedBranch) return null;
@@ -597,7 +575,7 @@ export function GitGraph({
             >
               <Clock className="w-3.5 h-3.5" />
             </button>
-            <div className="flex items-center gap-1 h-[22px] px-2 rounded-[6px] bg-canvas border border-subtle focus-within:border-accent/70 min-w-0 w-[130px] transition">
+            <div className="flex items-center gap-1 h-[22px] px-2 rounded-[6px] bg-canvas border border-subtle focus-within:border-accent/70 min-w-0 w-[168px] transition">
               <Search className="w-3 h-3 text-ink-dim shrink-0" />
               <input
                 value={searchQuery}
@@ -620,26 +598,6 @@ export function GitGraph({
                 </button>
               )}
             </div>
-            <button
-              onClick={() => setShowPreview(false)}
-              className={`px-1.5 h-[16px] rounded-[1px] transition cursor-pointer ${
-                !showPreview
-                  ? "bg-accent text-white"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              {t("graph.before")}
-            </button>
-            <button
-              onClick={() => setShowPreview(true)}
-              className={`px-1.5 h-[16px] rounded-[1px] transition cursor-pointer ${
-                showPreview
-                  ? "bg-accent text-white"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              {t("graph.after")}
-            </button>
           </div>
         )}
       </div>
@@ -819,7 +777,7 @@ export function GitGraph({
                         disabled: !activeWorktreePath,
                         onSelect: () => {
                           if (!activeWorktreePath) return;
-                          addOperation({
+                          void executeNow({
                             id: crypto.randomUUID(),
                             worktreePath: activeWorktreePath,
                             kind: { type: "revert", commits: [row.hash] },
@@ -837,7 +795,7 @@ export function GitGraph({
                         disabled: !activeWorktreePath,
                         onSelect: () => {
                           if (!activeWorktreePath) return;
-                          addOperation({
+                          void executeNow({
                             id: crypto.randomUUID(),
                             worktreePath: activeWorktreePath,
                             kind: { type: "checkoutCommit", hash: row.hash },

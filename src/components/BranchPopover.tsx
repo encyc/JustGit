@@ -43,7 +43,6 @@ export function BranchPopover({
     activeWorktreePath,
     focusedBranch,
     setFocusedBranch,
-    addOperation,
     executeNow,
   } = useJustGitStore();
   const { t } = useI18n();
@@ -113,7 +112,7 @@ export function BranchPopover({
     if (!confirmDelete || !activeWorktreePath) return;
     const branch = confirmDelete;
     setConfirmDelete(null);
-    addOperation({
+    void executeNow({
       id: crypto.randomUUID(),
       worktreePath: activeWorktreePath,
       kind: { type: "branchDelete", branch, force: forceDelete },
@@ -317,7 +316,7 @@ export function BranchPopover({
                           !currentBranch,
                         onSelect: () => {
                           if (!activeWorktreePath || !currentBranch) return;
-                          addOperation({
+                          void executeNow({
                             id: crypto.randomUUID(),
                             worktreePath: activeWorktreePath,
                             kind: { type: "rebase", upstream: b.name },

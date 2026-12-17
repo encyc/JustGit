@@ -21,6 +21,21 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-17
+
+### 变更
+
+- **所有 Git 操作改为立即执行**：提交、合并、Cherry-pick、重置、回滚、变基、分支 /
+  Worktree / Tag / Stash 管理及仓库级配置修改现均直接执行，同时继续保留底层事务保护、
+  冲突解决工作区与回滚兜底机制。
+- **主工作区全宽展示**：移除右侧计划侧栏后，Diff 查看器、PR 面板、冲突解决工作区与内置
+  终端铺满右侧全部宽度。
+
+### 移除
+
+- **Plan 计划队列模式 UI**：移除右侧计划队列侧栏、顶部 `Plan` 切换按钮、弹窗与提交区中的
+  「加入计划」按钮，以及提交图谱中的「仅看当前 / 叠加预览」切换。
+
 ## [0.1.12] - 2026-12-17
 
 ### 新增
@@ -254,7 +269,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.11...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.13...HEAD
+[0.1.13]: https://github.com/encyc/JustGit/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/encyc/JustGit/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/encyc/JustGit/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/encyc/JustGit/compare/v0.1.9...v0.1.10

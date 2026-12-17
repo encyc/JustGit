@@ -24,6 +24,24 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-17
+
+### Changed
+
+- **Direct execution across all Git actions**: every Git action (commits, merges,
+  cherry-picks, resets, reverts, rebases, branch/worktree/tag/stash management,
+  and local repo config edits) now runs immediately while keeping the underlying
+  transaction safety net, conflict resolution workspace, and rollback recovery.
+- **Full-width workspace**: with the right-hand plan sidebar removed, the diff
+  viewer, PR panel, conflict resolver, and embedded terminal now span the entire
+  main area.
+
+### Removed
+
+- **Plan queue UI mode**: removed the right-hand Plan Sidebar, the topbar `Plan`
+  toggle, "Add to Plan" buttons in modals and the commit bar, and the commit
+  graph before/after preview overlay.
+
 ## [0.1.12] - 2026-12-17
 
 ### Added
@@ -319,7 +337,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.11...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.13...HEAD
+[0.1.13]: https://github.com/encyc/JustGit/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/encyc/JustGit/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/encyc/JustGit/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/encyc/JustGit/compare/v0.1.9...v0.1.10

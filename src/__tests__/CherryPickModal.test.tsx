@@ -235,7 +235,7 @@ describe("CherryPickModal", () => {
     );
   });
 
-  it("queues the cherry-pick operation with options and closes", async () => {
+  it("applies the cherry-pick operation with options and closes", async () => {
     const onClose = vi.fn();
     render(<CherryPickModal isOpen onClose={onClose} initialSourceBranch="feat/a" />);
     await waitFor(() => expect(screen.getAllByTestId("cherry-pick-row")).toHaveLength(3));
@@ -243,14 +243,14 @@ describe("CherryPickModal", () => {
     fireEvent.click(screen.getByLabelText("选择提交：feat: b"));
     fireEvent.click(screen.getByLabelText(/No Commit/));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "加入计划队列" })).toBeEnabled()
+      expect(screen.getByRole("button", { name: "立即 Apply" })).toBeEnabled()
     );
-    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
+    fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
 
-    expect(onClose).toHaveBeenCalled();
-    const queued = useJustGitStore.getState().planQueue;
-    expect(queued).toHaveLength(1);
-    expect(queued[0].kind).toMatchObject({
+    await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
+    const appliedOps = vi.mocked(tauriApi.applyPlan).mock.calls[0][2];
+    expect(appliedOps).toHaveLength(1);
+    expect(appliedOps[0].kind).toMatchObject({
       type: "cherryPick",
       commits: ["bbbb2222"],
       targetBranch: "main",
@@ -259,6 +259,7 @@ describe("CherryPickModal", () => {
       message: null,
       mainlineParent: null,
     });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it("requires a mainline parent for a merge commit and sends -m through the op", async () => {
@@ -287,14 +288,15 @@ describe("CherryPickModal", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("cherry-pick-mainline")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "加入计划队列" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "立即 Apply" })).toBeDisabled();
 
     fireEvent.click(screen.getByText("Parent 2"));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "加入计划队列" })).toBeEnabled()
+      expect(screen.getByRole("button", { name: "立即 Apply" })).toBeEnabled()
     );
-    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
-    expect(useJustGitStore.getState().planQueue[0].kind).toMatchObject({
+    fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
+    await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
+    expect(vi.mocked(tauriApi.applyPlan).mock.calls[0][2][0].kind).toMatchObject({
       type: "cherryPick",
       commits: ["dddd4444"],
       mainlineParent: 2,
@@ -374,10 +376,11 @@ describe("CherryPickModal", () => {
     expect(screen.getByRole("button", { name: "前置切分支步骤" })).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "前置切分支步骤" }));
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue).toHaveLength(2);
-    expect(queue[0].kind).toEqual({ type: "branchSwitch", branch: "feat/a" });
-    expect(queue[1].kind).toMatchObject({ type: "cherryPick", targetBranch: "feat/a" });
+    await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
+    const appliedOps = vi.mocked(tauriApi.applyPlan).mock.calls[0][2];
+    expect(appliedOps).toHaveLength(2);
+    expect(appliedOps[0].kind).toEqual({ type: "branchSwitch", branch: "feat/a" });
+    expect(appliedOps[1].kind).toMatchObject({ type: "cherryPick", targetBranch: "feat/a" });
   });
 });
 

@@ -529,7 +529,7 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
     });
   });
 
-  it("queues worktree removal and branch deletion after their confirmation dialog", () => {
+  it("executes worktree removal and branch deletion after their confirmation dialog", async () => {
     useJustGitStore.setState({
       repoPath: "/repo",
       activeWorktreePath: "/repo",
@@ -545,23 +545,34 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
     fireEvent.click(screen.getByTestId("context-worktree-trigger"));
 
     fireEvent.click(screen.getByLabelText("移除 Worktree feat/wt"));
-    expect(useJustGitStore.getState().planQueue).toHaveLength(0);
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("confirm-delete"));
-    expect(useJustGitStore.getState().planQueue[0].kind).toEqual({
-      type: "worktreeRemove",
-      path: "/repo-wt",
-      force: false,
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "worktreeRemove",
+            path: "/repo-wt",
+            force: false,
+          },
+        }),
+      ])
+    );
 
     fireEvent.click(screen.getByTestId("context-branch-trigger"));
     fireEvent.click(screen.getByLabelText("删除分支 feat/a"));
     fireEvent.click(screen.getByTestId("confirm-delete"));
-    const queue = useJustGitStore.getState().planQueue;
-    expect(queue[queue.length - 1].kind).toEqual({
-      type: "branchDelete",
-      branch: "feat/a",
-      force: false,
-    });
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: {
+            type: "branchDelete",
+            branch: "feat/a",
+            force: false,
+          },
+        }),
+      ])
+    );
   });
 
   it("requires confirmation before switching branches and then executes the switch", async () => {
