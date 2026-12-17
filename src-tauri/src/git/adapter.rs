@@ -1018,12 +1018,47 @@ impl GitAdapter {
         Ok(String::new())
     }
 
-    pub fn get_commit_files(&self, repo_path: &Path, commit_hash: &str) -> Result<Vec<CommitFileEntry>, GitError> {
+    /// The first parent of a commit, or None for a root. Clean merges have
+    /// no useful default diff — both `git show` and `diff-tree` print the
+    /// empty combined diff — so callers diff against this parent instead.
+    fn first_parent_of(
+        &self,
+        repo_path: &Path,
+        commit_hash: &str,
+    ) -> Result<Option<String>, GitError> {
         let out = self.run(
             repo_path,
-            &["diff-tree", "--no-commit-id", "--name-status", "-r", "--root", commit_hash],
+            &["rev-list", "--parents", "-n", "1", commit_hash],
             &[],
         )?;
+        let mut oids = out.stdout.split_whitespace();
+        oids.next();
+        Ok(oids.next().map(String::from))
+    }
+
+    pub fn get_commit_files(&self, repo_path: &Path, commit_hash: &str) -> Result<Vec<CommitFileEntry>, GitError> {
+        // A merge shows what it brought onto the first parent; the default
+        // diff-tree output for merges is the (usually empty) combined diff.
+        let out = if let Some(parent) = self.first_parent_of(repo_path, commit_hash)? {
+            self.run(
+                repo_path,
+                &[
+                    "diff-tree",
+                    "--no-commit-id",
+                    "--name-status",
+                    "-r",
+                    &parent,
+                    commit_hash,
+                ],
+                &[],
+            )?
+        } else {
+            self.run(
+                repo_path,
+                &["diff-tree", "--no-commit-id", "--name-status", "-r", "--root", commit_hash],
+                &[],
+            )?
+        };
         let mut files = Vec::new();
         for line in out.stdout.lines() {
             let mut parts = line.splitn(2, '\t');
@@ -1053,11 +1088,28 @@ impl GitAdapter {
         file_path: &str,
         full_context: bool,
     ) -> Result<String, GitError> {
-        let mut args = vec!["show", "--format="];
-        if full_context {
-            args.push("--unified=999999");
-        }
-        args.push(commit_hash);
+        // `git show` prints the empty combined diff for a clean merge; diff
+        // against the first parent so the merge's own changes show up.
+        let parent = self.first_parent_of(repo_path, commit_hash)?;
+        let mut args: Vec<&str> = match parent.as_deref() {
+            Some(parent) => {
+                let mut args = vec!["diff"];
+                if full_context {
+                    args.push("--unified=999999");
+                }
+                args.push(parent);
+                args.push(commit_hash);
+                args
+            }
+            None => {
+                let mut args = vec!["show", "--format="];
+                if full_context {
+                    args.push("--unified=999999");
+                }
+                args.push(commit_hash);
+                args
+            }
+        };
         args.push("--");
         args.push(file_path);
         let out = self.run_allow_exit(repo_path, &args, &[])?;
@@ -1384,6 +1436,51 @@ mod tests {
         assert!(parse_git_version("git version 2.54.0 (Apple Git-157)").unwrap() >= (2, 38, 0));
         assert!(validate_min_version((2, 37, 9)).is_err());
         assert!(validate_min_version((2, 38, 0)).is_ok());
+    }
+
+    #[test]
+    fn merge_commits_show_the_first_parent_diff_instead_of_an_empty_combined_one() {
+        let tmp = TempDir::new().unwrap();
+        let adapter = GitAdapter::new();
+        let dir = tmp.path();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("base.txt"), "base\n").unwrap();
+        adapter.run(dir, &["add", "."], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        // A clean merge of a side branch into main.
+        adapter.run(dir, &["switch", "-c", "feat/side"], &[]).unwrap();
+        std::fs::write(dir.join("side.txt"), "side\n").unwrap();
+        adapter.run(dir, &["add", "."], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "side work"], &[]).unwrap();
+        adapter.run(dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("main.txt"), "main\n").unwrap();
+        adapter.run(dir, &["add", "."], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "main work"], &[]).unwrap();
+        adapter.run(dir, &["merge", "--no-ff", "--no-edit", "feat/side"], &[]).unwrap();
+        let merge = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        let parents = adapter
+            .run(dir, &["rev-list", "--parents", "-n", "1", &merge], &[])
+            .unwrap();
+        assert_eq!(parents.stdout.split_whitespace().count(), 3, "a real merge");
+
+        // Before the fix both calls came back empty for merge commits.
+        let files = adapter.get_commit_files(dir, &merge).unwrap();
+        let names: Vec<_> = files.iter().map(|f| f.path.as_str()).collect();
+        assert!(names.contains(&"side.txt"), "merge brings side.txt: {names:?}");
+        assert!(!names.contains(&"main.txt"), "main.txt predates the merge");
+
+        let diff = adapter.get_commit_diff(dir, &merge, "side.txt").unwrap();
+        assert!(diff.contains("+side"), "diff shows the added line: {diff:?}");
+
+        // A regular commit keeps its exact single-parent diff.
+        let head = adapter.run(dir, &["rev-parse", "HEAD~1"], &[]).unwrap().stdout.trim().to_string();
+        let files = adapter.get_commit_files(dir, &head).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].path, "main.txt");
     }
 
     #[test]
