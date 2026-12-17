@@ -95,25 +95,32 @@ describe("ConflictResolver", () => {
     });
   });
 
-  it("toggles the left sidebar from its header and docks the switcher when collapsed", () => {
-    useJustGitStore.setState({ sidebarOpen: true });
+  it("shows a back-to-workspace button once all conflicts are resolved", async () => {
+    vi.mocked(tauriApi.getConflicts).mockResolvedValueOnce([]);
+    vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValueOnce(emptySnapshot());
     render(<ConflictResolver />);
 
-    expect(screen.queryByTestId("project-switcher")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "收起左侧栏" }));
-    expect(useJustGitStore.getState().sidebarOpen).toBe(false);
-    expect(screen.getByTestId("project-switcher")).toHaveTextContent("repo");
+    const backBtn = await screen.findByTestId("conflict-back-workspace");
+    fireEvent.click(backBtn);
 
-    fireEvent.click(screen.getByRole("button", { name: "展开左侧栏" }));
-    expect(useJustGitStore.getState().sidebarOpen).toBe(true);
-    expect(screen.queryByTestId("project-switcher")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(useJustGitStore.getState().execution).toBeNull();
+    });
   });
 
-  it("resizes the file list and the stage columns from their dividers", async () => {
+  it("resizes the file list from its divider and resolves inline conflict hunks", async () => {
     useJustGitStore.setState({ paneWidths: defaultPaneWidths() });
+    vi.mocked(tauriApi.getConflictStages).mockResolvedValueOnce({
+      path: "auth.ts",
+      base: "const v = 1;",
+      current: "const v = 2; // current",
+      incoming: "const v = 3; // incoming",
+      working: "const a = 0;\n<<<<<<< HEAD\nconst v = 2; // current\n=======\nconst v = 3; // incoming\n>>>>>>> feat/x\nconst b = 9;",
+      isDeleteConflict: false,
+    });
     render(<ConflictResolver />);
-    await screen.findByText(textContentIs("const v = 2; // current"));
 
+    await screen.findByTestId("conflict-hunk-card");
     const fileList = screen.getByText("冲突文件列表").closest("[style]");
     expect(fileList).toHaveStyle({ width: "224px" });
     dragSeparator(
@@ -122,21 +129,6 @@ describe("ConflictResolver", () => {
       304
     );
     expect(useJustGitStore.getState().paneWidths.conflictFiles).toBe(304);
-
-    // Stage columns keep a share of the row: 128px of jsdom's 1024px fallback
-    // is an eighth more of it.
-    dragSeparator(
-      screen.getByRole("separator", { name: /拖动调整 Base 列宽度/ }),
-      100,
-      228
-    );
-    expect(useJustGitStore.getState().paneWidths.conflictBase).toBeCloseTo(
-      1 / 3 + 0.125,
-      4
-    );
-    expect(
-      screen.getByRole("separator", { name: /拖动调整 Current 列宽度/ })
-    ).toBeInTheDocument();
   });
 
   it("shows cherry-pick progress and reloads when the conflicted files change", async () => {
