@@ -24,6 +24,10 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+_Nothing recorded yet._
+
+## [0.1.9] - 2026-12-17
+
 ### Added
 
 - **Clone**: the project hub can clone https / ssh URLs into a picked folder
@@ -218,7 +222,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/encyc/JustGit/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/encyc/JustGit/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/encyc/JustGit/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/encyc/JustGit/compare/v0.1.5...v0.1.6

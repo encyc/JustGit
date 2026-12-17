@@ -21,6 +21,10 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+_暂无记录。_
+
+## [0.1.9] - 2026-12-17
+
 ### 新增
 
 - **克隆仓库**：项目起始页可以把 https / ssh 地址克隆到选定的父文件夹并直接
@@ -177,7 +181,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/encyc/JustGit/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/encyc/JustGit/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/encyc/JustGit/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/encyc/JustGit/compare/v0.1.5...v0.1.6
