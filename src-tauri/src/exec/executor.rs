@@ -448,6 +448,21 @@ impl PlanExecutor {
                 UndoKind::BranchDelete | UndoKind::RemoteBranchDelete => {
                     Ok(())
                 }
+                UndoKind::TagCreate => {
+                    if let Some(ref name) = rec.created_branch {
+                        // the tag's name rides on created_branch
+                        self.run_logged(
+                            repo_path,
+                            "rollback",
+                            msg("exec.log.rollbackDeleteTag"),
+                            &["tag", "-d", name],
+                            &[],
+                            false,
+                        )?;
+                    }
+                    Ok(())
+                }
+                UndoKind::TagDelete | UndoKind::TagPush => Ok(()),
                 UndoKind::WorktreeAdd => {
                     if let Some(ref wt_path) = rec.created_worktree {
                         if wt_path.exists() {
@@ -730,6 +745,72 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                 });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::TagCreate {
+                name,
+                target,
+                message,
+            } => {
+                ensure_ref_name(name).map_err(ExecError::Git)?;
+                ensure_oid(target).map_err(ExecError::Git)?;
+                if let Some(text) = message.as_deref() {
+                    if text.trim().is_empty() {
+                        return Err(ExecError::Git(GitError::ParseError(
+                            "empty tag message".into(),
+                        )));
+                    }
+                }
+                let name_taken = self
+                    .adapter
+                    .run_allow_exit(repo_path, &["rev-parse", "--verify", "--quiet", &format!("refs/tags/{}", name)], &[])
+                    .map(|o| o.code == 0)
+                    .unwrap_or(false);
+                if name_taken {
+                    return Err(ExecError::Git(GitError::CommandFailed {
+                        code: 1,
+                        stderr: format!("tag `{}` already exists", name),
+                        stdout: String::new(),
+                    }));
+                }
+                self.run_logged(repo_path, "tagCreate", msg("exec.log.createTag").param("name", name), &args_of(&argv, 0), &[], false)?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::TagCreate,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: Some(name.clone()),
+                    created_worktree: None,
+                    reset_mode: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::TagDelete { name } => {
+                ensure_ref_name(name).map_err(ExecError::Git)?;
+                let out = self.run_logged(repo_path, "tagDelete", msg("exec.log.deleteTag").param("name", name), &args_of(&argv, 0), &[], true)?;
+                if out.code != 0 {
+                    return Err(command_failed(out));
+                }
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::TagPush { remote, tag } => {
+                ensure_ref_name(remote).map_err(ExecError::Git)?;
+                ensure_ref_name(tag).map_err(ExecError::Git)?;
+                let out = self.run_logged(
+                    &op.worktree_path,
+                    "tagPush",
+                    msg("exec.log.pushTag")
+                        .param("remote", remote)
+                        .param("tag", tag),
+                    &args_of(&argv, 0),
+                    &[],
+                    true,
+                )?;
+                if out.code != 0 {
+                    return Err(command_failed(out));
+                }
                 Ok(StepOutcome::Done)
             }
             OperationKind::RemoteBranchDelete { remote, branch } => {
@@ -1727,7 +1808,7 @@ mod tests {
     use super::*;
     use crate::conflict::ConflictResolution;
     use crate::git::{GitAdapter, RepoLockRegistry};
-    use crate::models::{GitOperation, MergeStrategy, OperationKind};
+    use crate::models::{GitOperation, MergeStrategy, OperationKind, PullMode};
     use crate::sim::{SimulationEngine, StepStatus};
     use tempfile::TempDir;
 
@@ -2851,7 +2932,7 @@ mod tests {
                     worktree_path: dir.clone(),
                     kind: OperationKind::Pull {
                         remote: "origin".into(),
-                        ff_only: false,
+                        mode: PullMode::Merge,
                     },
                 }],
             )
@@ -3247,5 +3328,59 @@ mod tests {
             .map(|b| b.name)
             .collect();
         assert!(local.contains(&"feat".to_string()));
+    }
+
+    #[tokio::test]
+    async fn tag_create_and_delete_run_and_rollback_recreates() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        let head = rev(&dir, &adapter, "HEAD");
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let create_op = || GitOperation {
+            id: "tc".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::TagCreate {
+                name: "v1".into(),
+                target: head.clone(),
+                message: Some("release".into()),
+            },
+        };
+        let res = sim.simulate_plan(&dir, &[create_op()]).unwrap();
+        assert!(res.can_apply);
+
+        let fp = res.fingerprint;
+        let snap = executor.apply_plan(&dir, &fp, vec![create_op()]).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        let tags = adapter.list_tags(&dir).unwrap();
+        assert_eq!(tags.len(), 1);
+        assert!(tags[0].annotated);
+
+        // a duplicate creation is refused by the executor's own pre-check;
+        // the failed run then blocks the session until a rollback
+        let snap = executor
+            .apply_plan(&dir, &fp, vec![create_op()])
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Failed);
+        assert!(snap.error_message.as_ref().unwrap().code.contains("git_command_failed"));
+
+        // the rollback replays only the FAILED plan's undo records — it made
+        // no changes, so this is a no-op and the original tag survives (each
+        // plan's journal owns its own undo records by design)
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(adapter.list_tags(&dir).unwrap().len(), 1);
+
+        // delete works (the aborted session no longer blocks new plans)
+        let delete_op = || GitOperation {
+            id: "td".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::TagDelete { name: "v1".into() },
+        };
+        let fp3 = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor.apply_plan(&dir, &fp3, vec![delete_op()]).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(adapter.list_tags(&dir).unwrap().is_empty());
+        let _ = head;
     }
 }

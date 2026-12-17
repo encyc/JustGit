@@ -475,7 +475,7 @@ describe("Sidebar (Source Control)", () => {
     expect(vi.mocked(tauriApi.simulatePlan).mock.calls[1][1][0].kind).toEqual({
       type: "pull",
       remote: "origin",
-      ffOnly: false,
+      mode: "merge",
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Push" }));

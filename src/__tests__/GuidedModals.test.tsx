@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import {
   BranchCreateModal,
   MergeModal,
+  TagModal,
   WorktreeAddModal,
   ResetModal,
 } from "../components/GuidedModals";
@@ -387,5 +388,40 @@ describe("ResetModal", () => {
     render(<ResetModal isOpen={true} onClose={vi.fn()} initialTarget="not-a-hash" />);
     expect(screen.getByRole("button", { name: "加入计划队列" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "立即 Apply" })).toBeDisabled();
+  });
+});
+
+describe("TagModal", () => {
+  it("prefills HEAD as the target and queues annotated creation", () => {
+    const onClose = vi.fn();
+    render(<TagModal isOpen={true} onClose={onClose} />);
+
+    // the target defaults to the current head
+    expect(screen.getByTestId("tag-target")).toHaveValue("1111111");
+    fireEvent.change(screen.getByTestId("tag-name"), {
+      target: { value: "v9" },
+    });
+    fireEvent.change(screen.getByTestId("tag-message"), {
+      target: { value: "release" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "加入计划" }));
+
+    const queue = useJustGitStore.getState().planQueue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].kind).toEqual({
+      type: "tagCreate",
+      name: "v9",
+      target: "1111111",
+      message: "release",
+    });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("disables submission for an invalid tag name", () => {
+    render(<TagModal isOpen={true} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByTestId("tag-name"), {
+      target: { value: "-rf" },
+    });
+    expect(screen.getByRole("button", { name: "加入计划" })).toBeDisabled();
   });
 });

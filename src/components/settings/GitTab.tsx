@@ -1,6 +1,7 @@
 import { useJustGitStore } from "../../store/useJustGitStore";
 import { useI18n } from "../../i18n/useI18n";
 import { SettingRow, Switch } from "./controls";
+import type { PullMode } from "../../types/git";
 
 export function GitTab() {
   const { settings, updateGlobalSettings } = useJustGitStore();
@@ -21,14 +22,25 @@ export function GitTab() {
       </SettingRow>
 
       <SettingRow
-        label={t("settings.git.pullFfOnly")}
-        hint={t("settings.git.pullFfOnlyHint")}
+        label={t("settings.git.pullMode")}
+        hint={t("settings.git.pullModeHint")}
       >
-        <Switch
-          checked={global.pullFfOnly}
-          onChange={(pullFfOnly) => void updateGlobalSettings({ pullFfOnly })}
-          label={t("settings.git.pullFfOnly")}
-        />
+        <select
+          value={global.pullMode}
+          onChange={(e) =>
+            void updateGlobalSettings({
+              pullMode: e.target.value as PullMode,
+            })
+          }
+          data-testid="settings-pull-mode"
+          className="h-[24px] rounded-[2px] bg-canvas border border-subtle px-1.5 text-xs text-ink outline-none focus:border-lane-0 cursor-pointer"
+        >
+          {(["merge", "ffOnly", "rebase"] as const).map((m) => (
+            <option key={m} value={m}>
+              {t(`settings.git.pullMode.${m}`)}
+            </option>
+          ))}
+        </select>
       </SettingRow>
 
       <SettingRow

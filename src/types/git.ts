@@ -16,7 +16,7 @@ export type DiffViewMode = "inline" | "split";
 export type DiffScope = "diff" | "full";
 
 export interface GlobalSettings {
-  pullFfOnly: boolean;
+  pullMode: PullMode;
   theme: ThemeMode;
   locale: Locale;
   diffViewMode: DiffViewMode;
@@ -69,7 +69,7 @@ export type OperationKind =
     }
   | { type: "worktreeRemove"; path: string; force: boolean }
   | { type: "fetch"; remote: string; prune: boolean }
-  | { type: "pull"; remote: string; ffOnly?: boolean }
+  | { type: "pull"; remote: string; mode: PullMode }
   | { type: "push"; remote: string; branch: string; setUpstream: boolean }
   | {
       type: "stashPush";
@@ -95,9 +95,28 @@ export type OperationKind =
   /** Commits arrive newest first: later commits are undone before earlier ones. */
   | { type: "revert"; commits: string[] }
   | { type: "reset"; target: string; mode: ResetMode }
-  | { type: "rebase"; upstream: string };
+  | { type: "rebase"; upstream: string }
+  | {
+      type: "tagCreate";
+      name: string;
+      target: string;
+      message?: string | null;
+    }
+  | { type: "tagDelete"; name: string }
+  | { type: "tagPush"; remote: string; tag: string };
 
 export type ResetMode = "soft" | "mixed" | "hard";
+
+export type PullMode = "merge" | "ffOnly" | "rebase";
+
+export interface TagEntry {
+  name: string;
+  /** Tag object for annotated tags, commit for lightweight ones. */
+  oid: string;
+  annotated: boolean;
+  /** The commit the tag points at. */
+  targetOid: string;
+}
 
 export type CherryPickSource =
   | { mode: "branch"; reference: string }
@@ -357,6 +376,7 @@ export interface RepoSnapshot {
   remotes?: string[];
   remoteBranches?: RemoteBranchInfo[];
   stashes?: StashEntry[];
+  tags?: TagEntry[];
 }
 
 export interface ConflictFileSummary {

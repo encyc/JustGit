@@ -757,3 +757,111 @@ export function BranchRenameModal({
     </ModalShell>
   );
 }
+
+export function TagModal({
+  isOpen,
+  onClose,
+  initialTarget,
+}: ModalProps & { initialTarget?: string | null }) {
+  const { snapshot, activeWorktreePath, addOperation } = useJustGitStore();
+  const { t } = useI18n();
+  const headOid = snapshot?.activeStatus.headOid ?? null;
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+  const [target, setTarget] = useState(initialTarget ?? headOid ?? "");
+
+  useEffect(() => {
+    if (isOpen) {
+      setName("");
+      setMessage("");
+      setTarget(initialTarget ?? headOid ?? "");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialTarget]);
+
+  if (!isOpen) return null;
+
+  const trimmedName = name.trim();
+  const nameValid =
+    trimmedName.length > 0 &&
+    !trimmedName.startsWith("-") &&
+    !trimmedName.includes("..") &&
+    !/\s/.test(trimmedName);
+  const targetValid = /^[0-9a-f]{4,64}$/i.test(target.trim());
+  const valid = !!activeWorktreePath && nameValid && targetValid;
+
+  const queue = () => {
+    if (!valid || !activeWorktreePath) return;
+    const text = message.trim();
+    addOperation({
+      id: crypto.randomUUID(),
+      worktreePath: activeWorktreePath,
+      kind: {
+        type: "tagCreate",
+        name: trimmedName,
+        target: target.trim(),
+        message: text.length > 0 ? text : null,
+      },
+    });
+    onClose();
+  };
+
+  return (
+    <ModalShell title={t("modal.tag.title")} onClose={onClose}>
+      <p className="text-xs text-ink-muted leading-relaxed">
+        {t("modal.tag.body")}
+      </p>
+      <label className="block space-y-1">
+        <span className="text-[11px] text-ink-muted">
+          {t("modal.tag.targetLabel")}
+        </span>
+        <input
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+          data-testid="tag-target"
+          className="w-full bg-canvas border border-subtle focus:border-accent rounded-md px-2.5 py-1.5 text-xs text-ink font-mono outline-none"
+        />
+      </label>
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && valid) queue();
+        }}
+        placeholder={t("modal.tag.namePlaceholder")}
+        data-testid="tag-name"
+        autoFocus
+        className="w-full bg-canvas border border-subtle focus:border-accent rounded-md px-2.5 py-1.5 text-xs text-ink font-mono placeholder:text-ink-dim outline-none"
+      />
+      <label className="block space-y-1">
+        <span className="text-[11px] text-ink-muted">
+          {t("modal.tag.messageLabel")}
+        </span>
+        <textarea
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder={t("modal.tag.messagePlaceholder")}
+          data-testid="tag-message"
+          rows={2}
+          className="w-full bg-canvas border border-subtle focus:border-accent rounded-md px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-dim outline-none resize-y"
+        />
+      </label>
+      <div className="flex justify-end gap-2">
+        <button
+          onClick={onClose}
+          className="px-3 h-7 rounded-[2px] text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
+        >
+          {t("common.cancel")}
+        </button>
+        <button
+          onClick={queue}
+          disabled={!valid}
+          data-testid="tag-submit"
+          className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
+        >
+          {t("common.addToPlan")}
+        </button>
+      </div>
+    </ModalShell>
+  );
+}

@@ -70,7 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
     diffViewMode: "inline",
     diffScope: "diff",
     fetchPrune: false,
-    pullFfOnly: false,
+    pullMode: "merge" as const,
     pushSetUpstream: true,
     stashIncludeUntracked: true,
     cliLogLimit: 100,

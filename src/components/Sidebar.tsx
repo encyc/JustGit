@@ -34,6 +34,7 @@ import { ChangesSection } from "./ChangesSection";
 import { PrListSection } from "./pr/PrListSection";
 import { GitGraph } from "./GitGraph";
 import { RemoteStashPanel } from "./RemoteStashPanel";
+import { TagsSection } from "./TagsSection";
 import {
   ContextMenuHost,
   useContextMenu,
@@ -88,6 +89,7 @@ interface SidebarProps {
   onOpenBranchRename?: (branch: string) => void;
   onOpenFileHistory?: (path: string) => void;
   onOpenCompare?: (base: string, head: string) => void;
+  onOpenTagCreate?: () => void;
   onOpenSettings?: () => void;
   onOpenGithubSettings?: () => void;
 }
@@ -101,6 +103,7 @@ export function Sidebar({
   onOpenBranchRename,
   onOpenFileHistory,
   onOpenCompare,
+  onOpenTagCreate,
   onOpenSettings,
   onOpenGithubSettings,
 }: SidebarProps = {}) {
@@ -718,6 +721,10 @@ export function Sidebar({
             t("sidebar.remoteStash")
           )}
           {!collapsed.remote && <RemoteStashPanel onOpenBranchCreate={onOpenBranchCreate} />}
+        </section>
+
+        <section className="border-b border-subtle">
+          <TagsSection onOpenTagCreate={onOpenTagCreate} />
         </section>
       </div>
 
