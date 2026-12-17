@@ -1,6 +1,6 @@
 [package]
 name = "justgit"
-version = "0.1.12"
+version = "0.1.13"
 description = "JustGit - Guided Git Desktop with Plan Preview & Apply"
 authors = ["JustGit"]
 edition = "2021"
