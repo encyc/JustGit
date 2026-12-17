@@ -23,6 +23,10 @@ import {
   WorktreeAddModal,
   ResetModal,
 } from "./components/GuidedModals";
+import {
+  FileHistoryModal,
+  CompareModal,
+} from "./components/InspectorModals";
 import { CherryPickModal } from "./components/CherryPickModal";
 import { CherryPickResultDialog } from "./components/CherryPickResultDialog";
 
@@ -113,6 +117,11 @@ export default function App() {
   const [resetTarget, setResetTarget] = useState<string | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameFrom, setRenameFrom] = useState<string | null>(null);
+  const [fileHistoryPath, setFileHistoryPath] = useState<string | null>(null);
+  const [compareRefs, setCompareRefs] = useState<{
+    base: string;
+    head: string;
+  } | null>(null);
   const [cherryPickOpen, setCherryPickOpen] = useState(false);
   const [cherryPickCommits, setCherryPickCommits] = useState<string[] | null>(null);
   const [cherryPickSource, setCherryPickSource] = useState<string | null>(null);
@@ -289,6 +298,10 @@ export default function App() {
                       setRenameFrom(branch);
                       setRenameOpen(true);
                     }}
+                    onOpenFileHistory={(path) => setFileHistoryPath(path)}
+                    onOpenCompare={(base, head) =>
+                      setCompareRefs({ base, head })
+                    }
                     onOpenSettings={() => setSettingsOpen(true)}
                     onOpenGithubSettings={() => {
                       setSettingsTab("providers");
@@ -370,6 +383,17 @@ export default function App() {
           setWorktreeBranch(null);
         }}
         initialBranch={worktreeBranch}
+      />
+      <FileHistoryModal
+        isOpen={fileHistoryPath !== null}
+        onClose={() => setFileHistoryPath(null)}
+        path={fileHistoryPath}
+      />
+      <CompareModal
+        isOpen={compareRefs !== null}
+        onClose={() => setCompareRefs(null)}
+        base={compareRefs?.base ?? null}
+        head={compareRefs?.head ?? null}
       />
       <BranchRenameModal
         isOpen={renameOpen}

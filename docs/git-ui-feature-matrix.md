@@ -68,7 +68,7 @@
 | `[x]` | 重置分支指针（Reset：`--soft` / `--mixed` / `--hard`） | `git reset --soft/--mixed/--hard` | 图谱提交右键菜单 → `ResetModal` 三模式卡片；`--hard` 要求工作区干净；回滚按模式镜像恢复 |
 | `[x]` | 变基（Rebase 到目标分支） | `git rebase --empty=drop <branch>` | 分支右键菜单「把当前分支变基到此分支」→ 计划队列；冲突走 `rebase --continue/--abort`；合并提交会被丢弃并在预演中提示 |
 | `[ ]` | 交互式变基（Interactive Rebase：squash / fixup / reword / drop / reorder） | `git rebase -i` | 暂无入口 |
-| `[ ]` | Reflog 查看与误操作恢复 | `git reflog` | 解释器文案提到可经 reflog 恢复，但 UI 尚无 Reflog 面板 |
+| `[x]` | Reflog 查看与误操作恢复 | `git log -g HEAD` | 图谱标题栏时钟按钮 → Reflog 弹窗（selector / 动作 / hash）；每条可「在此处新建分支…」（复用新建分支计划）或复制 |
 
 ---
 
@@ -135,9 +135,9 @@
 | `[x]` | 源码 / Markdown / 图片 / 二进制文件预览 | `git show <ref>:<path>` | `DiffViewer` 联动 `FilePreviewPane` |
 | `[ ]` | **Tag 标签管理全套**（列表、新建轻量/附注 Tag、删除、推送 Tag） | `git tag` / `git push --tags` | 暂无独立面板与操作（图谱 ref 胶囊仅被动显示） |
 | `[x]` | 提交历史搜索与筛选（按信息 / 作者 / Hash） | `git log --grep / --author` | 图谱面板搜索框：信息（大小写不敏感）/ 作者 / Hash 前缀合并检索，结果平铺可点击，支持翻页加载；历史窗口上限 200 → 1000。按路径筛选未做 |
-| `[ ]` | 单文件提交历史（File History） | `git log --follow -- <file>` | 暂无入口 |
-| `[ ]` | 逐行代码追溯（Blame / Annotate） | `git blame` | 暂无入口 |
-| `[ ]` | 任意两个 Commit / Branch 对比 Diff | `git diff <refA>..<refB>` | 当前仅支持单 Commit 或 WIP Diff |
+| `[x]` | 单文件提交历史（File History） | `git log --follow -- <file>` | 更改区文件右键「查看此文件的提交历史…」→ 弹窗逐提交列出（自动跟踪改名）；点击行即打开该提交中的此文件 |
+| `[x]` | 逐行代码追溯（Blame / Annotate） | `git blame --porcelain` | 文件预览栏 blame 开关（文本文件）：每行显示引入提交 / 作者 / 行号；wip 目标看工作区版本（未提交行标注），commit 目标看该提交版本 |
+| `[x]` | 任意两个 Commit / Branch 对比 Diff | `git diff <refA>...<refB>` | 图谱双选 → 选择栏「对比这 2 个提交」（新→旧为 head→base）；分支右键「与当前分支对比…」→ 弹窗列出单侧提交与改动文件（三点 merge-base），文件行展开逐文件 diff |
 | `[ ]` | Patch 导入 / 导出 | `git format-patch` / `git apply` | 暂无入口 |
 | `[ ]` | 二分查错（Bisect） | `git bisect` | 暂无入口 |
 
@@ -182,10 +182,10 @@
 - [ ] **Tag 管理**（查看、创建、删除、推送；独立项，可提前）
 
 ### 第四批 — 只读检视（互不依赖、零数据风险，可穿插在大项之间）
-- [ ] **任意双 Commit / Branch 对比 Diff**
-- [ ] **单文件历史（File History）**
-- [ ] **Blame**
-- [ ] **Reflog 浏览器**（+ 在该点新建分支）
+- [x] **任意双 Commit / Branch 对比 Diff**
+- [x] **单文件历史（File History）**
+- [x] **Blame**
+- [x] **Reflog 浏览器**（+ 在该点新建分支）
 
 ### 第五批 — 长尾
 - [ ] **Hunk / 行级 Stage & Discard**

@@ -20,6 +20,11 @@ vi.mock("../api/tauri", () => ({
   fetchCommitFiles: vi.fn(),
   searchCommits: vi.fn(),
   cloneRepository: vi.fn(),
+  fetchFileHistory: vi.fn(),
+  fetchBlame: vi.fn(),
+  fetchReflog: vi.fn(),
+  compareRefs: vi.fn(),
+  fetchCompareFileDiff: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -391,5 +396,74 @@ describe("Right-click context menus", () => {
       type: "stashPop",
       index: 0,
     });
+  });
+
+  it("opens the file history from a change row", () => {
+    const onOpenFileHistory = vi.fn();
+    render(<ChangesSection onOpenFileHistory={onOpenFileHistory} />);
+
+    fireEvent.contextMenu(screen.getByText("a.ts"));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "查看此文件的提交历史…" })
+    );
+    expect(onOpenFileHistory).toHaveBeenCalledWith("src/a.ts");
+  });
+
+  it("compares two selected commits through the selection bar", () => {
+    const onOpenCompare = vi.fn();
+    // two commits: bbb2222 is the newer one, aaa1111 the base
+    const snap = makeSnapshot();
+    snap.commits = [
+      {
+        hash: "bbb2222",
+        shortHash: "bbb2222",
+        parents: ["aaa1111"],
+        message: "feat: v2",
+        author: "dev",
+        date: "2026-12-17T00:00:00Z",
+        refs: ["HEAD -> main"],
+      },
+      ...snap.commits,
+    ];
+    useJustGitStore.setState({ snapshot: snap });
+    render(<GitGraph onOpenCompare={onOpenCompare} />);
+
+    fireEvent.click(screen.getByText("init repo"), { metaKey: true });
+    fireEvent.click(screen.getByText("feat: v2"), { metaKey: true });
+
+    fireEvent.click(screen.getByTestId("graph-compare-button"));
+    // the selection list is row-ordered (newest first), so the older
+    // commit rides as the base
+    expect(onOpenCompare).toHaveBeenCalledWith("aaa1111", "bbb2222");
+  });
+
+  it("shows the reflog and seeds a branch from an entry", async () => {
+    const onOpenBranchCreate = vi.fn();
+    vi.mocked(tauriApi.fetchReflog).mockResolvedValue([
+      {
+        selector: "HEAD@{0}",
+        oid: "bbb2222aaa1111bbbb3333cccc4444dddd5555eeee",
+        action: "commit: feat: v2",
+      },
+      {
+        selector: "HEAD@{1}",
+        oid: "aaa1111aaa1111aaa1111aaa1111aaa1111aaa1111",
+        action: "commit (initial): init repo",
+      },
+    ]);
+    render(<GitGraph onOpenBranchCreate={onOpenBranchCreate} />);
+
+    fireEvent.click(screen.getByTestId("graph-reflog-button"));
+    const row = await screen.findByText("commit: feat: v2");
+    expect(row).toBeInTheDocument();
+
+    // the branch button on the second (older) entry seeds creation there
+    const buttons = screen.getAllByRole("button", {
+      name: "在此处新建分支…",
+    });
+    fireEvent.click(buttons[buttons.length - 1]);
+    expect(onOpenBranchCreate).toHaveBeenCalledWith(
+      "aaa1111aaa1111aaa1111aaa1111aaa1111aaa1111"
+    );
   });
 });

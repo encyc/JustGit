@@ -378,6 +378,32 @@ export type ConflictResolution =
   | { type: "keepContent"; content: string }
   | { type: "deleteFile" };
 
+export interface BlameLine {
+  /** 1-based line number in the viewed (worktree or requested ref) version. */
+  lineNo: number;
+  commitHash: string;
+  origLine: number;
+  author: string;
+  /** Author time of the introducing commit, unix seconds. */
+  time: number;
+  summary: string;
+  content: string;
+}
+
+export interface ReflogEntry {
+  /** git's own position marker, `HEAD@{n}`. */
+  selector: string;
+  oid: string;
+  action: string;
+}
+
+export interface CompareResult {
+  /** Commits reachable from head but not base, newest first. */
+  commits: CommitNode[];
+  /** Files changed from the merge base (`base...head`). */
+  files: CommitFileEntry[];
+}
+
 export interface CommandLogEntry {
   id: string;
   timestamp: string;

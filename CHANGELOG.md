@@ -24,7 +24,22 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
-_Nothing recorded yet._
+### Added
+
+- **Compare two commits or branches**: select two commits in the graph and a
+  "compare" button appears, or right-click a branch to compare it with the
+  current one. The dialog lists the head-side commits and the files changed
+  from the merge base (`A...B`); each file expands into its diff inline.
+- **File history**: the changes panel's file menu opens a per-commit history
+  of that file (`--follow`, renames included); a row opens the file as it
+  was in that commit.
+- **Blame**: the file preview pane gains a blame toggle for text files,
+  showing each line's introducing commit, author and number — the worktree
+  version for WIP files (uncommitted lines marked as such), the commit's
+  version for historical ones.
+- **Reflog browser**: a clock button in the graph header opens the branch's
+  movement log; every entry can seed a new branch at that point (through the
+  usual plan queue) or copy its hash.
 
 ## [0.1.9] - 2026-12-17
 

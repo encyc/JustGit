@@ -3,9 +3,12 @@ import type {
   CherryPickAnalysis,
   CherryPickSource,
   CommandLogEntry,
+  BlameLine,
   CommitFileEntry,
   CommitNode,
+  CompareResult,
   ConflictFileSummary,
+  ReflogEntry,
   ConflictResolution,
   ConflictStages,
   FileContentPreview,
@@ -113,6 +116,56 @@ export const fetchCommitFiles = (
   commitHash: string
 ): Promise<CommitFileEntry[]> =>
   invoke("get_commit_files", { repoPath, commitHash });
+
+/** Per-commit history of one file, rename-aware. */
+export const fetchFileHistory = (
+  repoPath: string,
+  filePath: string,
+  limit = 100
+): Promise<CommitNode[]> =>
+  invoke("get_file_history", { repoPath, filePath, limit });
+
+/** Line authorship: the worktree version, or a commit's version. */
+export const fetchBlame = (
+  repoPath: string,
+  filePath: string,
+  commitHash?: string | null
+): Promise<BlameLine[]> =>
+  invoke("get_blame", {
+    repoPath,
+    filePath,
+    commitHash: commitHash ?? null,
+  });
+
+/** The branch's movement history, newest first. */
+export const fetchReflog = (
+  repoPath: string,
+  limit = 200
+): Promise<ReflogEntry[]> => invoke("get_reflog", { repoPath, limit });
+
+/** The commits and files separating two refs (`base...head`). */
+export const compareRefs = (
+  repoPath: string,
+  base: string,
+  head: string
+): Promise<CompareResult> =>
+  invoke("compare_refs", { repoPath, base, head });
+
+/** One file's diff across a ref range (`base...head`). */
+export const fetchCompareFileDiff = (
+  repoPath: string,
+  base: string,
+  head: string,
+  filePath: string,
+  fullContext = false
+): Promise<string> =>
+  invoke("get_compare_file_diff", {
+    repoPath,
+    base,
+    head,
+    filePath,
+    fullContext,
+  });
 
 /** History-wide commit search: message, author and hash-prefix matches. */
 export const searchCommits = (

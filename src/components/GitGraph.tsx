@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
+  Clock,
   FileText,
   Folder,
   FolderOpen,
@@ -9,6 +10,7 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { ReflogModal } from "./InspectorModals";
 import { fetchCommitFiles, searchCommits } from "../api/tauri";
 import type { CommitNode } from "../types/git";
 import { useJustGitStore } from "../store/useJustGitStore";
@@ -310,10 +312,12 @@ export function GitGraph({
   onOpenBranchCreate,
   onOpenCherryPick,
   onOpenReset,
+  onOpenCompare,
 }: {
   onOpenBranchCreate?: (startPoint?: string) => void;
   onOpenCherryPick?: (commits?: string[], sourceBranch?: string) => void;
   onOpenReset?: (hash: string) => void;
+  onOpenCompare?: (base: string, head: string) => void;
 } = {}) {
   const {
     snapshot,
@@ -345,6 +349,7 @@ export function GitGraph({
   // History-wide commit search. While a query is active the flat result list
   // takes the graph's place; paging appends on demand.
   const SEARCH_PAGE = 50;
+  const [reflogOpen, setReflogOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<CommitNode[]>([]);
@@ -583,6 +588,15 @@ export function GitGraph({
         </button>
         {!collapsed && (
           <div className="flex items-center gap-1 min-w-0 shrink-0 normal-case font-normal">
+            <button
+              onClick={() => setReflogOpen(true)}
+              title={t("reflog.title")}
+              aria-label={t("reflog.title")}
+              data-testid="graph-reflog-button"
+              className="h-[20px] w-[20px] rounded-[2px] flex items-center justify-center text-ink-muted hover:text-ink hover:bg-elevated cursor-pointer shrink-0"
+            >
+              <Clock className="w-3.5 h-3.5" />
+            </button>
             <div className="flex items-center gap-1 h-[20px] px-1.5 rounded-[2px] bg-canvas border border-subtle focus-within:border-lane-0 min-w-0 w-[150px]">
               <Search className="w-3 h-3 text-ink-dim shrink-0" />
               <input
@@ -639,9 +653,22 @@ export function GitGraph({
             {t("graph.selectedCount", { count: orderedSelected.length })}
           </span>
           <span className="text-ink-dim">{t("graph.selectionHint")}</span>
+          {orderedSelected.length === 2 && (
+            <button
+              data-testid="graph-compare-button"
+              onClick={() =>
+                onOpenCompare?.(orderedSelected[1], orderedSelected[0])
+              }
+              className="ml-auto px-2 h-[22px] rounded-[2px] bg-elevated hover:bg-subtle border border-subtle text-ink font-medium cursor-pointer"
+            >
+              {t("graph.compareSelected")}
+            </button>
+          )}
           <button
             onClick={() => onOpenCherryPick?.(orderedSelected)}
-            className="ml-auto px-2 h-[22px] rounded-[2px] bg-lane-0 hover:bg-sky-300 text-canvas font-medium cursor-pointer"
+            className={`px-2 h-[22px] rounded-[2px] bg-lane-0 hover:bg-sky-300 text-canvas font-medium cursor-pointer ${
+              orderedSelected.length === 2 ? "" : "ml-auto"
+            }`}
           >
             {t("graph.cherryPickSelected")}
           </button>
@@ -1015,6 +1042,11 @@ export function GitGraph({
         </div>
       )}
       <ContextMenuHost menu={contextMenu} onClose={closeContextMenu} />
+      <ReflogModal
+        isOpen={reflogOpen}
+        onClose={() => setReflogOpen(false)}
+        onOpenBranchCreate={onOpenBranchCreate}
+      />
     </div>
   );
 }

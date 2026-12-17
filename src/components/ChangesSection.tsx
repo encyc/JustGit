@@ -54,7 +54,11 @@ export function statusColor(letter: string): string {
 
 type TreeRows = { node: TreeNode<FileStatusEntry>; depth: number }[];
 
-export function ChangesSection() {
+export function ChangesSection({
+  onOpenFileHistory,
+}: {
+  onOpenFileHistory?: (path: string) => void;
+} = {}) {
   const {
     snapshot,
     repoPath,
@@ -332,6 +336,12 @@ export function ChangesSection() {
                 label: t("menu.file.stash"),
                 disabled: !activeWorktreePath,
                 onSelect: () => void handleStashFile(file.path),
+              },
+              {
+                id: "file-history",
+                label: t("menu.file.history"),
+                disabled: !activeWorktreePath,
+                onSelect: () => onOpenFileHistory?.(file.path),
               },
               {
                 id: "copy-path",

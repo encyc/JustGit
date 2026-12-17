@@ -5,12 +5,12 @@ import {
   type RefObject,
 } from "react";
 import { X } from "lucide-react";
-import { fetchFileContent } from "../api/tauri";
+import { fetchBlame, fetchFileContent } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { rootFor } from "../workspace/intent";
 import { useI18n } from "../i18n/useI18n";
 import { highlightLines, languageForPath } from "../utils/highlight";
-import type { FileContentPreview } from "../types/git";
+import type { BlameLine, FileContentPreview } from "../types/git";
 
 export type PreviewKind =
   | "markdown"
@@ -83,6 +83,41 @@ function SourceLines({
   );
 }
 
+/** Blame view: each line carries its introducing commit, author and date. */
+function BlameLines({ lines }: { lines: BlameLine[] }) {
+  const { t } = useI18n();
+  const isZero = (hash: string) => /^0+$/.test(hash);
+  return (
+    <div className="font-mono leading-[1.55]" data-testid="blame-view">
+      {lines.map((line) => (
+        <div key={line.lineNo} className="flex">
+          <span
+            className="w-[92px] shrink-0 pr-2 truncate text-right select-none text-[0.9em]"
+            style={{ color: isZero(line.commitHash) ? "#888" : "#4fc1ff" }}
+            title={`${line.summary} · ${line.author}`}
+          >
+            {isZero(line.commitHash)
+              ? t("blame.uncommitted")
+              : line.commitHash.slice(0, 7)}
+          </span>
+          <span className="w-[110px] shrink-0 pr-2 truncate select-none text-[0.9em] text-ink-dim">
+            {isZero(line.commitHash) ? "" : line.author}
+          </span>
+          <span className="w-[34px] pr-3 shrink-0 text-right text-ink-dim select-none">
+            {line.lineNo}
+          </span>
+          <span
+            data-testid="blame-line-text"
+            className="whitespace-pre-wrap break-all flex-1"
+          >
+            {line.content || " "}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 interface FilePreviewPaneProps {
   onClose: () => void;
   /** The pane's scroll box and the content inside it, for the scroll sync with the diff. */
@@ -107,9 +142,45 @@ export function FilePreviewPane({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(100);
+  const [blameOn, setBlameOn] = useState(false);
+  const [blame, setBlame] = useState<BlameLine[] | null>(null);
+  const [blameLoading, setBlameLoading] = useState(false);
 
   const selectedPath = selectedFile?.path ?? null;
   const kind = selectedPath ? previewKindForPath(selectedPath) : "text";
+
+  // blame reads the viewed version: the worktree for wip targets, the commit
+  // for historical ones. A new selection closes the blame.
+  const blameHash =
+    selectedFile?.source === "commit" ? selectedFile.hash : null;
+
+  useEffect(() => {
+    setBlameOn(false);
+    setBlame(null);
+  }, [selectedFile]);
+
+  useEffect(() => {
+    if (!blameOn || !repoPath || !selectedPath) return;
+    let cancelled = false;
+    setBlameLoading(true);
+    fetchBlame(repoPath, selectedPath, blameHash)
+      .then((lines) => {
+        if (!cancelled) {
+          setBlame(lines);
+          setBlameLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBlame(null);
+          setBlameLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blameOn, repoPath, selectedPath, blameHash]);
 
   useEffect(() => {
     if (!selectedFile) {
@@ -272,6 +343,14 @@ export function FilePreviewPane({
       );
     }
 
+    if (blameOn && blameLoading) {
+      return (
+        <div className="text-xs text-ink-dim">{t("reflog.loading")}</div>
+      );
+    }
+    if (blameOn && blame !== null && blame.length > 0) {
+      return <BlameLines lines={blame} />;
+    }
     return (
       <SourceLines
         content={content}
@@ -287,6 +366,8 @@ export function FilePreviewPane({
     content,
     kind,
     t,
+    blameOn,
+    blame,
   ]);
 
   const zoomBtn =
@@ -302,6 +383,22 @@ export function FilePreviewPane({
           {t("preview.title")}
         </span>
         <div className="flex items-center gap-0.5 shrink-0">
+          {kind === "text" && preview !== null && preview.exists && !preview.binary && (
+            <button
+              type="button"
+              aria-label={blameOn ? t("blame.hide") : t("blame.show")}
+              title={blameOn ? t("blame.hide") : t("blame.show")}
+              data-testid="blame-toggle"
+              onClick={() => setBlameOn((v) => !v)}
+              className={`h-[18px] px-1.5 rounded-[2px] text-[10px] font-medium cursor-pointer ${
+                blameOn
+                  ? "bg-accent text-white"
+                  : "text-ink-muted hover:text-ink hover:bg-elevated"
+              }`}
+            >
+              blame
+            </button>
+          )}
           <button
             type="button"
             aria-label={t("preview.zoomOut")}

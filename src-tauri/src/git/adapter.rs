@@ -119,6 +119,39 @@ pub struct CommitNode {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BlameLine {
+    /// 1-based line in the final (worktree or requested ref) version.
+    pub line_no: u32,
+    pub commit_hash: String,
+    /// Line in the commit that introduced it.
+    pub orig_line: u32,
+    pub author: String,
+    /// Author time of the introducing commit, unix seconds.
+    pub time: i64,
+    pub summary: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogEntry {
+    /// Position in the log: `HEAD@{n}` matches the index git prints.
+    pub selector: String,
+    pub oid: String,
+    pub action: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompareResult {
+    /// Commits reachable from `head` but not `base`, newest first.
+    pub commits: Vec<CommitNode>,
+    /// Files changed between the merge base and `head` (`base...head`).
+    pub files: Vec<CommitFileEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RemoteBranchInfo {
     pub name: String,
     pub remote: String,
@@ -197,6 +230,93 @@ pub fn validate_min_version(ver: (u32, u32, u32)) -> Result<(), GitError> {
 }
 
 const COMMIT_LOG_FORMAT: &str = "--format=%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%aI%x1f%D%x1e";
+
+/// A diff/log argument that is either a bare object id or a well-formed ref.
+fn ensure_ref_arg(rev: &str) -> Result<(), GitError> {
+    let plain_object_id = (4..=64).contains(&rev.len())
+        && rev.chars().all(|c| c.is_ascii_hexdigit());
+    if plain_object_id {
+        return Ok(());
+    }
+    crate::ops::ensure_ref_name(rev)
+}
+
+/// `git blame --porcelain`: full blocks open with a four-field header
+/// (`oid orig final num`) followed by metadata up to the `filename` line;
+/// a commit already described reappears as a three-field shorthand header
+/// followed directly by content lines. Content lines are tab-prefixed.
+fn parse_blame_porcelain(stdout: &str) -> Vec<BlameLine> {
+    let mut lines = Vec::new();
+    let mut authors: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+    let mut times: std::collections::HashMap<String, i64> =
+        std::collections::HashMap::new();
+    let mut summaries: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
+    // The block being read: (oid, original line, final line). Multi-line
+    // groups advance both counters per content line.
+    let mut current: Option<(String, u32, u32)> = None;
+    let mut header_mode = false;
+    let mut pending_author = String::new();
+    let mut pending_time = 0i64;
+    let mut pending_summary = String::new();
+
+    for raw in stdout.lines() {
+        if let Some(content) = raw.strip_prefix('\t') {
+            if let Some((oid, orig, final_line)) = current.take() {
+                lines.push(BlameLine {
+                    line_no: final_line,
+                    commit_hash: oid.clone(),
+                    orig_line: orig,
+                    author: authors.get(&oid).cloned().unwrap_or_default(),
+                    time: times.get(&oid).copied().unwrap_or(0),
+                    summary: summaries.get(&oid).cloned().unwrap_or_default(),
+                    content: content.to_string(),
+                });
+                current = Some((oid, orig + 1, final_line + 1));
+            }
+            continue;
+        }
+        let tokens: Vec<&str> = raw.split(' ').collect();
+        let first = tokens.first().copied().unwrap_or("");
+        let is_oid =
+            first.len() == 40 && first.chars().all(|c| c.is_ascii_hexdigit());
+        if is_oid && tokens.len() >= 3 {
+            let oid = first.to_string();
+            let orig: u32 = tokens[1].parse().unwrap_or(0);
+            let final_line: u32 = tokens[2].parse().unwrap_or(0);
+            current = Some((oid.clone(), orig, final_line));
+            if tokens.len() >= 4 {
+                // full block: metadata lines follow until the filename line
+                header_mode = true;
+                pending_author.clear();
+                pending_time = 0;
+                pending_summary.clear();
+            } else {
+                // shorthand: this commit's metadata was printed before
+                header_mode = false;
+            }
+            continue;
+        }
+        if header_mode {
+            if let Some(value) = raw.strip_prefix("author ") {
+                pending_author = value.to_string();
+            } else if let Some(value) = raw.strip_prefix("author-time ") {
+                pending_time = value.parse().unwrap_or(0);
+            } else if let Some(value) = raw.strip_prefix("summary ") {
+                pending_summary = value.to_string();
+            } else if raw == "filename" || raw.starts_with("filename ") {
+                if let Some((oid, _, _)) = &current {
+                    authors.insert(oid.clone(), pending_author.clone());
+                    times.insert(oid.clone(), pending_time);
+                    summaries.insert(oid.clone(), pending_summary.clone());
+                }
+                header_mode = false;
+            }
+        }
+    }
+    lines
+}
 
 fn parse_commit_log(stdout: &str) -> Vec<CommitNode> {
     let mut commits = Vec::new();
@@ -570,6 +690,132 @@ impl GitAdapter {
         }
         flush(&mut worktrees, &mut cur_path, &mut cur_head, &mut cur_branch, &mut cur_bare);
         Ok(worktrees)
+    }
+
+    /// Per-commit history of one file, rename-aware (`--follow`).
+    pub fn get_file_history(
+        &self,
+        repo_path: &Path,
+        file_path: &str,
+        limit: usize,
+    ) -> Result<Vec<CommitNode>, GitError> {
+        Self::validate_relative_file_path(file_path)?;
+        let max_arg = format!("-n{}", limit);
+        let out = self.run_allow_exit(
+            repo_path,
+            &[
+                "log",
+                "--follow",
+                &max_arg,
+                COMMIT_LOG_FORMAT,
+                "--",
+                file_path,
+            ],
+            &[],
+        )?;
+        if out.code != 0 {
+            return Ok(Vec::new());
+        }
+        Ok(parse_commit_log(&out.stdout))
+    }
+
+    /// `git blame --porcelain` for one file, against the worktree by default
+    /// or a commit when `commit_hash` is given. Uncommitted lines carry the
+    /// all-zero oid and a "Not Committed Yet" author.
+    pub fn get_blame(
+        &self,
+        repo_path: &Path,
+        file_path: &str,
+        commit_hash: Option<&str>,
+    ) -> Result<Vec<BlameLine>, GitError> {
+        Self::validate_relative_file_path(file_path)?;
+        if let Some(hash) = commit_hash {
+            crate::ops::ensure_oid(hash)?;
+        }
+        let mut args: Vec<&str> = vec!["blame", "--porcelain"];
+        if let Some(hash) = commit_hash {
+            args.push(hash);
+        }
+        args.push("--");
+        args.push(file_path);
+        let out = self.run(repo_path, &args, &[])?;
+        Ok(parse_blame_porcelain(&out.stdout))
+    }
+
+    /// The branch's movement history (`git log -g HEAD`), newest first.
+    pub fn get_reflog(
+        &self,
+        repo_path: &Path,
+        limit: usize,
+    ) -> Result<Vec<ReflogEntry>, GitError> {
+        let max_arg = format!("-n{}", limit);
+        let out = self.run_allow_exit(
+            repo_path,
+            &[
+                "log",
+                "-g",
+                &max_arg,
+                "--format=%gd%x1f%H%x1f%gs",
+                "HEAD",
+            ],
+            &[],
+        )?;
+        if out.code != 0 {
+            return Ok(Vec::new());
+        }
+        let mut entries = Vec::new();
+        for line in out.stdout.lines() {
+            let cols: Vec<&str> = line.split('\x1f').collect();
+            if cols.len() < 3 {
+                continue;
+            }
+            entries.push(ReflogEntry {
+                selector: cols[0].to_string(),
+                oid: cols[1].to_string(),
+                action: cols[2].to_string(),
+            });
+        }
+        Ok(entries)
+    }
+
+    /// What separates two refs: the commits only `head` reaches, and the
+    /// files changed from the merge base (`base...head`).
+    pub fn compare_refs(
+        &self,
+        repo_path: &Path,
+        base: &str,
+        head: &str,
+    ) -> Result<CompareResult, GitError> {
+        ensure_ref_arg(base)?;
+        ensure_ref_arg(head)?;
+        let log_out = self.run_allow_exit(
+            repo_path,
+            &["log", &format!("{}..{}", base, head), COMMIT_LOG_FORMAT],
+            &[],
+        )?;
+        let commits = if log_out.code == 0 {
+            parse_commit_log(&log_out.stdout)
+        } else {
+            Vec::new()
+        };
+        let diff_out = self.run_allow_exit(
+            repo_path,
+            &["diff", "--name-status", &format!("{}...{}", base, head)],
+            &[],
+        )?;
+        let mut files = Vec::new();
+        if diff_out.code == 0 {
+            for line in diff_out.stdout.lines() {
+                let mut parts = line.splitn(2, '\t');
+                if let (Some(status), Some(path)) = (parts.next(), parts.next()) {
+                    files.push(CommitFileEntry {
+                        path: path.to_string(),
+                        status: status.to_string(),
+                    });
+                }
+            }
+        }
+        Ok(CompareResult { commits, files })
     }
 
     pub fn list_worktrees(&self, repo_path: &Path) -> Result<Vec<WorktreeInfo>, GitError> {
@@ -1271,5 +1517,124 @@ mod tests {
         // empty query lists history like the graph does
         let hits = adapter.search_commits(dir, "", 2, 0).unwrap();
         assert_eq!(hits.len(), 2);
+    }
+
+    #[test]
+    fn file_history_follows_one_path_and_blame_reports_authors() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "line one\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "first"], &[]).unwrap();
+        let first = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        std::fs::write(dir.join("a.txt"), "line one\nline two\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "unrelated\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "second"], &[]).unwrap();
+        let second = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+
+        // history covers a.txt's two commits and nothing from b.txt
+        let history = adapter.get_file_history(dir, "a.txt", 10).unwrap();
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[0].hash, second);
+        assert_eq!(history[1].hash, first);
+        assert!(adapter.get_file_history(dir, "../etc/passwd", 10).is_err());
+
+        // blame at HEAD: both lines attributed, one commit each
+        let blame = adapter.get_blame(dir, "a.txt", Some(&second)).unwrap();
+        assert_eq!(blame.len(), 2);
+        assert_eq!(blame[0].line_no, 1);
+        assert_eq!(blame[0].commit_hash, first);
+        assert_eq!(blame[0].content, "line one");
+        assert_eq!(blame[1].line_no, 2);
+        assert_eq!(blame[1].commit_hash, second);
+        assert_eq!(blame[1].content, "line two");
+        assert_eq!(blame[1].author, "JustGit Test");
+
+        // worktree blame: the uncommitted edit carries the zero oid
+        std::fs::write(dir.join("a.txt"), "line one\nline two\nline three\n").unwrap();
+        let blame = adapter.get_blame(dir, "a.txt", None).unwrap();
+        assert_eq!(blame.len(), 3);
+        assert!(blame[2].commit_hash.starts_with("0000000"));
+        assert_eq!(blame[2].content, "line three");
+        assert!(blame[0].commit_hash == first);
+
+        // oid validation still applies
+        assert!(adapter.get_blame(dir, "a.txt", Some("--all")).is_err());
+    }
+
+    #[test]
+    fn reflog_lists_movements_newest_first() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "1\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "first"], &[]).unwrap();
+        let first = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        adapter.run(dir, &["reset", "--hard", "HEAD~0"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "2\n").unwrap();
+        adapter.run(dir, &["commit", "-am", "second"], &[]).unwrap();
+        let second = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+
+        let log = adapter.get_reflog(dir, 10).unwrap();
+        assert!(log.len() >= 2);
+        // newest first, and it mentions the branch tip
+        assert_eq!(log[0].oid, second);
+        assert_eq!(log[0].selector, "HEAD@{0}");
+        assert!(log.iter().any(|e| e.oid == first));
+    }
+
+    #[test]
+    fn compare_refs_lists_one_side_commits_and_changed_files() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("base.txt"), "base\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        adapter.run(dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("feat.txt"), "f\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "feat work"], &[]).unwrap();
+        adapter.run(dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("main.txt"), "m\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "main work"], &[]).unwrap();
+
+        // main...feat: exactly the feat-side commit and its file
+        let cmp = adapter.compare_refs(dir, "main", "feat").unwrap();
+        assert_eq!(cmp.commits.len(), 1);
+        assert_eq!(cmp.commits[0].message, "feat work");
+        assert_eq!(
+            cmp.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            vec!["feat.txt"]
+        );
+
+        // the empty direction flips cleanly
+        let cmp = adapter.compare_refs(dir, "feat", "main").unwrap();
+        assert_eq!(cmp.commits.len(), 1);
+        assert_eq!(cmp.commits[0].message, "main work");
+        assert_eq!(
+            cmp.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            vec!["main.txt"]
+        );
+
+        // the per-file diff matches the compare list
+        let diff = adapter
+            .run(dir, &["diff", "main...feat", "--", "feat.txt"], &[])
+            .unwrap();
+        assert!(diff.stdout.contains("+f"));
     }
 }

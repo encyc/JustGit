@@ -86,6 +86,8 @@ interface SidebarProps {
   onOpenWorktreeAdd?: (branch?: string) => void;
   onOpenReset?: (hash: string) => void;
   onOpenBranchRename?: (branch: string) => void;
+  onOpenFileHistory?: (path: string) => void;
+  onOpenCompare?: (base: string, head: string) => void;
   onOpenSettings?: () => void;
   onOpenGithubSettings?: () => void;
 }
@@ -97,6 +99,8 @@ export function Sidebar({
   onOpenWorktreeAdd,
   onOpenReset,
   onOpenBranchRename,
+  onOpenFileHistory,
+  onOpenCompare,
   onOpenSettings,
   onOpenGithubSettings,
 }: SidebarProps = {}) {
@@ -538,6 +542,20 @@ export function Sidebar({
                           onSelect: () => onOpenBranchRename?.(b.name),
                         },
                         {
+                          id: "compare",
+                          label: t("menu.branch.compare", {
+                            current: currentBranch ?? "",
+                          }),
+                          disabled:
+                            isCurrent ||
+                            checkedOutElsewhere ||
+                            !currentBranch,
+                          onSelect: () => {
+                            if (!currentBranch) return;
+                            onOpenCompare?.(currentBranch, b.name);
+                          },
+                        },
+                        {
                           id: "rebase",
                           label: t("menu.branch.rebase", {
                             current: currentBranch ?? "",
@@ -682,13 +700,14 @@ export function Sidebar({
           )}
         </section>
 
-        <ChangesSection />
+        <ChangesSection onOpenFileHistory={onOpenFileHistory} />
 
         <section className="border-b border-subtle">
           <GitGraph
             onOpenBranchCreate={onOpenBranchCreate}
             onOpenCherryPick={onOpenCherryPick}
             onOpenReset={onOpenReset}
+            onOpenCompare={onOpenCompare}
           />
         </section>
 

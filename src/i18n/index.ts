@@ -1075,6 +1075,27 @@ const zhCN = {
   "hub.cloneTargetNote": "将克隆到：{{path}}",
   "hub.cloneSubmit": "开始克隆",
   "hub.cloning": "正在克隆…",
+
+  // File history / blame / reflog / compare
+  "menu.file.history": "查看此文件的提交历史…",
+  "history.title": "文件历史",
+  "history.body": "{{path}} 的逐提交历史（自动跟踪改名）。",
+  "history.empty": "这个文件还没有提交记录。",
+  "history.openDiff": "查看此提交中的文件",
+  "menu.branch.compare": "与当前分支对比（{{current}}）…",
+  "graph.compareSelected": "对比这 2 个提交",
+  "compare.title": "对比 {{base}} … {{head}}",
+  "compare.commits": "{{count}} 个提交（仅 {{head}} 一侧）",
+  "compare.files": "改动文件（相对共同祖先）",
+  "compare.empty": "两侧之间没有差异。",
+  "compare.loading": "正在对比…",
+  "reflog.title": "Reflog · 分支移动历史",
+  "reflog.empty": "还没有 reflog 记录。",
+  "reflog.newBranch": "在此处新建分支…",
+  "reflog.loading": "正在读取 reflog…",
+  "blame.show": "查看 Blame",
+  "blame.hide": "隐藏 Blame",
+  "blame.uncommitted": "未提交",
 } satisfies Dict;
 
 const enUS = {
@@ -2199,6 +2220,27 @@ const enUS = {
   "hub.cloneTargetNote": "Will clone into: {{path}}",
   "hub.cloneSubmit": "Clone",
   "hub.cloning": "Cloning…",
+
+  // File history / blame / reflog / compare
+  "menu.file.history": "View this file's history…",
+  "history.title": "File history",
+  "history.body": "Per-commit history of {{path}} (renames followed).",
+  "history.empty": "No commits touch this file yet.",
+  "history.openDiff": "View the file in this commit",
+  "menu.branch.compare": "Compare with the current branch ({{current}})…",
+  "graph.compareSelected": "Compare these 2 commits",
+  "compare.title": "Compare {{base}} … {{head}}",
+  "compare.commits": "{{count}} commit(s) on the {{head}} side only",
+  "compare.files": "Changed files (against the merge base)",
+  "compare.empty": "The two sides do not differ.",
+  "compare.loading": "Comparing…",
+  "reflog.title": "Reflog · branch movements",
+  "reflog.empty": "No reflog entries yet.",
+  "reflog.newBranch": "Create a branch here…",
+  "reflog.loading": "Loading the reflog…",
+  "blame.show": "View blame",
+  "blame.hide": "Hide blame",
+  "blame.uncommitted": "Uncommitted",
 } satisfies Dict;
 
 /** Every copy key, derived from the Chinese dictionary itself. */

@@ -412,6 +412,94 @@ pub fn get_file_diff(
         .map_err(ApiError::from)
 }
 
+/// Per-commit history of one file (`--follow`).
+#[tauri::command]
+pub fn get_file_history(
+    repo_path: String,
+    file_path: String,
+    limit: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<Vec<CommitNode>, ApiError> {
+    state
+        .adapter
+        .get_file_history(
+            &PathBuf::from(repo_path),
+            &file_path,
+            limit.unwrap_or(100).clamp(1, 500),
+        )
+        .map_err(ApiError::from)
+}
+
+/// Line-by-line authorship of one file: the worktree version by default, or
+/// the version at a commit.
+#[tauri::command]
+pub fn get_blame(
+    repo_path: String,
+    file_path: String,
+    commit_hash: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<crate::git::BlameLine>, ApiError> {
+    state
+        .adapter
+        .get_blame(
+            &PathBuf::from(repo_path),
+            &file_path,
+            commit_hash.as_deref(),
+        )
+        .map_err(ApiError::from)
+}
+
+/// The branch's movement history for the recovery panel.
+#[tauri::command]
+pub fn get_reflog(
+    repo_path: String,
+    limit: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<Vec<crate::git::ReflogEntry>, ApiError> {
+    state
+        .adapter
+        .get_reflog(&PathBuf::from(repo_path), limit.unwrap_or(200).clamp(1, 500))
+        .map_err(ApiError::from)
+}
+
+/// The commits and files separating two refs (`base...head`).
+#[tauri::command]
+pub fn compare_refs(
+    repo_path: String,
+    base: String,
+    head: String,
+    state: State<'_, AppState>,
+) -> Result<crate::git::CompareResult, ApiError> {
+    state
+        .adapter
+        .compare_refs(&PathBuf::from(repo_path), &base, &head)
+        .map_err(ApiError::from)
+}
+
+/// One file's diff across a ref range (`base...head`).
+#[tauri::command]
+pub fn get_compare_file_diff(
+    repo_path: String,
+    base: String,
+    head: String,
+    file_path: String,
+    full_context: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<String, ApiError> {
+    let mut argv: Vec<String> = vec!["diff".into(), format!("{}...{}", base, head)];
+    if full_context.unwrap_or(false) {
+        argv.push("--unified=999999".into());
+    }
+    argv.push("--".into());
+    argv.push(file_path);
+    let argv_ref: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let out = state
+        .adapter
+        .run_allow_exit(&PathBuf::from(repo_path), &argv_ref, &[])
+        .map_err(ApiError::from)?;
+    Ok(out.stdout)
+}
+
 /// History-wide commit search for the graph panel: message, author and
 /// hash-prefix matches, paged.
 #[tauri::command]
