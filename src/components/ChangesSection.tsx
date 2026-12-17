@@ -24,7 +24,7 @@ import {
 } from "../utils/fileTree";
 import { isStaged, preSelectedFiles } from "../workspace/intent";
 import { copyText } from "../utils/clipboard";
-import { fetchCommitMessage } from "../api/tauri";
+import { addIgnoreEntry, fetchCommitMessage } from "../api/tauri";
 import {
   ContextMenuHost,
   useContextMenu,
@@ -68,6 +68,7 @@ export function ChangesSection({
     selectFile,
     addOperation,
     executeNow,
+    refreshRepo,
   } = useJustGitStore();
   const { t } = useI18n();
   const files: FileStatusEntry[] = snapshot?.activeStatus.files ?? [];
@@ -118,6 +119,17 @@ export function ChangesSection({
   useEffect(() => {
     if (files.length === 0) setMessage("");
   }, [files.length]);
+
+  /** An app-side ignore entry: writes the file, then re-reads the status. */
+  const handleIgnore = async (path: string, localOnly: boolean) => {
+    if (!repoPath) return;
+    try {
+      await addIgnoreEntry(repoPath, path, localOnly);
+      await refreshRepo([path]);
+    } catch (e) {
+      console.error("add_ignore_entry failed", e);
+    }
+  };
 
   const stagedFiles = useMemo(() => files.filter((f) => isStaged(f)), [files]);
   const unstagedFiles = useMemo(
@@ -350,6 +362,22 @@ export function ChangesSection({
                 disabled: !activeWorktreePath,
                 onSelect: () => onOpenFileHistory?.(file.path),
               },
+              ...(file.untracked
+                ? [
+                    {
+                      id: "ignore-file",
+                      label: t("changes.ignore"),
+                      disabled: !repoPath,
+                      onSelect: () => void handleIgnore(file.path, false),
+                    },
+                    {
+                      id: "ignore-file-local",
+                      label: t("changes.ignoreLocal"),
+                      disabled: !repoPath,
+                      onSelect: () => void handleIgnore(file.path, true),
+                    },
+                  ]
+                : []),
               {
                 id: "copy-path",
                 label: t("menu.copyFilePath"),

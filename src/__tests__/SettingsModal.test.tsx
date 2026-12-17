@@ -32,6 +32,7 @@ vi.mock("../api/tauri", () => ({
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
   queryCliLogs: vi.fn(),
+  fetchLocalConfig: vi.fn(async () => []),
 }));
 
 vi.mock("../api/provider", () => ({

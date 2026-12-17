@@ -58,9 +58,14 @@ pub enum OperationKind {
         path: PathBuf,
         force: bool,
     },
+    /// `remote: null` fetches every configured remote (`--all`). `tags` adds
+    /// `--tags`, which also fetches tags the refspec would not bring in.
     Fetch {
-        remote: String,
+        #[serde(default)]
+        remote: Option<String>,
         prune: bool,
+        #[serde(default)]
+        tags: bool,
     },
     /// `mode` picks the integration strategy: merge, fast-forward-only
     /// (a diverged pull fails), or rebase. Old journals without the field
@@ -152,6 +157,32 @@ pub enum OperationKind {
     /// in between are dropped, as plain `git rebase` does.
     Rebase {
         upstream: String,
+    },
+    /// Point a local branch at an upstream ref (`git branch -u <upstream>
+    /// <branch>`), or detach it from tracking with `upstream: null`
+    /// (`git branch --unset-upstream <branch>`).
+    SetUpstream {
+        branch: String,
+        upstream: Option<String>,
+    },
+    /// Drop stale worktree metadata (`git worktree prune`): entries whose
+    /// directories are already gone. Nothing a user can reach is deleted.
+    WorktreePrune,
+    /// Create a branch at the stash's base commit and apply the stash there
+    /// (`git stash branch <name> stash@{n}`), which drops the stash entry on
+    /// success. The rollback re-stores the stash, so nothing is lost.
+    StashBranch {
+        name: String,
+        index: u32,
+    },
+    /// Remove every stash (`git stash clear`). Destructive: there is no
+    /// generic undo of the removed stash commits.
+    StashClear,
+    /// Set one local config key (`git config <key> <value>`), or remove it
+    /// with `value: null` (`git config --unset <key>`).
+    ConfigSet {
+        key: String,
+        value: Option<String>,
     },
 }
 

@@ -52,6 +52,24 @@ pub enum UndoKind {
     TagDelete,
     /// No undo: a published tag stays on the remote until deleted there.
     TagPush,
+    /// Restored exactly: the previous upstream rides on `previous_branch`
+    /// (None means there was none, so the undo unsets it again), and the
+    /// branch it belongs to on `created_branch`.
+    SetUpstream,
+    /// No undo: pruned worktree metadata only describes directories that are
+    /// already gone.
+    WorktreePrune,
+    /// Compound undo: rewind the applied stash with `reset --hard`, switch
+    /// back, delete the created branch, and re-store the dropped stash
+    /// commit (`stash_oid`) so nothing the user stashed is lost.
+    StashBranch,
+    /// No undo: the removed stash commits are gone; only `git fsck` could
+    /// list the dangling ones.
+    StashClear,
+    /// Restored by mirroring: the previous value rides on `previous_branch`
+    /// (None means the key was not set, so the undo unsets it), and the key
+    /// on `created_branch`.
+    ConfigSet,
 }
 
 /// Where a running cherry-pick stopped. `cursor` is the pick in progress (or
@@ -111,6 +129,10 @@ pub struct StepUndoRecord {
     /// mirrors it and leaves the worktree's own edits untouched.
     #[serde(default)]
     pub reset_mode: Option<crate::models::ResetMode>,
+    /// For `UndoKind::StashBranch`: the stash commit `stash branch` dropped,
+    /// which the rollback puts back with `stash store`.
+    #[serde(default)]
+    pub stash_oid: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

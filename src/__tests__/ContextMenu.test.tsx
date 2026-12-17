@@ -283,6 +283,16 @@ describe("Right-click context menus", () => {
     expect(onOpenBranchRename).toHaveBeenCalledWith("feat/a");
   });
 
+  it("opens the branch menu upstream action", () => {
+    const onOpenSetUpstream = vi.fn();
+    render(<BranchPopover onOpenSetUpstream={onOpenSetUpstream} />);
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
+
+    fireEvent.contextMenu(screen.getByText("feat/a"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "设置上游分支…" }));
+    expect(onOpenSetUpstream).toHaveBeenCalledWith("feat/a");
+  });
+
   it("lists search results and selects one like a graph row", async () => {
     vi.mocked(tauriApi.searchCommits).mockResolvedValue([
       {

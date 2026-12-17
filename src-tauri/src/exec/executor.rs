@@ -310,6 +310,7 @@ impl PlanExecutor {
                 created_branch: None,
                 created_worktree: None,
                 reset_mode: None,
+                stash_oid: None,
             });
         }
 
@@ -482,6 +483,138 @@ impl PlanExecutor {
                                         .param("path", wt_path.display()),
                                 );
                             }
+                        }
+                    }
+                    Ok(())
+                }
+                UndoKind::SetUpstream => {
+                    if let Some(ref branch) = rec.created_branch {
+                        match &rec.previous_branch {
+                            Some(ref u) => {
+                                self.run_logged(
+                                    repo_path,
+                                    "rollback",
+                                    msg("exec.log.rollbackSetUpstream")
+                                        .param("branch", branch)
+                                        .param("upstream", u),
+                                    &["branch", "-u", u.as_str(), branch.as_str()],
+                                    &[],
+                                    false,
+                                )?;
+                            }
+                            None => {
+                                self.run_logged(
+                                    repo_path,
+                                    "rollback",
+                                    msg("exec.log.rollbackUnsetUpstream").param("branch", branch),
+                                    &["branch", "--unset-upstream", branch.as_str()],
+                                    &[],
+                                    false,
+                                )?;
+                            }
+                        }
+                    }
+                    Ok(())
+                }
+                // Neither leaves anything behind to compensate: pruned
+                // metadata described directories that were already gone, and
+                // the cleared stash commits cannot be brought back.
+                UndoKind::WorktreePrune | UndoKind::StashClear => Ok(()),
+                UndoKind::StashBranch => {
+                    // Reverse the step's effects in order: rewind the applied
+                    // stash, leave the branch, delete it, and put the stash
+                    // entry back.
+                    if let Some(ref head) = rec.pre_head {
+                        self.run_logged(
+                            &rec.worktree_path,
+                            "rollback",
+                            msg("exec.log.rollbackStashBranch"),
+                            &["reset", "--hard", head],
+                            &[],
+                            false,
+                        )?;
+                    }
+                    match &rec.previous_branch {
+                        Some(ref prev) => {
+                            self.run_logged(
+                                &rec.worktree_path,
+                                "rollback",
+                                msg("exec.log.rollbackSwitch"),
+                                &["switch", prev.as_str()],
+                                &[],
+                                false,
+                            )?;
+                        }
+                        None => {
+                            // The step started from a detached HEAD; go back
+                            // to it instead of staying on the doomed branch.
+                            if let Some(ref head) = rec.pre_head {
+                                self.run_logged(
+                                    &rec.worktree_path,
+                                    "rollback",
+                                    msg("exec.log.rollbackDetach"),
+                                    &["switch", "--detach", head.as_str()],
+                                    &[],
+                                    false,
+                                )?;
+                            }
+                        }
+                    }
+                    if let Some(ref b) = rec.created_branch {
+                        self.run_logged(
+                            repo_path,
+                            "rollback",
+                            msg("exec.log.rollbackDeleteBranch").param("branch", b),
+                            &["branch", "-D", b.as_str()],
+                            &[],
+                            false,
+                        )?;
+                    }
+                    if let Some(ref oid) = rec.stash_oid {
+                        // Best effort: the repo state is already restored, and
+                        // the stash commit survives in the CLI log either way.
+                        let out = self.run_logged(
+                            repo_path,
+                            "rollback",
+                            msg("exec.log.rollbackStashStore")
+                                .param("oid", &oid.chars().take(7).collect::<String>()),
+                            &[
+                                "stash",
+                                "store",
+                                "-m",
+                                "restored by JustGit rollback",
+                                oid.as_str(),
+                            ],
+                            &[],
+                            true,
+                        )?;
+                        if out.code != 0 {
+                            journal.warnings.push(
+                                msg("exec.warning.stashStore")
+                                    .param("oid", &oid.chars().take(7).collect::<String>()),
+                            );
+                        }
+                    }
+                    Ok(())
+                }
+                UndoKind::ConfigSet => {
+                    if let Some(ref key) = rec.created_branch {
+                        // Best effort: a concurrent config change must not
+                        // strand the whole rollback in recovery.
+                        let (args, undo_msg) = match &rec.previous_branch {
+                            Some(ref v) => (
+                                vec!["config", key.as_str(), v.as_str()],
+                                msg("exec.log.rollbackConfigSet").param("key", key),
+                            ),
+                            None => (
+                                vec!["config", "--unset", key.as_str()],
+                                msg("exec.log.rollbackConfigUnset").param("key", key),
+                            ),
+                        };
+                        let out = self.run_logged(repo_path, "rollback", undo_msg, &args, &[], true)?;
+                        if out.code != 0 {
+                            journal.warnings
+                                .push(msg("exec.warning.configRollback").param("key", key));
                         }
                     }
                     Ok(())
@@ -691,6 +824,7 @@ impl PlanExecutor {
                     created_branch: None,
                     created_worktree: None,
                     reset_mode: None,
+                    stash_oid: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -713,6 +847,7 @@ impl PlanExecutor {
                     created_branch: Some(name.clone()),
                     created_worktree: None,
                     reset_mode: None,
+                    stash_oid: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -729,6 +864,7 @@ impl PlanExecutor {
                     created_branch: None,
                     created_worktree: None,
                     reset_mode: None,
+                    stash_oid: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -751,6 +887,7 @@ impl PlanExecutor {
                     created_branch: Some(to.clone()),
                     created_worktree: None,
                     reset_mode: None,
+                    stash_oid: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -791,6 +928,7 @@ impl PlanExecutor {
                     created_branch: Some(name.clone()),
                     created_worktree: None,
                     reset_mode: None,
+                    stash_oid: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -907,6 +1045,7 @@ impl PlanExecutor {
                     created_branch: None,
                     created_worktree: None,
                     reset_mode: None,
+                    stash_oid: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -935,6 +1074,7 @@ impl PlanExecutor {
                     created_branch: if *create_branch { Some(branch.clone()) } else { None },
                     created_worktree: Some(path.clone()),
                     reset_mode: None,
+                    stash_oid: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -950,10 +1090,14 @@ impl PlanExecutor {
                 Ok(StepOutcome::Done)
             }
             OperationKind::Fetch { remote, .. } => {
+                let summary = match remote {
+                    Some(r) => msg("exec.log.fetch").param("remote", r),
+                    None => msg("exec.log.fetchAll"),
+                };
                 self.run_logged(
                     &op.worktree_path,
                     "fetch",
-                    msg("exec.log.fetch").param("remote", remote),
+                    summary,
                     &args_of(&argv, 0),
                     &[],
                     false,
@@ -1002,6 +1146,7 @@ impl PlanExecutor {
                     created_branch: None,
                     created_worktree: None,
                     reset_mode: None,
+                    stash_oid: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1262,6 +1407,7 @@ impl PlanExecutor {
                     created_branch: None,
                     created_worktree: None,
                     reset_mode: None,
+                    stash_oid: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1298,6 +1444,7 @@ impl PlanExecutor {
                     created_branch: None,
                     created_worktree: None,
                     reset_mode: Some(*mode),
+                    stash_oid: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1345,6 +1492,176 @@ impl PlanExecutor {
                     created_branch: None,
                     created_worktree: None,
                     reset_mode: None,
+                    stash_oid: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::SetUpstream { branch, upstream } => {
+                ensure_ref_name(branch).map_err(ExecError::Git)?;
+                if let Some(u) = upstream {
+                    ensure_ref_name(u).map_err(ExecError::Git)?;
+                }
+                // The rollback needs the upstream the branch had before this
+                // step; an empty result means there was none.
+                let previous = self
+                    .adapter
+                    .run_allow_exit(
+                        repo_path,
+                        &[
+                            "rev-parse",
+                            "--abbrev-ref",
+                            &format!("{branch}@{{upstream}}"),
+                        ],
+                        &[],
+                    )
+                    .ok()
+                    .filter(|o| o.code == 0)
+                    .map(|o| o.stdout.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                self.run_logged(
+                    repo_path,
+                    "setUpstream",
+                    msg("exec.log.setUpstream").param("branch", branch),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::SetUpstream,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: previous,
+                    created_branch: Some(branch.clone()),
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::WorktreePrune => {
+                self.run_logged(
+                    repo_path,
+                    "worktreePrune",
+                    msg("exec.log.worktreePrune"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::StashBranch { name, index } => {
+                ensure_ref_name(name).map_err(ExecError::Git)?;
+                // Applying the stash dirties the worktree and its undo is
+                // `reset --hard`: the step needs a worktree that held nothing.
+                let status = self.adapter.status(&op.worktree_path)?;
+                if !status.files.is_empty() {
+                    return Err(ExecError::WorktreeNotClean(
+                        op.worktree_path.display().to_string(),
+                        status.files.len(),
+                    ));
+                }
+                if status.operation_in_progress != OperationInProgress::None {
+                    return Err(ExecError::OperationInProgress(
+                        op.worktree_path.display().to_string(),
+                    ));
+                }
+                let stash_oid = self
+                    .adapter
+                    .run_allow_exit(
+                        &op.worktree_path,
+                        &[
+                            "rev-parse",
+                            "--verify",
+                            "--quiet",
+                            &format!("stash@{{{}}}", index),
+                        ],
+                        &[],
+                    )
+                    .ok()
+                    .filter(|o| o.code == 0)
+                    .map(|o| o.stdout.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| {
+                        ExecError::Git(GitError::CommandFailed {
+                            code: 1,
+                            stderr: format!("stash@{{{}}} does not exist", index),
+                            stdout: String::new(),
+                        })
+                    })?;
+                let pre_head = self.current_head(&op.worktree_path);
+                self.run_logged(
+                    &op.worktree_path,
+                    "stashBranch",
+                    msg("exec.log.stashBranch")
+                        .param("name", name)
+                        .param("index", index),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::StashBranch,
+                    pre_head,
+                    target_branch: None,
+                    previous_branch: status.branch,
+                    created_branch: Some(name.clone()),
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: Some(stash_oid),
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::StashClear => {
+                self.run_logged(
+                    &op.worktree_path,
+                    "stashClear",
+                    msg("exec.log.stashClear"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::ConfigSet { key, value: _ } => {
+                if key.is_empty()
+                    || key.starts_with('-')
+                    || key.chars().any(|c| c.is_whitespace() || c.is_control())
+                {
+                    return Err(ExecError::Git(GitError::ParseError(format!(
+                        "invalid config key: {key}"
+                    ))));
+                }
+                // The rollback restores the value the key had before this
+                // step; None means the key did not exist and the undo unsets.
+                let previous = self
+                    .adapter
+                    .run_allow_exit(repo_path, &["config", "--get", key.as_str()], &[])
+                    .ok()
+                    .filter(|o| o.code == 0)
+                    .map(|o| o.stdout.trim_end_matches('\n').to_string());
+                self.run_logged(
+                    repo_path,
+                    "configSet",
+                    msg("exec.log.configSet").param("key", key),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::ConfigSet,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: previous,
+                    created_branch: Some(key.clone()),
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1570,6 +1887,7 @@ impl PlanExecutor {
             created_branch: None,
             created_worktree: None,
                     reset_mode: None,
+                    stash_oid: None,
         });
         Ok(CherryOutcome::Done)
     }
@@ -2920,8 +3238,9 @@ mod tests {
                     id: "r2".into(),
                     worktree_path: dir.clone(),
                     kind: OperationKind::Fetch {
-                        remote: "origin".into(),
+                        remote: Some("origin".into()),
                         prune: true,
+                        tags: false,
                     },
                 }],
             )
@@ -3389,5 +3708,200 @@ mod tests {
         assert_eq!(snap.state, ExecutionState::Completed);
         assert!(adapter.list_tags(&dir).unwrap().is_empty());
         let _ = head;
+    }
+
+    /// A real (bare) remote, so `origin/main` resolves the way git's DWIM
+    /// rules require: the remote must be configured, not just the ref present.
+    fn seed_remote_ref(dir: &Path, adapter: &GitAdapter) {
+        let tmp_parent = dir.parent().unwrap();
+        let bare = tmp_parent.join("origin.git");
+        adapter
+            .run(tmp_parent, &["init", "--bare", bare.to_str().unwrap()], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["remote", "add", "origin", bare.to_str().unwrap()], &[])
+            .unwrap();
+        adapter.run(dir, &["push", "origin", "main"], &[]).unwrap();
+    }
+
+    fn upstream_of(dir: &Path, adapter: &GitAdapter, branch: &str) -> Option<String> {
+        adapter
+            .run_allow_exit(dir, &["rev-parse", "--abbrev-ref", &format!("{branch}@{{upstream}}")], &[])
+            .ok()
+            .filter(|o| o.code == 0)
+            .map(|o| o.stdout.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+
+    #[tokio::test]
+    async fn set_upstream_runs_and_rollback_restores_the_previous_binding() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        adapter.run(&dir, &["add", "."], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+        seed_remote_ref(&dir, &adapter);
+        assert!(upstream_of(&dir, &adapter, "main").is_none());
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "u1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::SetUpstream {
+                        branch: "main".into(),
+                        upstream: Some("origin/main".into()),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(
+            upstream_of(&dir, &adapter, "main").as_deref(),
+            Some("origin/main")
+        );
+
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        assert!(upstream_of(&dir, &adapter, "main").is_none());
+    }
+
+    #[tokio::test]
+    async fn config_set_runs_and_rollback_restores_the_previous_value() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "Base Name"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        adapter.run(&dir, &["add", "."], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "c1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::ConfigSet {
+                        key: "user.name".into(),
+                        value: Some("Renamed".into()),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(config_get(&dir, &adapter, "user.name"), "Renamed");
+
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(config_get(&dir, &adapter, "user.name"), "Base Name");
+    }
+
+    fn config_get(dir: &Path, adapter: &GitAdapter, key: &str) -> String {
+        adapter
+            .run(dir, &["config", "--get", key], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string()
+    }
+
+    #[tokio::test]
+    async fn stash_branch_applies_to_a_new_branch_and_rollback_restores_the_stash() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        adapter.run(&dir, &["add", "."], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        // The stash to rescue: an uncommitted edit on top of init.
+        std::fs::write(dir.join("a.txt"), "a2\n").unwrap();
+        adapter.run(&dir, &["stash", "push", "-m", "wip"], &[]).unwrap();
+        assert_eq!(adapter.list_stashes(&dir).unwrap().len(), 1);
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "sb1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::StashBranch {
+                        name: "rescue".into(),
+                        index: 0,
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        // On the new branch, at the stash's base commit, with the edit back.
+        assert_eq!(
+            adapter.status(&dir).unwrap().branch.as_deref(),
+            Some("rescue")
+        );
+        let head = adapter
+            .run(&dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
+        let init = adapter
+            .run(&dir, &["rev-parse", "main"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
+        assert_eq!(head, init, "rescue starts at the stash's base");
+        assert!(adapter.list_stashes(&dir).unwrap().is_empty());
+        let content = std::fs::read_to_string(dir.join("a.txt")).unwrap();
+        assert_eq!(content, "a2\n", "the stash landed as an edit");
+        assert!(!adapter.status(&dir).unwrap().files.is_empty());
+
+        // Rolling back: off the branch, the branch gone, the stash back.
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(
+            adapter.status(&dir).unwrap().branch.as_deref(),
+            Some("main")
+        );
+        assert!(
+            adapter
+                .run_allow_exit(&dir, &["rev-parse", "--verify", "--quiet", "rescue"], &[])
+                .map(|o| o.code)
+                .unwrap_or(1)
+                != 0,
+            "the rescue branch is gone"
+        );
+        assert_eq!(adapter.list_stashes(&dir).unwrap().len(), 1);
+        let content = std::fs::read_to_string(dir.join("a.txt")).unwrap();
+        assert_eq!(content, "a1\n", "the worktree is clean again");
     }
 }

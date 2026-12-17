@@ -471,6 +471,7 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       type: "fetch",
       remote: "origin",
       prune: false,
+      tags: false,
     });
 
     await waitFor(() =>

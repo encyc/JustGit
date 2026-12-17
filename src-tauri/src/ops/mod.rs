@@ -182,12 +182,24 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             args.push(path.to_string_lossy().to_string());
             vec![args]
         }
-        OperationKind::Fetch { remote, prune } => {
+        OperationKind::Fetch {
+            remote,
+            prune,
+            tags,
+        } => {
             let mut args = s(&["fetch"]);
+            if remote.is_none() {
+                args.push("--all".to_string());
+            }
             if *prune {
                 args.push("--prune".to_string());
             }
-            args.push(remote.clone());
+            if *tags {
+                args.push("--tags".to_string());
+            }
+            if let Some(r) = remote {
+                args.push(r.clone());
+            }
             vec![args]
         }
         OperationKind::Pull { remote, mode } => {
@@ -307,6 +319,19 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
         OperationKind::Rebase { upstream } => {
             vec![s(&["rebase", "--empty=drop", upstream.as_str()])]
         }
+        OperationKind::SetUpstream { branch, upstream } => match upstream {
+            Some(u) => vec![s(&["branch", "-u", u.as_str(), branch.as_str()])],
+            None => vec![s(&["branch", "--unset-upstream", branch.as_str()])],
+        },
+        OperationKind::WorktreePrune => vec![s(&["worktree", "prune"])],
+        OperationKind::StashBranch { name, index } => {
+            vec![s(&["stash", "branch", name.as_str(), &stash_ref(*index)])]
+        }
+        OperationKind::StashClear => vec![s(&["stash", "clear"])],
+        OperationKind::ConfigSet { key, value } => match value {
+            Some(v) => vec![s(&["config", key.as_str(), v.as_str()])],
+            None => vec![s(&["config", "--unset", key.as_str()])],
+        },
     }
 }
 
@@ -505,6 +530,75 @@ mod tests {
                 tag: "v0.1.10".into(),
             })),
             vec![s(&["push", "origin", "refs/tags/v0.1.10:refs/tags/v0.1.10"])]
+        );
+    }
+
+    #[test]
+    fn batch6_invocations_build_their_git_commands() {
+        let op = |kind| GitOperation {
+            id: "1".into(),
+            worktree_path: PathBuf::from("/repo"),
+            kind,
+        };
+        // fetch --all drops the remote argument; --tags slots in before it
+        assert_eq!(
+            invocations(&op(OperationKind::Fetch {
+                remote: None,
+                prune: true,
+                tags: true,
+            })),
+            vec![s(&["fetch", "--all", "--prune", "--tags"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::Fetch {
+                remote: Some("origin".into()),
+                prune: false,
+                tags: false,
+            })),
+            vec![s(&["fetch", "origin"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::SetUpstream {
+                branch: "feat/a".into(),
+                upstream: Some("origin/main".into()),
+            })),
+            vec![s(&["branch", "-u", "origin/main", "feat/a"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::SetUpstream {
+                branch: "feat/a".into(),
+                upstream: None,
+            })),
+            vec![s(&["branch", "--unset-upstream", "feat/a"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::WorktreePrune)),
+            vec![s(&["worktree", "prune"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::StashBranch {
+                name: "rescue".into(),
+                index: 2,
+            })),
+            vec![s(&["stash", "branch", "rescue", "stash@{2}"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::StashClear)),
+            vec![s(&["stash", "clear"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::ConfigSet {
+                key: "user.name".into(),
+                value: Some("Justin".into()),
+            })),
+            vec![s(&["config", "user.name", "Justin"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::ConfigSet {
+                key: "user.name".into(),
+                value: None,
+            })),
+            vec![s(&["config", "--unset", "user.name"])]
         );
     }
 

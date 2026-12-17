@@ -23,8 +23,10 @@ import type { OperationKind, PullMode, StashEntry } from "../types/git";
 
 export function RemoteStashPanel({
   onOpenBranchCreate,
+  onOpenStashBranch,
 }: {
   onOpenBranchCreate?: (startPoint?: string) => void;
+  onOpenStashBranch?: (index: number) => void;
 } = {}) {
   const { snapshot, repoPath, activeWorktreePath, executeNow, addOperation, settings } =
     useJustGitStore();
@@ -40,6 +42,7 @@ export function RemoteStashPanel({
     () => remotes[0] ?? ""
   );
   const [prune, setPrune] = useState(settings.global.fetchPrune);
+  const [fetchTags, setFetchTags] = useState(false);
   const [pullMode, setPullMode] = useState<PullMode>(
     settings.global.pullMode
   );
@@ -58,6 +61,8 @@ export function RemoteStashPanel({
   const [stashDiffStatus, setStashDiffStatus] = useState<
     "loading" | "ready" | "empty" | "error"
   >("ready");
+  /** The clear-all confirm. "Branch from stash" is routed through a modal. */
+  const [confirmStashClear, setConfirmStashClear] = useState(false);
   const {
     menu: contextMenu,
     open: openContextMenu,
@@ -152,6 +157,15 @@ export function RemoteStashPanel({
                 />
                 <span title={t("sidebar.prune")}>{t("sidebar.prune")}</span>
               </label>
+              <label className="flex items-center gap-1 text-ink-dim shrink-0 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={fetchTags}
+                  onChange={(e) => setFetchTags(e.target.checked)}
+                  className="accent-[var(--accent)]"
+                />
+                <span>{t("remote.fetchTags")}</span>
+              </label>
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -160,7 +174,7 @@ export function RemoteStashPanel({
                 aria-busy={busyOp === "fetch"}
                 title={t("sidebar.fetchTitle")}
                 onClick={() =>
-                  void run({ type: "fetch", remote, prune })
+                  void run({ type: "fetch", remote, prune, tags: fetchTags })
                 }
                 className={btn}
               >
@@ -170,6 +184,24 @@ export function RemoteStashPanel({
                   <RefreshCw className="w-3.5 h-3.5" />
                 )}
                 {t("sidebar.fetch")}
+              </button>
+              <button
+                type="button"
+                disabled={busyOp !== null}
+                aria-busy={busyOp === "fetch"}
+                title={t("remote.fetchAll")}
+                data-testid="fetch-all"
+                onClick={() =>
+                  void run({ type: "fetch", remote: null, prune, tags: fetchTags })
+                }
+                className={btn}
+              >
+                {busyOp === "fetch" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                {t("remote.fetchAll")}
               </button>
               <button
                 type="button"
@@ -287,8 +319,20 @@ export function RemoteStashPanel({
       </div>
 
       <div className="space-y-1">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-dim">
-          {t("sidebar.stashes")}
+        <div className="flex items-center justify-between">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-dim">
+            {t("sidebar.stashes")}
+          </div>
+          {stashes.length > 0 && (
+            <button
+              type="button"
+              data-testid="stash-clear"
+              onClick={() => setConfirmStashClear(true)}
+              className="text-[10px] text-ink-dim hover:text-danger cursor-pointer"
+            >
+              {t("stash.clear")}
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-1">
           <input
@@ -340,6 +384,15 @@ export function RemoteStashPanel({
                             ? t("sidebar.stashDiffHide")
                             : t("sidebar.stashDiff"),
                         onSelect: () => void toggleStashDiff(entry),
+                      },
+                      {
+                        id: "stash-branch",
+                        label: t("stash.branchFrom"),
+                        disabled: !worktreePath,
+                        onSelect: () => {
+                          setOpenStashDiff(null);
+                          onOpenStashBranch?.(entry.index);
+                        },
                       },
                       {
                         id: "apply",
@@ -505,6 +558,43 @@ export function RemoteStashPanel({
                 className="px-3 h-7 rounded-[2px] text-xs bg-danger hover:brightness-110 text-white font-medium cursor-pointer"
               >
                 {t("sidebar.remoteBranchDeleteConfirmAction")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {confirmStashClear && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-surface border border-subtle rounded-md max-w-md w-full p-5 space-y-3 shadow-2xl">
+            <h3 className="text-sm font-semibold text-ink">
+              {t("stash.clearConfirmTitle")}
+            </h3>
+            <p className="text-xs text-ink-muted leading-relaxed">
+              {t("stash.clearConfirmBody", { count: stashes.length })}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setConfirmStashClear(false)}
+                className="px-3 h-7 rounded-[2px] text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                onClick={() => {
+                  setConfirmStashClear(false);
+                  if (!worktreePath) return;
+                  // Clearing cannot be undone, so it joins the plan queue
+                  // like every other destructive step.
+                  addOperation({
+                    id: crypto.randomUUID(),
+                    worktreePath,
+                    kind: { type: "stashClear" },
+                  });
+                }}
+                data-testid="confirm-stash-clear"
+                className="px-3 h-7 rounded-[2px] text-xs bg-danger hover:brightness-110 text-white font-medium cursor-pointer"
+              >
+                {t("stash.clearConfirmAction")}
               </button>
             </div>
           </div>

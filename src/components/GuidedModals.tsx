@@ -865,3 +865,176 @@ export function TagModal({
     </ModalShell>
   );
 }
+
+/** Point a branch at an upstream ref, or stop tracking altogether. */
+export function UpstreamModal({
+  isOpen,
+  onClose,
+  branch,
+}: ModalProps & { branch?: string | null }) {
+  const { snapshot, activeWorktreePath, addOperation } = useJustGitStore();
+  const { t } = useI18n();
+  const [upstream, setUpstream] = useState("");
+  const [unset, setUnset] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      const current = branch
+        ? snapshot?.branches.find((b) => b.name === branch)?.upstream
+        : null;
+      setUpstream(current ?? "");
+      setUnset(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, branch]);
+
+  if (!isOpen) return null;
+
+  const trimmed = upstream.trim();
+  const upstreamValid =
+    trimmed.length > 0 &&
+    !trimmed.startsWith("-") &&
+    !trimmed.includes("..") &&
+    !/\s/.test(trimmed);
+  const valid =
+    !!activeWorktreePath && !!branch && (unset || upstreamValid);
+
+  const queue = () => {
+    if (!valid || !activeWorktreePath || !branch) return;
+    addOperation({
+      id: crypto.randomUUID(),
+      worktreePath: activeWorktreePath,
+      kind: {
+        type: "setUpstream",
+        branch,
+        upstream: unset ? null : trimmed,
+      },
+    });
+    onClose();
+  };
+
+  return (
+    <ModalShell title={t("modal.upstream.title")} onClose={onClose}>
+      <p className="text-xs text-ink-muted leading-relaxed">
+        {t("modal.upstream.body")}
+      </p>
+      <input
+        value={upstream}
+        onChange={(e) => setUpstream(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && valid && !unset) queue();
+        }}
+        placeholder={t("modal.upstream.placeholder")}
+        list="upstream-suggestions"
+        data-testid="upstream-input"
+        disabled={unset}
+        autoFocus
+        className="w-full bg-canvas border border-subtle focus:border-accent rounded-md px-2.5 py-1.5 text-xs text-ink font-mono placeholder:text-ink-dim outline-none disabled:opacity-40"
+      />
+      <datalist id="upstream-suggestions">
+        {(snapshot?.remoteBranches ?? []).map((rb) => (
+          <option key={rb.name} value={rb.name} />
+        ))}
+      </datalist>
+      <label className="flex items-center gap-1.5 text-[12px] text-ink-muted select-none cursor-pointer">
+        <input
+          type="checkbox"
+          checked={unset}
+          onChange={(e) => setUnset(e.target.checked)}
+          data-testid="upstream-unset"
+          className="accent-accent cursor-pointer"
+        />
+        <span>{t("modal.upstream.unset")}</span>
+      </label>
+      {!unset && upstream.trim().length > 0 && !upstreamValid && (
+        <div className="text-[11px] text-danger">{t("modal.upstream.invalid")}</div>
+      )}
+      <div className="flex justify-end gap-2">
+        <button
+          onClick={onClose}
+          className="px-3 h-7 rounded-[2px] text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
+        >
+          {t("common.cancel")}
+        </button>
+        <button
+          onClick={queue}
+          disabled={!valid}
+          data-testid="upstream-submit"
+          className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
+        >
+          {t("common.addToPlan")}
+        </button>
+      </div>
+    </ModalShell>
+  );
+}
+
+/** `git stash branch`: the stash lands as uncommitted work on a fresh branch. */
+export function StashBranchModal({
+  isOpen,
+  onClose,
+  index,
+}: ModalProps & { index: number | null }) {
+  const { activeWorktreePath, addOperation } = useJustGitStore();
+  const { t } = useI18n();
+  const [name, setName] = useState("");
+
+  useEffect(() => {
+    if (isOpen) setName("");
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const trimmed = name.trim();
+  const nameValid =
+    trimmed.length > 0 &&
+    !trimmed.startsWith("-") &&
+    !trimmed.includes("..") &&
+    !/\s/.test(trimmed);
+  const valid = !!activeWorktreePath && index !== null && nameValid;
+
+  const queue = () => {
+    if (!valid || !activeWorktreePath || index === null) return;
+    addOperation({
+      id: crypto.randomUUID(),
+      worktreePath: activeWorktreePath,
+      kind: { type: "stashBranch", name: trimmed, index },
+    });
+    onClose();
+  };
+
+  return (
+    <ModalShell title={t("modal.stashBranch.title")} onClose={onClose}>
+      <p className="text-xs text-ink-muted leading-relaxed">
+        {t("modal.stashBranch.body", { index: index ?? 0 })}
+      </p>
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && valid) queue();
+        }}
+        placeholder={t("modal.stashBranch.namePlaceholder")}
+        data-testid="stash-branch-name"
+        autoFocus
+        className="w-full bg-canvas border border-subtle focus:border-accent rounded-md px-2.5 py-1.5 text-xs text-ink font-mono placeholder:text-ink-dim outline-none"
+      />
+      <div className="flex justify-end gap-2">
+        <button
+          onClick={onClose}
+          className="px-3 h-7 rounded-[2px] text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
+        >
+          {t("common.cancel")}
+        </button>
+        <button
+          onClick={queue}
+          disabled={!valid}
+          data-testid="stash-branch-submit"
+          className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
+        >
+          {t("common.addToPlan")}
+        </button>
+      </div>
+    </ModalShell>
+  );
+}

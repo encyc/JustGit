@@ -3,8 +3,9 @@ use crate::cli_explain::explain_operation;
 use crate::conflict::{ConflictFileSummary, ConflictManager, ConflictResolution, ConflictStages};
 use crate::exec::{ExecutionSnapshot, PlanExecutor};
 use crate::git::{
-    BranchInfo, CommitFileEntry, CommitNode, FileContentPreview, GitAdapter, GitVersion,
-    RemoteBranchInfo, RepoLockRegistry, StashEntry, TagEntry, WorktreeInfo, WorktreeStatus,
+    BranchInfo, CommitFileEntry, CommitNode, ConfigEntry, FileContentPreview, GitAdapter,
+    GitError, GitVersion, RemoteBranchInfo, RepoLockRegistry, StashEntry, TagEntry, WorktreeInfo,
+    WorktreeStatus,
 };
 use crate::i18n::ApiError;
 use crate::log::{CliLogStore, CommandLogEntry};
@@ -627,6 +628,44 @@ pub fn get_stash_diff(
 #[tauri::command]
 pub fn explain_git_operation(op: GitOperation) -> OperationExplanation {
     explain_operation(&op)
+}
+
+/// The repository's local config (`git config --local`), for the settings panel.
+#[tauri::command]
+pub fn get_local_config(
+    repo_path: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<ConfigEntry>, ApiError> {
+    state
+        .adapter
+        .get_local_config(&PathBuf::from(repo_path))
+        .map_err(ApiError::from)
+}
+
+/// Append one ignore pattern to the main worktree's `.gitignore`, or to
+/// `.git/info/exclude` when `local_only`. An app-side file edit, not a git
+/// operation: it takes effect immediately, no plan needed.
+#[tauri::command]
+pub fn add_ignore_entry(
+    repo_path: String,
+    pattern: String,
+    local_only: bool,
+    state: State<'_, AppState>,
+) -> Result<String, ApiError> {
+    let pattern = pattern.trim();
+    if pattern.is_empty() || pattern.contains(['\n', '\r']) {
+        return Err(ApiError::from(GitError::ParseError(format!(
+            "invalid ignore pattern: {pattern}"
+        ))));
+    }
+    crate::git::exclude::append_ignore_entry(
+        &state.adapter,
+        &PathBuf::from(repo_path),
+        pattern,
+        local_only,
+    )
+    .map(|p| p.to_string_lossy().to_string())
+    .map_err(ApiError::from)
 }
 
 #[tauri::command]

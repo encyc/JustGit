@@ -68,7 +68,8 @@ export type OperationKind =
       startPoint?: string | null;
     }
   | { type: "worktreeRemove"; path: string; force: boolean }
-  | { type: "fetch"; remote: string; prune: boolean }
+  /** `remote: null` fetches every configured remote (`--all`). */
+  | { type: "fetch"; remote: string | null; prune: boolean; tags: boolean }
   | { type: "pull"; remote: string; mode: PullMode }
   | { type: "push"; remote: string; branch: string; setUpstream: boolean }
   | {
@@ -103,7 +104,15 @@ export type OperationKind =
       message?: string | null;
     }
   | { type: "tagDelete"; name: string }
-  | { type: "tagPush"; remote: string; tag: string };
+  | { type: "tagPush"; remote: string; tag: string }
+  /** `upstream: null` stops tracking (`--unset-upstream`). */
+  | { type: "setUpstream"; branch: string; upstream: string | null }
+  | { type: "worktreePrune" }
+  /** Branch at the stash's base commit with the stash applied there. */
+  | { type: "stashBranch"; name: string; index: number }
+  | { type: "stashClear" }
+  /** `value: null` removes the key (`config --unset`). */
+  | { type: "configSet"; key: string; value: string | null };
 
 export type ResetMode = "soft" | "mixed" | "hard";
 
@@ -229,6 +238,12 @@ export interface StashEntry {
   hash: string;
   message: string;
   date: string;
+}
+
+/** One `git config --local` line, key and raw value. */
+export interface ConfigEntry {
+  key: string;
+  value: string;
 }
 
 export interface WorktreeInfo {

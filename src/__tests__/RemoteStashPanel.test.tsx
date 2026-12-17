@@ -232,4 +232,78 @@ describe("RemoteStashPanel", () => {
       branch: "feat",
     });
   });
+
+  it("queues a fetch --all with the tags flag without picking a remote", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+      steps: [],
+      virtualCommits: [],
+      virtualRefs: {},
+      canApply: false,
+    });
+    render(<RemoteStashPanel />);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "包含 Tags" }));
+    fireEvent.click(screen.getByTestId("fetch-all"));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: { type: "fetch", remote: null, prune: false, tags: true },
+        }),
+      ])
+    );
+  });
+
+  it("confirms before queueing a stash clear", () => {
+    const base = snapshotWithRemote();
+    useJustGitStore.setState({
+      planQueue: [],
+      snapshot: {
+        ...base,
+        stashes: [
+          {
+            index: 0,
+            refname: "stash@{0}",
+            hash: "fff9999",
+            message: "WIP on main",
+            date: "2026-12-15T09:00:00Z",
+          },
+        ],
+      },
+    });
+    render(<RemoteStashPanel />);
+
+    fireEvent.click(screen.getByTestId("stash-clear"));
+    expect(screen.getByText("清空全部储藏？")).toBeInTheDocument();
+    expect(useJustGitStore.getState().planQueue).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId("confirm-stash-clear"));
+    const queue = useJustGitStore.getState().planQueue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].kind).toEqual({ type: "stashClear" });
+  });
+
+  it("opens the branch-from-stash modal through the callback", () => {
+    const onOpenStashBranch = vi.fn();
+    const base = snapshotWithRemote();
+    useJustGitStore.setState({
+      snapshot: {
+        ...base,
+        stashes: [
+          {
+            index: 2,
+            refname: "stash@{2}",
+            hash: "ddd3333",
+            message: "WIP on main",
+            date: "2026-12-15T09:00:00Z",
+          },
+        ],
+      },
+    });
+    render(<RemoteStashPanel onOpenStashBranch={onOpenStashBranch} />);
+
+    fireEvent.contextMenu(screen.getByText("stash@{2}: WIP on main"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "从储藏创建分支…" }));
+    expect(onOpenStashBranch).toHaveBeenCalledWith(2);
+  });
 });

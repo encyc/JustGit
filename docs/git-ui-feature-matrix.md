@@ -9,7 +9,7 @@
 - `[-]` **部分实现**：后端已有字段/能力，但 UI 尚未暴露完整入口或选项
 - `[ ]` **未实现**：后端与 UI 均未实现
 
-**当前进度**：已完成 53 · 部分实现 1 · 未实现 18（共 72 项）
+**当前进度**：已完成 60 · 部分实现 1 · 未实现 11（共 72 项）
 
 ---
 
@@ -22,7 +22,7 @@
 | `[x]` | 文件监听与手动刷新仓库快照 | `git status` 等 | 顶栏刷新按钮 + 后台 watcher |
 | `[x]` | 克隆远端仓库 | `git clone` | `ProjectHub` 「克隆仓库」：https/ssh 地址 + 选择父目录，完成后直接打开；凭据缺失时快速失败（不挂起） |
 | `[x]` | 初始化新本地仓库 | `git init` | `ProjectHub` 「初始化新仓库」按钮（选文件夹 → `git init -b main` → 直接打开） |
-| `[ ]` | 仓库级配置编辑（姓名/邮箱等） | `git config --local` | 设置页 `GitTab` 目前仅存 JustGit 自身行为偏好 |
+| `[x]` | 仓库级配置编辑（姓名/邮箱等） | `git config --local` | 设置页 `GitTab` 「仓库级配置」：读全部本地键值 + 提交身份（user.name/email）快捷编辑 + 任意行设值/移除；写入走计划队列，回滚恢复原值（原无则移除） |
 
 ---
 
@@ -37,7 +37,7 @@
 | `[x]` | 修改上次提交（Amend） | `git commit --amend` | `ChangesSection` Amend 勾选框 |
 | `[x]` | 批量一键 Stage All / Unstage All / Discard All（Discard 按文件清理未跟踪文件，带二次确认） | `git add -A` / `git reset` / `git restore .` | `ChangesSection` 标题行批量按钮；冲突文件留给冲突解决器 |
 | `[ ]` | Hunk 级 / 行级 Stage、Unstage、Discard | `git add -p` / `git apply --cached` | `DiffViewer` 目前为纯只读展示 |
-| `[ ]` | 快捷添加到 `.gitignore` / `.git/info/exclude` | 编辑 ignore 文件 | 文件右键菜单暂无忽略选项 |
+| `[x]` | 快捷添加到 `.gitignore` / `.git/info/exclude` | 编辑 ignore 文件 | 未跟踪文件右键「忽略此文件（.gitignore）」/「仅本地忽略（.git/info/exclude）」：去重写入后立即刷新状态（应用层文件编辑，不走计划队列） |
 | `[ ]` | 空提交 / 签名提交（GPG / SSH） | `git commit --allow-empty` / `-S` | 暂无选项与签名状态展示 |
 | `[-]` | 多行 Commit Message / 历史提交信息复用 | — | 多行输入已支持（textarea，⌘Enter 提交；Amend 预填完整 HEAD 消息含正文）；模板与历史复用未做 |
 
@@ -54,7 +54,7 @@
 | `[x]` | 强制删除未合并的本地分支（带确认弹窗 + 勾选） | `git branch -D <branch>` | 分支悬停删除按钮、右键菜单先弹确认框，勾选「强制删除」传 `force: true`，仍走计划队列 |
 | `[x]` | 重命名分支 | `git branch -m <old> <new>` | 分支右键菜单「重命名分支…」→ 弹窗输入新名 → 加入计划队列；回滚自动改回原名 |
 | `[x]` | 删除远端分支 | `git push <remote> --delete <branch>` | 远端分支右键菜单 → 确认框 → 加入计划队列（不可自动回滚，预演中标注）；本地同名分支不受影响 |
-| `[ ]` | 设置 / 修改 Upstream 跟踪分支 | `git branch --set-upstream-to` | 暂无入口 |
+| `[x]` | 设置 / 修改 Upstream 跟踪分支 | `git branch -u <upstream> <branch>` / `--unset-upstream` | 分支右键「设置上游分支…」→ 弹窗（输入 origin/xxx，datalist 提示远端分支；勾选「取消上游跟踪」解除）；只改跟踪关系，回滚恢复原上游（原无则再解除） |
 | `[ ]` | 检出指定提交（Detached HEAD） | `git switch --detach <hash>` | 暂无 Checkout；Reflog 弹窗已支持从任意历史点新建分支（间接恢复手段） |
 
 ---
@@ -82,7 +82,7 @@
 | `[x]` | 新建 Worktree（新建或复用分支、自动写入 `.git/info/exclude`） | `git worktree add` | 顶栏按钮、分支右键菜单 -> `WorktreeAddModal` |
 | `[x]` | 移除干净的 Worktree | `git worktree remove <path>` | Worktree 悬停按钮、右键菜单（走计划队列） |
 | `[x]` | 强制移除含未提交变更的 Worktree（带确认弹窗 + 勾选） | `git worktree remove --force` | Worktree 悬停按钮、右键菜单先弹确认框，勾选「强制移除」传 `force: true`，仍走计划队列 |
-| `[ ]` | 清理失效 Worktree 元数据 | `git worktree prune` | 暂无入口 |
+| `[x]` | 清理失效 Worktree 元数据 | `git worktree prune` | Worktree 弹窗标题行「清理失效的 Worktree」→ 计划队列；只删目录已丢失的元数据，安全可预演 |
 | `[ ]` | 锁定 / 解锁 / 移动 Worktree | `git worktree lock/unlock/move` | 暂无入口 |
 
 ---
@@ -96,7 +96,7 @@
 | `[x]` | Push 当前分支（支持 `-u` 设置 upstream） | `git push [-u] <remote> <branch>` | `RemoteStashPanel` |
 | `[x]` | 查看远端分支列表 & 基于远端分支建本地分支 | `git branch -r` | `RemoteStashPanel` 右键菜单 |
 | `[x]` | Pull 策略选择（`--rebase` / `--ff-only` / merge） | `git pull --rebase` / `--ff-only` | 三种模式齐全：面板临时选择 + 设置默认值；预演拒绝分叉的 ff-only，rebase 冲突走解决流程 |
-| `[ ]` | Fetch All / Fetch Tags | `git fetch --all` / `--tags` | 暂无选项（单 Tag 推送已支持，见九 · 标签区） |
+| `[x]` | Fetch All / Fetch Tags | `git fetch --all` / `--tags` | `RemoteStashPanel`：「拉取全部远端」按钮（`--all`，无需选 remote）+「包含 Tags」勾选（与 prune 并列，单 remote fetch 同样生效） |
 | `[ ]` | 安全强推（`--force-with-lease`，配合 Amend/Rebase） | `git push --force-with-lease` | 当前安全规则禁止 force push，后续可评估受控开放 |
 | `[ ]` | 管理 Remote（新增 / 修改 URL / 重命名 / 删除） | `git remote add/set-url/rename/remove` | 目前仅只读列出已有 remote |
 
@@ -110,8 +110,8 @@
 | `[x]` | 储藏单个文件 | `git stash push -u -- <file>` | `ChangesSection` 文件行悬停按钮与右键菜单 |
 | `[x]` | 查看 Stash 列表并执行 Apply / Pop / Drop | `git stash apply/pop/drop` | `RemoteStashPanel` 行内按钮与右键菜单 |
 | `[x]` | 预览 Stash 的 Diff | `git stash show -p [--include-untracked] stash@{n}` | `RemoteStashPanel` 行内眼睛按钮展开差异（未跟踪文件包含在内），Apply/Pop 前可先看内容 |
-| `[ ]` | 从 Stash 创建新分支 | `git stash branch <name> stash@{n}` | 暂无入口 |
-| `[ ]` | 清空全部 Stash | `git stash clear` | 暂无入口 |
+| `[x]` | 从 Stash 创建新分支 | `git stash branch <name> stash@{n}` | 储藏行右键「从储藏创建分支…」→ 弹窗命名 → 计划队列；在储藏基点建分支并应用为未提交修改；回滚自动：重置、切回、删分支、`stash store` 还原该条储藏 |
+| `[x]` | 清空全部 Stash | `git stash clear` | 储藏区标题「清空储藏」→ 确认框（标注不可自动恢复）→ 计划队列；预演显示将删除的条数，无回滚（破坏性） |
 
 ---
 
@@ -189,9 +189,23 @@
 - [x] **Blame**
 - [x] **Reflog 浏览器**（+ 在该点新建分支）
 
-### 第五批 — 长尾
+### 第五批 — 长尾（部分完成）
+> Hunk 级暂存与交互式 Rebase 深度涉及 `DiffViewer` / 图谱交互，与样式重构协同排期。
 - [ ] **Hunk / 行级 Stage & Discard**
-- [ ] **Remote 增删改** / **设置 Upstream** / **Worktree prune · lock**
 - [ ] **交互式 Rebase（Interactive Rebase）**
-- [x] 冲突解决器升级为 **Hunk 级冲突块选择**
-- [ ] Patch 导入导出 / Bisect / Submodule / LFS / 仓库级 config / 签名提交 / Detached HEAD / stash branch · clear
+- [x] 冲突解决器升级为 **Hunk 级冲突块选择**（current / incoming / both / custom 卡片，hunks/compare/editor 三视图）
+- [ ] Patch 导入导出 / Bisect / Submodule / LFS / 签名提交 / Detached HEAD
+
+### 第六批 — 轻量补齐（已完成）
+- [x] **快捷忽略文件**（.gitignore / 仅本地 exclude）
+- [x] **设置 / 取消 Upstream**（含回滚恢复原绑定）
+- [x] **Worktree prune**
+- [x] **Stash branch**（回滚还原储藏）/ **Stash clear**（确认 + 无回滚）
+- [x] **Fetch `--all` / `--tags`**
+- [x] **仓库级 config 编辑**（走计划队列，可回滚）
+
+### 剩余（第七批候选）
+- [ ] **Remote 增删改** / **Worktree lock · move**
+- [ ] **Hunk / 行级 Stage & Discard** 与 **交互式 Rebase**（两个大件）
+- [ ] Patch 导入导出 / Bisect / Submodule / LFS / 签名提交 / Detached HEAD / commit 模板复用
+- [ ] `--force-with-lease`（待定：需先修订「不 force push」安全规则）

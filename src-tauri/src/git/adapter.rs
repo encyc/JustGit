@@ -188,6 +188,14 @@ pub struct StashEntry {
     pub date: String,
 }
 
+/// One `git config --local` line, key and raw value.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigEntry {
+    pub key: String,
+    pub value: String,
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct RepoLockRegistry {
     locks: Arc<Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>>,
@@ -1131,6 +1139,30 @@ impl GitAdapter {
             .filter(|s| !s.is_empty())
             .map(ToString::to_string)
             .collect())
+    }
+
+    /// The repository's local config as key/value pairs, in file order. A key
+    /// set more than once (same key in include files) shows up repeatedly.
+    pub fn get_local_config(&self, repo_path: &Path) -> Result<Vec<ConfigEntry>, GitError> {
+        let out = self.run_allow_exit(repo_path, &["config", "--local", "--list"], &[])?;
+        if out.code != 0 {
+            // A fresh repository may have no config file at all.
+            return Ok(Vec::new());
+        }
+        let mut entries = Vec::new();
+        for line in out.stdout.lines() {
+            if line.is_empty() {
+                continue;
+            }
+            let (key, value) = match line.split_once('=') {
+                Some((k, v)) => (k.to_string(), v.to_string()),
+                // `--list` always prints key=value; a bare line is a boolean
+                // key with an implicit true.
+                None => (line.to_string(), "true".to_string()),
+            };
+            entries.push(ConfigEntry { key, value });
+        }
+        Ok(entries)
     }
 
     /// Local tags, lightweight and annotated, in git's natural order.
