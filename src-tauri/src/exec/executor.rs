@@ -215,6 +215,7 @@ impl PlanExecutor {
             OperationKind::Revert { .. } => UndoKind::Revert,
             OperationKind::Rebase { .. } => UndoKind::Rebase,
             OperationKind::RebaseInteractive { .. } => UndoKind::Rebase,
+            OperationKind::PatchApply { .. } => UndoKind::PatchApply,
             _ => UndoKind::Merge,
         });
         if let Some(op) = current_op.as_ref() {
@@ -253,6 +254,30 @@ impl PlanExecutor {
                     }
                 }
                 _ => {}
+            }
+        }
+
+        // `git am` pauses on the in-flight patch: finishing it is git's own
+        // --continue; the generic tail then records the undo and advances.
+        if let Some(op) = current_op.as_ref() {
+            if matches!(op.kind, OperationKind::PatchApply { .. }) {
+                let out = self.run_logged(
+                    &active_wt,
+                    "patchApply",
+                    msg("exec.log.patchApplyContinue"),
+                    &["am", "--continue"],
+                    &[("GIT_EDITOR", "true")],
+                    true,
+                )?;
+                if out.code != 0 {
+                    let conflicts = self.conflict_paths(&active_wt)?;
+                    if !conflicts.is_empty() {
+                        journal.state = ExecutionState::ConflictPaused;
+                        journal.save(&self.journal_dir)?;
+                        return Ok(self.snapshot(&journal, conflicts));
+                    }
+                    return Err(command_failed(out));
+                }
             }
         }
 
@@ -723,6 +748,19 @@ impl PlanExecutor {
                     }
                     Ok(())
                 }
+                UndoKind::PatchApply => {
+                    if let Some(ref head) = rec.pre_head {
+                        self.run_logged(
+                            &rec.worktree_path,
+                            "rollback",
+                            msg("exec.log.rollbackPatchApply"),
+                            &["reset", "--hard", head],
+                            &[],
+                            false,
+                        )?;
+                    }
+                    Ok(())
+                }
                 UndoKind::RemoteAdd => {
                     if let Some(ref name) = rec.created_branch {
                         self.run_logged(
@@ -948,6 +986,16 @@ impl PlanExecutor {
                     false,
                 )?;
             }
+            OperationInProgress::Am => {
+                self.run_logged(
+                    worktree_path,
+                    "patchApply",
+                    msg("exec.log.abortPatchApply"),
+                    &["am", "--abort"],
+                    &[],
+                    false,
+                )?;
+            }
             OperationInProgress::None => {}
         }
         Ok(())
@@ -999,13 +1047,19 @@ impl PlanExecutor {
     ) -> Result<StepOutcome, ExecError> {
         let argv = invocations(op);
         match &op.kind {
-            OperationKind::Commit { files, amend, .. } => {
+            OperationKind::Commit {
+                files,
+                amend,
+                allow_empty,
+                ..
+            } => {
                 let pre_head = self.current_head(&op.worktree_path);
-                if *amend && files.is_empty() {
+                if (*amend || *allow_empty) && files.is_empty() {
+                    // One command: amend or --allow-empty with no paths.
                     self.run_logged(
                         &op.worktree_path,
                         "commit",
-                        msg("exec.log.amendCommit"),
+                        msg("exec.log.commit"),
                         &args_of(&argv, 0),
                         &[],
                         false,
@@ -1941,6 +1995,67 @@ impl PlanExecutor {
                     false,
                 )?;
                 self.run_interactive_sequence(&op.worktree_path, journal)
+            }
+            OperationKind::PatchApply { files } => {
+                for f in files {
+                    if !f.exists() {
+                        return Err(ExecError::Git(GitError::CommandFailed {
+                            code: 1,
+                            stderr: format!("patch file {} does not exist", f.display()),
+                            stdout: String::new(),
+                        }));
+                    }
+                }
+                let status = self.adapter.status(&op.worktree_path)?;
+                if !status.files.is_empty() {
+                    return Err(ExecError::WorktreeNotClean(
+                        op.worktree_path.display().to_string(),
+                        status.files.len(),
+                    ));
+                }
+                if status.operation_in_progress != OperationInProgress::None {
+                    return Err(ExecError::OperationInProgress(
+                        op.worktree_path.display().to_string(),
+                    ));
+                }
+                let pre_head = self.current_head(&op.worktree_path);
+                journal.active_worktree = Some(op.worktree_path.clone());
+                journal.active_pre_head = pre_head.clone();
+                // Saved before the first git command, so a crash still knows
+                // the pre-step HEAD to roll back to.
+                journal.save(&self.journal_dir)?;
+
+                let out = self.run_logged(
+                    &op.worktree_path,
+                    "patchApply",
+                    msg("exec.log.patchApply").param("count", files.len()),
+                    &args_of(&argv, 0),
+                    &[],
+                    true,
+                )?;
+                if out.code != 0 {
+                    let conflicts = self.conflict_paths(&op.worktree_path)?;
+                    if !conflicts.is_empty() {
+                        return Ok(StepOutcome::Conflict(
+                            op.worktree_path.clone(),
+                            conflicts,
+                        ));
+                    }
+                    return Err(command_failed(out));
+                }
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::PatchApply,
+                    pre_head,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: None,
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
+                });
+                Ok(StepOutcome::Done)
             }
             OperationKind::RemoteAdd { name, url } => {
                 ensure_ref_name(name).map_err(ExecError::Git)?;
@@ -2891,6 +3006,8 @@ mod tests {
                     files: vec!["notes.txt".into()],
                     message: "wip".into(),
                     amend: false,
+                    allow_empty: false,
+                    sign: false,
                 },
             },
             GitOperation {
@@ -3069,6 +3186,8 @@ mod tests {
                         files: vec!["sel.txt".into()],
                         message: "only sel".into(),
                         amend: false,
+                        allow_empty: false,
+                        sign: false,
                     },
                 }],
             )
@@ -3118,6 +3237,8 @@ mod tests {
                         files: vec!["BotPage.tsx".into()],
                         message: "feat: base + bot".into(),
                         amend: true,
+                        allow_empty: false,
+                        sign: false,
                     },
                 }],
             )
@@ -4811,6 +4932,122 @@ mod tests {
             "the worktree is back on the original tip"
         );
         let _ = pre_head;
+    }
+
+    #[tokio::test]
+    async fn patch_apply_imports_patches_and_rollback_resets_the_branch() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        std::fs::write(dir.join("a.txt"), "a2\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "second"], &[]).unwrap();
+        let patch_dir = tmp.path().join("patches");
+        std::fs::create_dir_all(&patch_dir).unwrap();
+        adapter
+            .run(
+                &dir,
+                &["format-patch", "-o", patch_dir.to_str().unwrap(), "HEAD~1"],
+                &[],
+            )
+            .unwrap();
+        let patch = std::fs::read_dir(&patch_dir)
+            .unwrap()
+            .next()
+            .map(|e| e.unwrap().path())
+            .unwrap_or_else(|| panic!("a patch file exists"));
+
+        // Reset to the base, then apply the exported patch back.
+        adapter.run(&dir, &["reset", "--hard", "HEAD~1"], &[]).unwrap();
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "p1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::PatchApply {
+                        files: vec![patch.clone()],
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "a2\n",
+            "the patch content is back"
+        );
+        assert!(
+            adapter
+                .run(&dir, &["log", "--format=%s", "-n", "1"], &[])
+                .unwrap()
+                .stdout
+                .trim()
+                .ends_with("second"),
+            "the patch's message comes with it"
+        );
+
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "a1\n",
+            "the rollback removes the imported commit"
+        );
+    }
+
+    #[tokio::test]
+    async fn allow_empty_commit_creates_a_changeless_commit() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        let base_head = adapter
+            .run(&dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "e1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Commit {
+                        files: vec![],
+                        message: "marker commit".into(),
+                        amend: false,
+                        allow_empty: true,
+                        sign: false,
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(
+            adapter
+                .run(&dir, &["log", "--format=%s", "-n", "1"], &[])
+                .unwrap()
+                .stdout
+                .trim(),
+            "marker commit"
+        );
+        assert_eq!(
+            adapter
+                .run(&dir, &["rev-parse", "HEAD^{tree}"], &[])
+                .unwrap()
+                .stdout
+                .trim(),
+            adapter
+                .run(&dir, &["rev-parse", &format!("{base_head}^{{tree}}")], &[])
+                .unwrap()
+                .stdout
+                .trim(),
+            "the tree is unchanged"
+        );
     }
 
     #[tokio::test]

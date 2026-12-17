@@ -91,6 +91,9 @@ pub enum UndoKind {
     /// Moved back: `previous_branch` holds the origin path (as a string),
     /// `created_worktree` the destination the step moved it to.
     WorktreeMove,
+    /// Rewound like a merge: `git am -3` starts from a clean worktree and
+    /// only adds commits, so `reset --hard` restores exactly what was there.
+    PatchApply,
 }
 
 /// Where an interactive rebase sequence stopped: `cursor` is the index of

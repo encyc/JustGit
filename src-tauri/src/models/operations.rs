@@ -18,6 +18,12 @@ pub enum OperationKind {
         message: String,
         #[serde(default)]
         amend: bool,
+        /// Commit with no changes at all (`--allow-empty`).
+        #[serde(default)]
+        allow_empty: bool,
+        /// Create a GPG/SSH-signed commit (`-S`).
+        #[serde(default)]
+        sign: bool,
     },
     BranchCreate {
         name: String,
@@ -221,6 +227,11 @@ pub enum OperationKind {
     /// or to the previous detached HEAD when there was no branch.
     CheckoutCommit {
         hash: String,
+    },
+    /// Apply mail-formatted patch files with `git am -3`. Conflicts pause in
+    /// the resolver; the rollback resets to the pre-step HEAD.
+    PatchApply {
+        files: Vec<PathBuf>,
     },
     /// Lock or unlock a worktree against pruning and moves.
     /// A successful step implies the worktree was in the opposite state, so

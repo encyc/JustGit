@@ -104,21 +104,34 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             files,
             message,
             amend,
+            allow_empty,
+            sign,
         } => {
             let mut commit_args = s(&["commit"]);
             if *amend {
                 commit_args.push("--amend".into());
             }
-            commit_args.push("--only".into());
-            commit_args.push("-m".into());
-            commit_args.push(message.clone());
-            if *amend && files.is_empty() {
+            if *sign {
+                commit_args.push("-S".into());
+            }
+            if *allow_empty && files.is_empty() && !*amend {
+                // No paths to scope `--only` to; the commit is the point.
+                commit_args.push("--allow-empty".into());
+                commit_args.push("-m".into());
+                commit_args.push(message.clone());
                 vec![commit_args]
             } else {
-                vec![
-                    with_paths(s(&["add"]), files),
-                    with_paths(commit_args, files),
-                ]
+                commit_args.push("--only".into());
+                commit_args.push("-m".into());
+                commit_args.push(message.clone());
+                if *amend && files.is_empty() {
+                    vec![commit_args]
+                } else {
+                    vec![
+                        with_paths(s(&["add"]), files),
+                        with_paths(commit_args, files),
+                    ]
+                }
             }
         }
         OperationKind::BranchCreate { name, start_point } => {
@@ -392,6 +405,11 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             from.to_string_lossy().as_ref(),
             to.to_string_lossy().as_ref(),
         ])],
+        OperationKind::PatchApply { files } => {
+            let mut args = s(&["am", "-3"]);
+            args.extend(files.iter().map(|f| f.to_string_lossy().to_string()));
+            vec![args]
+        }
     }
 }
 
@@ -722,6 +740,38 @@ mod tests {
                 s(&["cherry-pick", "--quit"]),
                 s(&["commit", "--amend", "-m", "combined subject"]),
             ]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::Commit {
+                files: vec![],
+                message: "empty but real".into(),
+                amend: false,
+                allow_empty: true,
+                sign: true,
+            })),
+            vec![s(&["commit", "-S", "--allow-empty", "-m", "empty but real"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::Commit {
+                files: vec!["a.ts".into()],
+                message: "signed".into(),
+                amend: false,
+                allow_empty: false,
+                sign: true,
+            })),
+            vec![
+                s(&["add", "--", "a.ts"]),
+                s(&["commit", "-S", "--only", "-m", "signed", "--", "a.ts"]),
+            ]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::PatchApply {
+                files: vec![
+                    PathBuf::from("/tmp/0001-x.patch"),
+                    PathBuf::from("/tmp/0002-y.patch"),
+                ],
+            })),
+            vec![s(&["am", "-3", "/tmp/0001-x.patch", "/tmp/0002-y.patch"])]
         );
         assert_eq!(
             invocations(&op(OperationKind::WorktreeLock {

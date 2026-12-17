@@ -47,7 +47,16 @@ export type MergeStrategy = "ffOnly" | "noFf" | "squash";
 export type Reversibility = "safe" | "recoverableViaReflog" | "destructive";
 
 export type OperationKind =
-  | { type: "commit"; files: string[]; message: string; amend?: boolean }
+  | {
+      type: "commit";
+      files: string[];
+      message: string;
+      amend?: boolean;
+      /** Commit with no changes at all (`--allow-empty`). */
+      allowEmpty?: boolean;
+      /** GPG/SSH-signed commit (`-S`). */
+      sign?: boolean;
+    }
   | { type: "branchCreate"; name: string; startPoint: string }
   | { type: "branchSwitch"; branch: string }
   | { type: "branchRename"; from: string; to: string }
@@ -119,6 +128,8 @@ export type OperationKind =
   | { type: "remoteDelete"; name: string }
   /** Detached checkout of one commit (`switch --detach`). */
   | { type: "checkoutCommit"; hash: string }
+  /** Apply mail-formatted patches (`git am -3`). */
+  | { type: "patchApply"; files: string[] }
   /** Interactive rebase todo, oldest first; squashes fold into the
    *  previous kept step and rewords carry the final message. */
   | {
@@ -312,6 +323,8 @@ export interface CommitNode {
   author: string;
   date: string;
   refs: string[];
+  /** `git log %G?`: present when the commit carries a signature. */
+  signature?: string;
 }
 
 export interface RepoFingerprint {

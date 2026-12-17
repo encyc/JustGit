@@ -117,6 +117,34 @@ beforeEach(() => {
 });
 
 describe("ChangesSection", () => {
+  it("passes the empty and signed commit options through to the op", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
+    render(<ChangesSection />);
+
+    // clear the default file selection so an empty commit is possible
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /选择 src\/b\.ts|b\.ts/ })
+    );
+    fireEvent.click(screen.getByTestId("commit-allow-empty"));
+    fireEvent.click(screen.getByTestId("commit-sign"));
+    const message = screen.getByTestId("commit-message");
+    fireEvent.change(message, { target: { value: "empty but signed" } });
+    fireEvent.keyDown(message, { key: "Enter", metaKey: true });
+
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: expect.objectContaining({
+            type: "commit",
+            files: [],
+            allowEmpty: true,
+            sign: true,
+          }),
+        }),
+      ])
+    );
+  });
+
   it("offers recent commit messages for reuse in the message box", async () => {
     vi.mocked(tauriApi.fetchRecentCommitMessages).mockResolvedValue([
       "feat: first\n\nbody line",

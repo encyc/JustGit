@@ -84,6 +84,8 @@ export function ChangesSection({
   const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
+  const [allowEmpty, setAllowEmpty] = useState(false);
+  const [sign, setSign] = useState(false);
   /** What amend prefilled, so switching it off only clears untouched text. */
   const [amendPrefill, setAmendPrefill] = useState<string | null>(null);
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
@@ -120,6 +122,7 @@ export function ChangesSection({
   useEffect(() => {
     setAmend(false);
     setAmendPrefill(null);
+    setAllowEmpty(false);
   }, [activeWorktreePath, headOid]);
 
   useEffect(() => {
@@ -184,7 +187,9 @@ export function ChangesSection({
   const canCommit =
     !!activeWorktreePath &&
     message.trim().length > 0 &&
-    (selectedFiles.length > 0 || (amend && !!headOid));
+    (selectedFiles.length > 0 ||
+      (amend && !!headOid) ||
+      (allowEmpty && selectedFiles.length === 0));
 
   const handleToggleAmend = async (next: boolean) => {
     setAmend(next);
@@ -274,6 +279,8 @@ export function ChangesSection({
       files: [...selectedFiles],
       message: message.trim(),
       ...(amend ? { amend: true } : {}),
+      ...(allowEmpty ? { allowEmpty: true } : {}),
+      ...(sign ? { sign: true } : {}),
     },
   });
 
@@ -652,6 +659,33 @@ export function ChangesSection({
                   <span className={!headOid ? "opacity-40" : ""}>
                     {t("changes.amend")}
                   </span>
+                </label>
+                <label className="flex items-center gap-1.5 text-[11px] text-ink-muted select-none cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allowEmpty}
+                    disabled={selectedFiles.length > 0}
+                    onChange={(e) => setAllowEmpty(e.target.checked)}
+                    data-testid="commit-allow-empty"
+                    className="accent-accent rounded-[2px] cursor-pointer disabled:opacity-40"
+                  />
+                  <span
+                    className={
+                      selectedFiles.length > 0 ? "opacity-40" : ""
+                    }
+                  >
+                    {t("commit.allowEmpty")}
+                  </span>
+                </label>
+                <label className="flex items-center gap-1.5 text-[11px] text-ink-muted select-none cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sign}
+                    onChange={(e) => setSign(e.target.checked)}
+                    data-testid="commit-sign"
+                    className="accent-accent rounded-[2px] cursor-pointer"
+                  />
+                  <span>{t("commit.sign")}</span>
                 </label>
                 <div className="flex items-center gap-1.5">
                   <button

@@ -206,6 +206,17 @@ export const fetchLocalConfig = (
   repoPath: string
 ): Promise<ConfigEntry[]> => invoke("get_local_config", { repoPath });
 
+/** Export commits as mail-formatted patch files into `dir`. */
+export const exportPatch = (
+  repoPath: string,
+  hashes: string[],
+  dir: string
+): Promise<string[]> => invoke("export_patch", { repoPath, hashes, dir });
+
+/** Pick patch files in the native dialog (empty when cancelled). */
+export const pickPatchFiles = (): Promise<string[]> =>
+  invoke("pick_patch_files");
+
 /** The non-merge commits `upstream..head`, oldest first. */
 export const fetchRebaseSteps = (
   repoPath: string,
