@@ -12,6 +12,7 @@ pub mod ops;
 pub mod provider;
 pub mod settings;
 pub mod sim;
+pub mod terminal;
 pub mod watcher;
 
 use tauri::Manager;
@@ -65,6 +66,11 @@ pub fn run() {
             commands::analyze_cherry_pick,
             commands::find_cherry_pick_equivalents,
             commands::query_cli_logs,
+            commands::run_terminal_command,
+            commands::terminal_spawn,
+            commands::terminal_write,
+            commands::terminal_resize,
+            commands::terminal_kill,
             commands::github::gh_status,
             commands::github::gh_auth_status,
             commands::github::gh_auth_login,

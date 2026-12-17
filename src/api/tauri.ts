@@ -282,5 +282,42 @@ export const queryCliLogs = (
     limit,
   });
 
+export interface TerminalCommandResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+  cwd: string;
+  durationMs: number;
+}
+
+export const runTerminalCommand = (
+  cwd: string,
+  command: string
+): Promise<TerminalCommandResult> =>
+  invoke("run_terminal_command", { cwd, command });
+
+export const terminalSpawn = (
+  cwd: string | null,
+  cols: number,
+  rows: number
+): Promise<string> =>
+  invoke("terminal_spawn", { cwd, cols, rows });
+
+export const terminalWrite = (
+  sessionId: string,
+  data: string
+): Promise<void> =>
+  invoke("terminal_write", { sessionId, data });
+
+export const terminalResize = (
+  sessionId: string,
+  cols: number,
+  rows: number
+): Promise<void> =>
+  invoke("terminal_resize", { sessionId, cols, rows });
+
+export const terminalKill = (sessionId: string): Promise<void> =>
+  invoke("terminal_kill", { sessionId });
+
 export const openExternal = (url: string): Promise<void> =>
   invoke("open_external", { url });

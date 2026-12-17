@@ -106,6 +106,12 @@ const zhCN = {
   "top.refreshTitle": "刷新仓库状态",
   "top.settings": "设置",
   "top.planCount": "计划 ({{count}})",
+  "top.terminal": "终端",
+  "terminal.title": "终端",
+  "terminal.placeholder": "输入命令并按 Enter 执行…",
+  "terminal.clear": "清空输出",
+  "terminal.close": "关闭终端",
+  "terminal.empty": "在当前工作区目录直接运行命令（支持 cd、clear、↑/↓ 历史记录）",
   "status.checkingGit": "检测 Git…",
 
   // Sidebar
@@ -1207,6 +1213,12 @@ const enUS = {
   "top.refreshTitle": "Refresh repository status",
   "top.settings": "Settings",
   "top.planCount": "Plan ({{count}})",
+  "top.terminal": "Terminal",
+  "terminal.title": "Terminal",
+  "terminal.placeholder": "Type a command and press Enter…",
+  "terminal.clear": "Clear output",
+  "terminal.close": "Close terminal",
+  "terminal.empty": "Run commands in the active worktree (supports cd, clear, ↑/↓ history)",
   "status.checkingGit": "Checking Git…",
 
   // Sidebar

@@ -199,6 +199,8 @@ interface JustGitState {
   paneWidths: PaneWidths;
   setPaneWidth: (id: PaneId, width: number) => void;
   planSidebarOpen: boolean;
+  terminalOpen: boolean;
+  setTerminalOpen: (open: boolean) => void;
   snapshot: RepoSnapshot | null;
   planQueue: GitOperation[];
   simulation: SimulationResult | null;
@@ -319,6 +321,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     sidebarOpen: loadSidebarOpen(),
     paneWidths: loadPaneWidths(),
     planSidebarOpen: true,
+    terminalOpen: false,
     snapshot: null,
     planQueue: [],
     simulation: null,
@@ -532,6 +535,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           diffTabs: [],
           focusedBranch: null,
           planSidebarOpen: true,
+    terminalOpen: false,
           snapshot,
           execution: snapshot.recovery,
           planQueue: [],
@@ -651,11 +655,13 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     setPlanSidebarOpen: (open) => set({ planSidebarOpen: open }),
+    setTerminalOpen: (open) => set({ terminalOpen: open }),
 
     addOperation: (op) => {
       set((s) => ({
         planQueue: [...s.planQueue, op],
         planSidebarOpen: true,
+    terminalOpen: false,
         staleWarning: null,
       }));
       scheduleSimulation(() => get().runSimulation());
@@ -665,6 +671,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       set((s) => ({
         planQueue: [...ops, ...s.planQueue],
         planSidebarOpen: true,
+    terminalOpen: false,
         staleWarning: null,
       }));
       scheduleSimulation(() => get().runSimulation());

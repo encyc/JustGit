@@ -11,6 +11,7 @@ use crate::log::{CliLogStore, CommandLogEntry};
 use crate::models::{GitOperation, OperationExplanation};
 use crate::settings::{Settings, SettingsStore};
 use crate::sim::{RepoFingerprint, SimulationEngine, SimulationResult};
+use crate::terminal::PtyManager;
 use crate::watcher::RepoWatcher;
 use chrono::Utc;
 use serde::Serialize;
@@ -33,6 +34,7 @@ pub struct AppState {
     pub gh: Arc<crate::github::GhClient>,
     pub providers: crate::provider::ProviderRuntime,
     pub auth_cancel: Arc<AtomicBool>,
+    pub terminal: PtyManager,
 }
 
 impl AppState {
@@ -82,6 +84,7 @@ impl AppState {
             gh,
             providers,
             auth_cancel: Arc::new(AtomicBool::new(false)),
+            terminal: PtyManager::new(),
         }
     }
 }
@@ -759,6 +762,131 @@ pub fn query_cli_logs(
         .log_store
         .query(normalized.as_deref(), search.as_deref(), limit.unwrap_or(100))
         .map_err(ApiError::from)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalCommandResult {
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: i32,
+    pub cwd: String,
+    pub duration_ms: u64,
+}
+
+#[tauri::command]
+pub async fn run_terminal_command(
+    cwd: String,
+    command: String,
+) -> Result<TerminalCommandResult, ApiError> {
+    let started = std::time::Instant::now();
+    let trimmed = command.trim();
+    let base_dir = PathBuf::from(&cwd);
+
+    // Handle standalone `cd` commands so directory changes persist in the terminal panel.
+    if trimmed == "cd" || trimmed.starts_with("cd ") {
+        let arg = trimmed.strip_prefix("cd").unwrap_or("").trim();
+        let target = if arg.is_empty() || arg == "~" {
+            std::env::var("HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| base_dir.clone())
+        } else if let Some(rest) = arg.strip_prefix("~/") {
+            std::env::var("HOME")
+                .map(|h| PathBuf::from(h).join(rest))
+                .unwrap_or_else(|_| base_dir.join(arg))
+        } else {
+            let unquoted = arg.trim_matches(|c| c == '"' || c == '\'');
+            let p = PathBuf::from(unquoted);
+            if p.is_absolute() { p } else { base_dir.join(p) }
+        };
+
+        return match std::fs::canonicalize(&target) {
+            Ok(resolved) if resolved.is_dir() => Ok(TerminalCommandResult {
+                stdout: String::new(),
+                stderr: String::new(),
+                exit_code: 0,
+                cwd: resolved.to_string_lossy().to_string(),
+                duration_ms: started.elapsed().as_millis() as u64,
+            }),
+            _ => Ok(TerminalCommandResult {
+                stdout: String::new(),
+                stderr: format!("cd: no such directory: {}", arg),
+                exit_code: 1,
+                cwd,
+                duration_ms: started.elapsed().as_millis() as u64,
+            }),
+        };
+    }
+
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = tokio::process::Command::new("cmd");
+        c.args(["/C", trimmed]);
+        c
+    };
+
+    #[cfg(not(target_os = "windows"))]
+    let mut cmd = {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+        let mut c = tokio::process::Command::new(shell);
+        c.args(["-c", trimmed]);
+        c
+    };
+
+    if base_dir.is_dir() {
+        cmd.current_dir(&base_dir);
+    }
+
+    let output = cmd
+        .output()
+        .await
+        .map_err(|e| ApiError::new("io_error").with_detail(e.to_string()))?;
+
+    Ok(TerminalCommandResult {
+        stdout: String::from_utf8_lossy(&output.stdout).to_string(),
+        stderr: String::from_utf8_lossy(&output.stderr).to_string(),
+        exit_code: output.status.code().unwrap_or(-1),
+        cwd,
+        duration_ms: started.elapsed().as_millis() as u64,
+    })
+}
+
+#[tauri::command]
+pub fn terminal_spawn(
+    cwd: Option<String>,
+    cols: u16,
+    rows: u16,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<String, ApiError> {
+    state.terminal.spawn(app, cwd, cols, rows)
+}
+
+#[tauri::command]
+pub fn terminal_write(
+    session_id: String,
+    data: String,
+    state: State<'_, AppState>,
+) -> Result<(), ApiError> {
+    state.terminal.write(&session_id, &data)
+}
+
+#[tauri::command]
+pub fn terminal_resize(
+    session_id: String,
+    cols: u16,
+    rows: u16,
+    state: State<'_, AppState>,
+) -> Result<(), ApiError> {
+    state.terminal.resize(&session_id, cols, rows)
+}
+
+#[tauri::command]
+pub fn terminal_kill(
+    session_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), ApiError> {
+    state.terminal.kill(&session_id)
 }
 
 #[cfg(test)]
