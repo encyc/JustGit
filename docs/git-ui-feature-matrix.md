@@ -64,9 +64,9 @@
 | `[x]` | 分支合并（`--ff-only` / `--no-ff` / `--squash`） | `git merge` | 顶栏按钮、分支/Worktree 右键菜单 -> `MergeModal` |
 | `[x]` | Cherry-Pick（单提交、多选提交、跨分支挑选） | `git cherry-pick` | 顶栏按钮、图谱多选/右键、分支右键 -> `CherryPickModal` |
 | `[x]` | Cherry-Pick 进阶选项（`-m` 主线、`-n`、`--keep-empty`、单提交改写信息、等价补丁检测） | `git cherry-pick -m/-n/--keep-empty` | `CherryPickModal` 已完整支持 |
-| `[ ]` | 安全回滚提交（Revert） | `git revert <hash>` | 图谱提交右键菜单暂无 Revert |
-| `[ ]` | 重置分支指针（Reset：`--soft` / `--mixed` / `--hard`） | `git reset --soft/--mixed/--hard` | 图谱提交右键菜单暂无 Reset |
-| `[ ]` | 变基（Rebase 到目标分支） | `git rebase <branch>` | 暂无入口。后端已能识别 rebase 进行中状态（`detect_operation_in_progress`），UI 未处理 |
+| `[x]` | 安全回滚提交（Revert） | `git revert --no-edit <hash>` | 图谱提交右键菜单「回滚此提交」→ 加入计划队列；冲突走 `revert --continue/--abort`，整计划可回滚 |
+| `[x]` | 重置分支指针（Reset：`--soft` / `--mixed` / `--hard`） | `git reset --soft/--mixed/--hard` | 图谱提交右键菜单 → `ResetModal` 三模式卡片；`--hard` 要求工作区干净；回滚按模式镜像恢复 |
+| `[x]` | 变基（Rebase 到目标分支） | `git rebase --empty=drop <branch>` | 分支右键菜单「把当前分支变基到此分支」→ 计划队列；冲突走 `rebase --continue/--abort`；合并提交会被丢弃并在预演中提示 |
 | `[ ]` | 交互式变基（Interactive Rebase：squash / fixup / reword / drop / reorder） | `git rebase -i` | 暂无入口 |
 | `[ ]` | Reflog 查看与误操作恢复 | `git reflog` | 解释器文案提到可经 reflog 恢复，但 UI 尚无 Reflog 面板 |
 
@@ -169,14 +169,14 @@
 - [x] **`git init` 入口**（`ProjectHub`）
 
 ### 第二批 — 补上日常流程里"只能离开应用"的缺口
-- [ ] **Revert**（下一个进计划队列的操作；Reset soft / mixed / hard 搭同一套管线）
+- [x] **Revert + Reset（soft / mixed / hard）**（进计划队列，走完整预演/冲突/回滚管线）
 - [ ] **Commit 搜索与翻页**（注意：`list_commits` 目前写死 200 条上限）
 - [ ] **Clone** 仓库入口
 - [ ] **Branch 重命名** & **删除远端分支**
 - [ ] **Pull `--ff-only`**（Pull 策略里便宜的一半）
 
 ### 第三批 — Rebase 一组（一起做才闭环）
-- [ ] **Rebase**（普通 Rebase + 冲突接入现有 `ConflictResolver`）
+- [x] **Rebase**（普通 Rebase + 冲突接入现有 `ConflictResolver`）
 - [ ] **安全强推 `--force-with-lease`**（需先调整"不 force push"安全规则，待定）
 - [ ] **Pull `--rebase`**（依赖 Rebase，冲突会落进 rebase 状态）
 - [ ] **Tag 管理**（查看、创建、删除、推送；独立项，可提前）

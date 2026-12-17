@@ -30,6 +30,15 @@ pub enum UndoKind {
     /// Rewound like a merge: the worktree was clean, so `reset --hard` loses
     /// nothing the user had before the step.
     CherryPick,
+    /// Rewound like a merge: reverting also starts from a clean worktree and
+    /// only adds commits.
+    Revert,
+    /// Restored by mirroring the mode: `--soft`/`--mixed` keep the worktree's
+    /// uncommitted edits, and `--hard` only runs on a clean worktree.
+    Reset,
+    /// Rewound like a merge: rebasing requires a clean worktree, so
+    /// `reset --hard` on the pre-rebase head restores exactly it.
+    Rebase,
 }
 
 /// Where a running cherry-pick stopped. `cursor` is the pick in progress (or
@@ -85,6 +94,10 @@ pub struct StepUndoRecord {
     pub previous_branch: Option<String>,
     pub created_branch: Option<String>,
     pub created_worktree: Option<PathBuf>,
+    /// For `UndoKind::Reset`: the mode the reset ran with, so the rollback
+    /// mirrors it and leaves the worktree's own edits untouched.
+    #[serde(default)]
+    pub reset_mode: Option<crate::models::ResetMode>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

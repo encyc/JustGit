@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { GitOperation, MergeStrategy } from "../types/git";
+import type { GitOperation, MergeStrategy, ResetMode } from "../types/git";
 import { useJustGitStore, projectSettingsFor } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import type { DictKey } from "../i18n";
@@ -541,6 +541,143 @@ export function WorktreeAddModal({
           addOperation(op);
           onClose();
         }}
+        onApply={() => {
+          const op = buildOp();
+          if (!op) return;
+          void executeNow(op).then(onClose);
+        }}
+        disabled={!valid}
+      />
+    </ModalShell>
+  );
+}
+
+const RESET_CARDS: {
+  mode: ResetMode;
+  titleKey: DictKey;
+  flag: string;
+  keepKey: DictKey;
+  dropKey: DictKey;
+}[] = [
+  {
+    mode: "soft",
+    titleKey: "modal.reset.card.soft.title",
+    flag: "--soft",
+    keepKey: "modal.reset.card.soft.keep",
+    dropKey: "modal.reset.card.soft.drop",
+  },
+  {
+    mode: "mixed",
+    titleKey: "modal.reset.card.mixed.title",
+    flag: "--mixed",
+    keepKey: "modal.reset.card.mixed.keep",
+    dropKey: "modal.reset.card.mixed.drop",
+  },
+  {
+    mode: "hard",
+    titleKey: "modal.reset.card.hard.title",
+    flag: "--hard",
+    keepKey: "modal.reset.card.hard.keep",
+    dropKey: "modal.reset.card.hard.drop",
+  },
+];
+
+export function ResetModal({
+  isOpen,
+  onClose,
+  initialTarget,
+}: ModalProps & { initialTarget?: string | null }) {
+  const { snapshot, activeWorktreePath, addOperation, executeNow } =
+    useJustGitStore();
+  const { t } = useI18n();
+  const branch = snapshot?.activeStatus.branch ?? null;
+  const [mode, setMode] = useState<ResetMode>("mixed");
+  const [target, setTarget] = useState(initialTarget ?? "");
+
+  useEffect(() => {
+    if (isOpen) {
+      setMode("mixed");
+      setTarget(initialTarget ?? "");
+    }
+  }, [isOpen, initialTarget]);
+
+  if (!isOpen) return null;
+
+  const valid =
+    !!activeWorktreePath && !!branch && /^[0-9a-f]{4,64}$/i.test(target.trim());
+
+  const buildOp = (): GitOperation | null => {
+    if (!valid || !activeWorktreePath) return null;
+    return {
+      id: crypto.randomUUID(),
+      worktreePath: activeWorktreePath,
+      kind: { type: "reset", target: target.trim(), mode },
+    };
+  };
+
+  const handleQueue = () => {
+    const op = buildOp();
+    if (!op) return;
+    addOperation(op);
+    onClose();
+  };
+
+  return (
+    <ModalShell title={t("modal.reset.title")} onClose={onClose} widthClass="max-w-2xl">
+      <p className="text-xs text-ink-muted leading-relaxed">
+        {t("modal.reset.body", {
+          branch: branch ?? "",
+          target: target.trim() ? target.trim().slice(0, 7) : "",
+        })}
+      </p>
+
+      <div className="grid grid-cols-3 gap-2.5">
+        {RESET_CARDS.map((card) => {
+          const active = mode === card.mode;
+          return (
+            <button
+              key={card.mode}
+              type="button"
+              onClick={() => setMode(card.mode)}
+              data-testid={`reset-mode-${card.mode}`}
+              className={`text-left p-3 rounded-lg border transition cursor-pointer space-y-2 ${
+                active
+                  ? "bg-preview/10 border-preview text-ink"
+                  : "bg-canvas/60 border-subtle hover:border-ink-dim text-ink-muted"
+              }`}
+            >
+              <div>
+                <div className="text-xs font-semibold text-ink">
+                  {t(card.titleKey)}
+                </div>
+                <div className="text-[11px] font-mono text-preview mt-0.5">
+                  {card.flag}
+                </div>
+              </div>
+              <div className="space-y-1.5 text-[11px] leading-relaxed">
+                <div>
+                  <span className="text-ink-dim">{t("modal.reset.label.keep")}</span>
+                  <span>{t(card.keepKey)}</span>
+                </div>
+                <div>
+                  <span className="text-ink-dim">{t("modal.reset.label.drop")}</span>
+                  <span>{t(card.dropKey)}</span>
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {mode === "hard" && (
+        <div className="p-2.5 rounded-md bg-danger/10 border border-danger/40 text-[11px] text-danger leading-relaxed">
+          {t("modal.reset.hardDirtyWarning")}
+        </div>
+      )}
+
+      <ModalFooter
+        onCancel={onClose}
+        onQueue={handleQueue}
         onApply={() => {
           const op = buildOp();
           if (!op) return;

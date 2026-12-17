@@ -100,6 +100,44 @@ pub enum OperationKind {
         #[serde(default)]
         keep_empty: bool,
     },
+    /// Apply the inverse of `commits` onto the current branch, each as its own
+    /// revert commit. They arrive in application order, newest first: later
+    /// commits must be undone before earlier ones.
+    Revert {
+        #[serde(default)]
+        commits: Vec<String>,
+    },
+    /// Move the checked-out branch pointer to `target` (a bare object id).
+    /// `hard` additionally requires a clean worktree, so the rollback can
+    /// promise to restore exactly what was there.
+    Reset {
+        target: String,
+        mode: ResetMode,
+    },
+    /// Replay the current branch's own commits onto `upstream`. Merge commits
+    /// in between are dropped, as plain `git rebase` does.
+    Rebase {
+        upstream: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ResetMode {
+    Soft,
+    Mixed,
+    Hard,
+}
+
+impl ResetMode {
+    /// The `git reset` flag for this mode.
+    pub fn flag(&self) -> &'static str {
+        match self {
+            ResetMode::Soft => "--soft",
+            ResetMode::Mixed => "--mixed",
+            ResetMode::Hard => "--hard",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

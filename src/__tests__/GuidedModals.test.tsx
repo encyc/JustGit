@@ -5,6 +5,7 @@ import {
   BranchCreateModal,
   MergeModal,
   WorktreeAddModal,
+  ResetModal,
 } from "../components/GuidedModals";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
@@ -336,5 +337,55 @@ describe("WorktreeAddModal", () => {
       target: { value: "feat/agent-10" },
     });
     expect(pathInput).toHaveValue("/custom/wt");
+  });
+});
+
+describe("ResetModal", () => {
+  it("defaults to mixed, switches modes with hints, and queues the reset", () => {
+    const onClose = vi.fn();
+    render(
+      <ResetModal isOpen={true} onClose={onClose} initialTarget="aaa1111" />
+    );
+
+    expect(screen.getByText(/master/)).toBeInTheDocument();
+    expect(screen.getByText(/aaa1111/)).toBeInTheDocument();
+    // mixed is the default and stays unselected-free in the queue
+    expect(screen.getByTestId("reset-mode-mixed").className).toContain(
+      "border-preview"
+    );
+    // picking hard surfaces the dirty-worktree warning
+    fireEvent.click(screen.getByTestId("reset-mode-hard"));
+    expect(
+      screen.getByText(/--hard 要求工作区干净/)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "加入计划队列" }));
+    const queue = useJustGitStore.getState().planQueue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].kind).toEqual({
+      type: "reset",
+      target: "aaa1111",
+      mode: "hard",
+    });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("runs 立即 Apply through simulate and apply", async () => {
+    render(<ResetModal isOpen={true} onClose={vi.fn()} initialTarget="bbb2222" />);
+    fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
+    await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalled());
+    await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
+    expect(tauriApi.applyPlan).toHaveBeenCalledWith(
+      "/repo",
+      fingerprint,
+      [expect.objectContaining({ kind: { type: "reset", target: "bbb2222", mode: "mixed" } })],
+      "/repo"
+    );
+  });
+
+  it("refuses a target that is not a bare object id", () => {
+    render(<ResetModal isOpen={true} onClose={vi.fn()} initialTarget="not-a-hash" />);
+    expect(screen.getByRole("button", { name: "加入计划队列" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "立即 Apply" })).toBeDisabled();
   });
 });

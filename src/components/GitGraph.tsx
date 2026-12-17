@@ -306,9 +306,11 @@ interface DisplayRow {
 export function GitGraph({
   onOpenBranchCreate,
   onOpenCherryPick,
+  onOpenReset,
 }: {
   onOpenBranchCreate?: (startPoint?: string) => void;
   onOpenCherryPick?: (commits?: string[], sourceBranch?: string) => void;
+  onOpenReset?: (hash: string) => void;
 } = {}) {
   const {
     snapshot,
@@ -316,6 +318,8 @@ export function GitGraph({
     selectedTarget,
     selectTarget,
     focusedBranch,
+    activeWorktreePath,
+    addOperation,
   } = useJustGitStore();
   const { t } = useI18n();
   const [showPreview, setShowPreview] = useState(true);
@@ -632,6 +636,24 @@ export function GitGraph({
                         onSelect: () => handleRowClick(row),
                       },
                       cherryPickItem,
+                      {
+                        id: "revert",
+                        label: t("menu.commit.revert"),
+                        disabled: !activeWorktreePath,
+                        onSelect: () => {
+                          if (!activeWorktreePath) return;
+                          addOperation({
+                            id: crypto.randomUUID(),
+                            worktreePath: activeWorktreePath,
+                            kind: { type: "revert", commits: [row.hash] },
+                          });
+                        },
+                      },
+                      {
+                        id: "reset",
+                        label: t("menu.commit.reset"),
+                        onSelect: () => onOpenReset?.(row.hash),
+                      },
                       {
                         id: "select",
                         label: t("menu.commit.select"),

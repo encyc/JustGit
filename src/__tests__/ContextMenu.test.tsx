@@ -238,6 +238,36 @@ describe("Right-click context menus", () => {
     expect(onOpenCherryPick).toHaveBeenCalledWith(["aaa1111"]);
   });
 
+  it("queues a revert from the commit menu and opens the reset modal", () => {
+    const onOpenReset = vi.fn();
+    render(<GitGraph onOpenReset={onOpenReset} />);
+
+    fireEvent.contextMenu(screen.getByText("init repo"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "回滚此提交（加入计划）" }));
+    const queue = useJustGitStore.getState().planQueue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].kind).toEqual({
+      type: "revert",
+      commits: ["aaa1111"],
+    });
+
+    fireEvent.contextMenu(screen.getByText("init repo"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "把分支重置到此提交…" }));
+    expect(onOpenReset).toHaveBeenCalledWith("aaa1111");
+  });
+
+  it("queues a rebase from the branch menu onto the clicked branch", () => {
+    render(<Sidebar />);
+
+    fireEvent.contextMenu(screen.getByText("feat/a"));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "把 main 变基到此分支（加入计划）" })
+    );
+    const queue = useJustGitStore.getState().planQueue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].kind).toEqual({ type: "rebase", upstream: "feat/a" });
+  });
+
   it("opens branch menu and cherry-picks from that branch", () => {
     const onOpenCherryPick = vi.fn();
     render(<Sidebar onOpenCherryPick={onOpenCherryPick} />);

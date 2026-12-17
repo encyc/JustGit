@@ -1,7 +1,7 @@
 use crate::i18n::{msg, Message};
 use crate::models::{
     CliCommandSpec, FlagExplanation, GitOperation, MergeStrategy, OperationExplanation,
-    OperationKind, Reversibility,
+    OperationKind, ResetMode, Reversibility,
 };
 use crate::ops::{amend_message, invocations};
 
@@ -390,6 +390,56 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 commands,
             }
         }
+        OperationKind::Revert { commits } => OperationExplanation {
+            title: msg("cli.revert.title").param("count", commits.len()),
+            consequence: msg("cli.revert.consequence").param("count", commits.len()),
+            reversibility: Reversibility::Safe,
+            commands: vec![spec(
+                &argv[0],
+                msg("cli.revert.summary"),
+                vec![flag("--no-edit", msg("cli.revert.flagNoEdit"))],
+            )],
+        },
+        OperationKind::Reset { target, mode } => OperationExplanation {
+            title: msg("cli.reset.title")
+                .param("mode", mode_text(*mode))
+                .param("target", target),
+            consequence: match mode {
+                ResetMode::Soft => msg("cli.reset.consequenceSoft"),
+                ResetMode::Mixed => msg("cli.reset.consequenceMixed"),
+                ResetMode::Hard => msg("cli.reset.consequenceHard"),
+            },
+            reversibility: Reversibility::RecoverableViaReflog,
+            commands: vec![spec(
+                &argv[0],
+                msg("cli.reset.summary"),
+                vec![flag(mode.flag(), msg(match mode {
+                    ResetMode::Soft => "cli.reset.flagSoft",
+                    ResetMode::Mixed => "cli.reset.flagMixed",
+                    ResetMode::Hard => "cli.reset.flagHard",
+                }))],
+            )],
+        },
+        OperationKind::Rebase { upstream } => OperationExplanation {
+            title: msg("cli.rebase.title")
+                .param("branch", upstream),
+            consequence: msg("cli.rebase.consequence").param("upstream", upstream),
+            reversibility: Reversibility::RecoverableViaReflog,
+            commands: vec![spec(
+                &argv[0],
+                msg("cli.rebase.summary"),
+                vec![flag("--empty=drop", msg("cli.rebase.flagEmpty"))],
+            )],
+        },
+    }
+}
+
+/// Lowercase mode word for the reset titles and logs.
+fn mode_text(mode: ResetMode) -> &'static str {
+    match mode {
+        ResetMode::Soft => "soft",
+        ResetMode::Mixed => "mixed",
+        ResetMode::Hard => "hard",
     }
 }
 
@@ -610,6 +660,20 @@ mod tests {
                 no_commit: true,
                 message: None,
                 keep_empty: true,
+            },
+            OperationKind::Revert {
+                commits: vec!["bbb2222".into(), "aaa1111".into()],
+            },
+            OperationKind::Reset {
+                target: "aaa1111".into(),
+                mode: crate::models::ResetMode::Mixed,
+            },
+            OperationKind::Reset {
+                target: "aaa1111".into(),
+                mode: crate::models::ResetMode::Hard,
+            },
+            OperationKind::Rebase {
+                upstream: "main".into(),
             },
         ];
         for kind in samples {

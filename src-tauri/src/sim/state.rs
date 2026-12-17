@@ -156,6 +156,14 @@ impl VirtualRepoState {
         }
     }
 
+    /// Replace the dirty set wholesale, as a `reset` redefines what is
+    /// uncommitted relative to the new head.
+    pub fn set_dirty(&mut self, key: &Path, files: impl IntoIterator<Item = String>) {
+        if let Some(wt) = self.worktrees.get_mut(key) {
+            wt.dirty_files = files.into_iter().collect();
+        }
+    }
+
     /// A predicted conflict or an invalid step halts the rest of the plan.
     pub fn record_step_status(&mut self, status: StepStatus) {
         match status {

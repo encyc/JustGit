@@ -8,6 +8,7 @@ import * as tauriApi from "../api/tauri";
 import * as ghApi from "../api/github";
 import { usePrStore } from "../store/usePrStore";
 import type { RepoSnapshot } from "../types/git";
+import pkg from "../../package.json";
 
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
@@ -297,7 +298,8 @@ describe("SettingsModal", () => {
         screen.getByText("/Users/me/.justgit/settings.json")
       ).toBeInTheDocument()
     );
-    expect(screen.getByText("0.1.6")).toBeInTheDocument();
+    // the app version travels with package.json; never hard-code it here
+    expect(screen.getByText(pkg.version)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
     fireEvent.click(screen.getByRole("button", { name: "确认恢复" }));

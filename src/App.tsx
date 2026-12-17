@@ -20,6 +20,7 @@ import {
   BranchCreateModal,
   MergeModal,
   WorktreeAddModal,
+  ResetModal,
 } from "./components/GuidedModals";
 import { CherryPickModal } from "./components/CherryPickModal";
 import { CherryPickResultDialog } from "./components/CherryPickResultDialog";
@@ -107,6 +108,8 @@ export default function App() {
   const [branchStartPoint, setBranchStartPoint] = useState<string | null>(null);
   const [worktreeOpen, setWorktreeOpen] = useState(false);
   const [worktreeBranch, setWorktreeBranch] = useState<string | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetTarget, setResetTarget] = useState<string | null>(null);
   const [cherryPickOpen, setCherryPickOpen] = useState(false);
   const [cherryPickCommits, setCherryPickCommits] = useState<string[] | null>(null);
   const [cherryPickSource, setCherryPickSource] = useState<string | null>(null);
@@ -275,6 +278,10 @@ export default function App() {
                       setWorktreeBranch(branch ?? null);
                       setWorktreeOpen(true);
                     }}
+                    onOpenReset={(hash) => {
+                      setResetTarget(hash);
+                      setResetOpen(true);
+                    }}
                     onOpenSettings={() => setSettingsOpen(true)}
                     onOpenGithubSettings={() => {
                       setSettingsTab("providers");
@@ -356,6 +363,14 @@ export default function App() {
           setWorktreeBranch(null);
         }}
         initialBranch={worktreeBranch}
+      />
+      <ResetModal
+        isOpen={resetOpen}
+        onClose={() => {
+          setResetOpen(false);
+          setResetTarget(null);
+        }}
+        initialTarget={resetTarget}
       />
       <CherryPickModal
         isOpen={cherryPickOpen}

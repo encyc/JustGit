@@ -65,6 +65,7 @@ pub enum OperationInProgress {
     Merge,
     SquashMerge,
     CherryPick,
+    Revert,
     Rebase,
 }
 
@@ -341,6 +342,8 @@ impl GitAdapter {
             Ok(OperationInProgress::SquashMerge)
         } else if git_dir.join("CHERRY_PICK_HEAD").exists() {
             Ok(OperationInProgress::CherryPick)
+        } else if git_dir.join("REVERT_HEAD").exists() {
+            Ok(OperationInProgress::Revert)
         } else if git_dir.join("rebase-merge").exists() || git_dir.join("rebase-apply").exists() {
             Ok(OperationInProgress::Rebase)
         } else {

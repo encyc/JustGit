@@ -88,7 +88,13 @@ export type OperationKind =
       noCommit?: boolean;
       message?: string | null;
       keepEmpty?: boolean;
-    };
+    }
+  /** Commits arrive newest first: later commits are undone before earlier ones. */
+  | { type: "revert"; commits: string[] }
+  | { type: "reset"; target: string; mode: ResetMode }
+  | { type: "rebase"; upstream: string };
+
+export type ResetMode = "soft" | "mixed" | "hard";
 
 export type CherryPickSource =
   | { mode: "branch"; reference: string }
@@ -169,7 +175,7 @@ export interface WorktreeStatus {
   behind: number;
   files: FileStatusEntry[];
   hasConflicts: boolean;
-  operationInProgress: "none" | "merge" | "squashMerge" | "cherryPick" | "rebase";
+  operationInProgress: "none" | "merge" | "squashMerge" | "cherryPick" | "revert" | "rebase";
 }
 
 export interface BranchInfo {

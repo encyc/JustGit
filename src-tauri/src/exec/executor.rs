@@ -8,7 +8,7 @@ use crate::git::exclude::ensure_worktree_excluded;
 use crate::git::paths::ensure_relative;
 use crate::git::{GitAdapter, GitError, GitOutput, OperationInProgress, RepoLockRegistry};
 use crate::i18n::{msg, ApiError, Message};
-use crate::models::{GitOperation, MergeStrategy, OperationKind};
+use crate::models::{GitOperation, MergeStrategy, OperationKind, ResetMode};
 use crate::ops::{amend_message, args_of, cherry_pick_args, discard_restore_file, ensure_oid, invocations};
 use crate::sim::{RepoFingerprint, SimulationEngine};
 use serde::{Deserialize, Serialize};
@@ -207,7 +207,14 @@ impl PlanExecutor {
 
         // A cherry-pick drives its own sequence: continuing it may stop again
         // on a later pick, and its undo record is written when it is done.
+        // Revert and rebase sequences do too, through git's own --continue.
         let current_op = journal.operations.get(journal.current_index).cloned();
+        let sequencer_undo = current_op.as_ref().map(|op| match &op.kind {
+            OperationKind::CherryPick { .. } => UndoKind::CherryPick,
+            OperationKind::Revert { .. } => UndoKind::Revert,
+            OperationKind::Rebase { .. } => UndoKind::Rebase,
+            _ => UndoKind::Merge,
+        });
         if let Some(op) = current_op.as_ref() {
             if let OperationKind::CherryPick { no_commit, .. } = &op.kind {
                 let first_out = if *no_commit {
@@ -225,6 +232,25 @@ impl PlanExecutor {
                     )?)
                 };
                 return self.resume_cherry_pick(repo_path, op, &mut journal, first_out).await;
+            }
+            match &op.kind {
+                OperationKind::Revert { .. } => {
+                    let new_conflicts = self.continue_revert(&active_wt)?;
+                    if !new_conflicts.is_empty() {
+                        journal.state = ExecutionState::ConflictPaused;
+                        journal.save(&self.journal_dir)?;
+                        return Ok(self.snapshot(&journal, new_conflicts));
+                    }
+                }
+                OperationKind::Rebase { .. } => {
+                    let new_conflicts = self.continue_rebase(&active_wt)?;
+                    if !new_conflicts.is_empty() {
+                        journal.state = ExecutionState::ConflictPaused;
+                        journal.save(&self.journal_dir)?;
+                        return Ok(self.snapshot(&journal, new_conflicts));
+                    }
+                }
+                _ => {}
             }
         }
 
@@ -277,12 +303,13 @@ impl PlanExecutor {
             journal.undo_records.push(StepUndoRecord {
                 op_id: op.id,
                 worktree_path: active_wt,
-                kind: UndoKind::Merge,
+                kind: sequencer_undo.unwrap_or(UndoKind::Merge),
                 pre_head: journal.active_pre_head.take(),
                 target_branch: journal.active_target_branch.take(),
                 previous_branch: None,
                 created_branch: None,
                 created_worktree: None,
+                reset_mode: None,
             });
         }
 
@@ -352,16 +379,39 @@ impl PlanExecutor {
                     }
                     Ok(())
                 }
-                UndoKind::Merge | UndoKind::CherryPick => {
+                UndoKind::Merge | UndoKind::CherryPick | UndoKind::Revert | UndoKind::Rebase => {
                     if let Some(ref head) = rec.pre_head {
                         self.run_logged(
                             &rec.worktree_path,
                             "rollback",
                             match rec.kind {
                                 UndoKind::CherryPick => msg("exec.log.rollbackCherryPick"),
+                                UndoKind::Revert => msg("exec.log.rollbackRevert"),
+                                UndoKind::Rebase => msg("exec.log.rollbackRebase"),
                                 _ => msg("exec.log.rollbackMerge"),
                             },
                             &["reset", "--hard", head],
+                            &[],
+                            false,
+                        )?;
+                    }
+                    Ok(())
+                }
+                UndoKind::Reset => {
+                    if let Some(ref head) = rec.pre_head {
+                        // Mirror the mode: `--soft`/`--mixed` keep the
+                        // worktree's own edits, and `--hard` only ever ran on
+                        // a clean worktree, so restoring it loses nothing.
+                        let flag = match rec.reset_mode {
+                            Some(ResetMode::Soft) => "--soft",
+                            Some(ResetMode::Hard) => "--hard",
+                            _ => "--mixed",
+                        };
+                        self.run_logged(
+                            &rec.worktree_path,
+                            "rollback",
+                            msg("exec.log.rollbackReset"),
+                            &["reset", flag, head],
                             &[],
                             false,
                         )?;
@@ -487,7 +537,27 @@ impl PlanExecutor {
                     false,
                 )?;
             }
-            _ => {}
+            OperationInProgress::Revert => {
+                self.run_logged(
+                    worktree_path,
+                    "abort",
+                    msg("exec.log.abortRevert"),
+                    &["revert", "--abort"],
+                    &[],
+                    false,
+                )?;
+            }
+            OperationInProgress::Rebase => {
+                self.run_logged(
+                    worktree_path,
+                    "abort",
+                    msg("exec.log.abortRebase"),
+                    &["rebase", "--abort"],
+                    &[],
+                    false,
+                )?;
+            }
+            OperationInProgress::None => {}
         }
         Ok(())
     }
@@ -580,6 +650,7 @@ impl PlanExecutor {
                     previous_branch: None,
                     created_branch: None,
                     created_worktree: None,
+                    reset_mode: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -601,6 +672,7 @@ impl PlanExecutor {
                     previous_branch: None,
                     created_branch: Some(name.clone()),
                     created_worktree: None,
+                    reset_mode: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -616,6 +688,7 @@ impl PlanExecutor {
                     previous_branch: prev,
                     created_branch: None,
                     created_worktree: None,
+                    reset_mode: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -688,6 +761,7 @@ impl PlanExecutor {
                     previous_branch: None,
                     created_branch: None,
                     created_worktree: None,
+                    reset_mode: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -715,6 +789,7 @@ impl PlanExecutor {
                     previous_branch: None,
                     created_branch: if *create_branch { Some(branch.clone()) } else { None },
                     created_worktree: Some(path.clone()),
+                    reset_mode: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -781,6 +856,7 @@ impl PlanExecutor {
                     previous_branch: None,
                     created_branch: None,
                     created_worktree: None,
+                    reset_mode: None,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -989,7 +1065,196 @@ impl PlanExecutor {
                     CherryOutcome::Done => Ok(StepOutcome::Done),
                 }
             }
+            OperationKind::Revert { commits } => {
+                for commit in commits {
+                    if ensure_oid(commit).is_err() {
+                        return Err(ExecError::InvalidCommit(commit.clone()));
+                    }
+                }
+                // A revert merges into the index and the worktree, and its
+                // undo is `reset --hard`: both need a worktree that held
+                // nothing.
+                let status = self.adapter.status(&op.worktree_path)?;
+                if !status.files.is_empty() {
+                    return Err(ExecError::WorktreeNotClean(
+                        op.worktree_path.display().to_string(),
+                        status.files.len(),
+                    ));
+                }
+                if status.operation_in_progress != OperationInProgress::None {
+                    return Err(ExecError::OperationInProgress(op.worktree_path.display().to_string()));
+                }
+
+                let pre_head = self.current_head(&op.worktree_path);
+                journal.active_worktree = Some(op.worktree_path.clone());
+                journal.active_pre_head = pre_head.clone();
+                // Saved before the first git command, so a crash mid-sequence
+                // still knows the pre-step HEAD to roll back to.
+                journal.save(&self.journal_dir)?;
+
+                let out = self.run_logged(
+                    &op.worktree_path,
+                    "revert",
+                    msg("exec.log.revert"),
+                    &args_of(&argv, 0),
+                    &[("GIT_EDITOR", "true")],
+                    true,
+                )?;
+                if out.code != 0 {
+                    let conflicts = self.conflict_paths(&op.worktree_path)?;
+                    if !conflicts.is_empty() {
+                        return Ok(StepOutcome::Conflict(op.worktree_path.clone(), conflicts));
+                    }
+                    return Err(command_failed(out));
+                }
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::Revert,
+                    pre_head,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: None,
+                    created_worktree: None,
+                    reset_mode: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Reset { target, mode } => {
+                if ensure_oid(target).is_err() {
+                    return Err(ExecError::InvalidCommit(target.clone()));
+                }
+                let status = self.adapter.status(&op.worktree_path)?;
+                // `--hard` discards the worktree, so it refuses to run while
+                // anything is uncommitted; the rollback then restores exactly
+                // the clean state the step started from.
+                if *mode == ResetMode::Hard && !status.files.is_empty() {
+                    return Err(ExecError::WorktreeNotClean(
+                        op.worktree_path.display().to_string(),
+                        status.files.len(),
+                    ));
+                }
+                let pre_head = self.current_head(&op.worktree_path);
+                self.run_logged(
+                    &op.worktree_path,
+                    "reset",
+                    msg("exec.log.reset").param("mode", Self::reset_mode_text(*mode)),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::Reset,
+                    pre_head,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: None,
+                    created_worktree: None,
+                    reset_mode: Some(*mode),
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Rebase { .. } => {
+                // Rebasing rewrites the checked-out branch and needs the
+                // worktree's contents while it runs.
+                let status = self.adapter.status(&op.worktree_path)?;
+                if !status.files.is_empty() {
+                    return Err(ExecError::WorktreeNotClean(
+                        op.worktree_path.display().to_string(),
+                        status.files.len(),
+                    ));
+                }
+                if status.operation_in_progress != OperationInProgress::None {
+                    return Err(ExecError::OperationInProgress(op.worktree_path.display().to_string()));
+                }
+
+                let pre_head = self.current_head(&op.worktree_path);
+                journal.active_worktree = Some(op.worktree_path.clone());
+                journal.active_pre_head = pre_head.clone();
+                journal.save(&self.journal_dir)?;
+
+                let out = self.run_logged(
+                    &op.worktree_path,
+                    "rebase",
+                    msg("exec.log.rebase"),
+                    &args_of(&argv, 0),
+                    &[("GIT_EDITOR", "true")],
+                    true,
+                )?;
+                if out.code != 0 {
+                    let conflicts = self.conflict_paths(&op.worktree_path)?;
+                    if !conflicts.is_empty() {
+                        return Ok(StepOutcome::Conflict(op.worktree_path.clone(), conflicts));
+                    }
+                    return Err(command_failed(out));
+                }
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::Rebase,
+                    pre_head,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: None,
+                    created_worktree: None,
+                    reset_mode: None,
+                });
+                Ok(StepOutcome::Done)
+            }
         }
+    }
+
+    /// Lowercase mode word for the reset logs.
+    fn reset_mode_text(mode: ResetMode) -> &'static str {
+        match mode {
+            ResetMode::Soft => "soft",
+            ResetMode::Mixed => "mixed",
+            ResetMode::Hard => "hard",
+        }
+    }
+
+    /// Finish a paused revert step. Returns the conflicts of the next stop in
+    /// the sequence, or an empty list once the whole sequence is in.
+    fn continue_revert(&self, wt: &Path) -> Result<Vec<String>, ExecError> {
+        let out = self.run_logged(
+            wt,
+            "revert",
+            msg("exec.log.revertContinue"),
+            &["revert", "--continue"],
+            &[("GIT_EDITOR", "true")],
+            true,
+        )?;
+        if out.code == 0 {
+            return Ok(vec![]);
+        }
+        let conflicts = self.conflict_paths(wt)?;
+        if conflicts.is_empty() {
+            return Err(command_failed(out));
+        }
+        Ok(conflicts)
+    }
+
+    /// Finish a paused rebase step. Returns the conflicts of the next replayed
+    /// commit that stops, or an empty list once the rebase is done.
+    fn continue_rebase(&self, wt: &Path) -> Result<Vec<String>, ExecError> {
+        let out = self.run_logged(
+            wt,
+            "rebase",
+            msg("exec.log.rebaseContinue"),
+            &["rebase", "--continue"],
+            &[("GIT_EDITOR", "true")],
+            true,
+        )?;
+        if out.code == 0 {
+            return Ok(vec![]);
+        }
+        let conflicts = self.conflict_paths(wt)?;
+        if conflicts.is_empty() {
+            return Err(command_failed(out));
+        }
+        Ok(conflicts)
     }
 
     /// Run, or after a pause finish, one cherry-pick step: until it completes
@@ -1159,6 +1424,7 @@ impl PlanExecutor {
             previous_branch: None,
             created_branch: None,
             created_worktree: None,
+                    reset_mode: None,
         });
         Ok(CherryOutcome::Done)
     }
@@ -2535,5 +2801,304 @@ mod tests {
             .unwrap();
         assert_eq!(snap.state, ExecutionState::Completed);
         assert!(dir.join("b.txt").exists());
+    }
+
+    // --- revert / reset / rebase end to end ---
+
+    /// main: init (a=a1, b=b1) -> grow b (b=b2) -> change a (a=a3).
+    fn init_linear_repo() -> (TempDir, std::path::PathBuf, std::path::PathBuf, GitAdapter, String) {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "b1\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b2\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "grow b"], &[]).unwrap();
+        let grow_b = adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        std::fs::write(dir.join("a.txt"), "a3\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "change a"], &[]).unwrap();
+        (tmp, dir, journal_dir, adapter, grow_b)
+    }
+
+    #[tokio::test]
+    async fn revert_applies_the_inverse_and_rollback_restores_it() {
+        let (_tmp, dir, journal_dir, adapter, grow_b) = init_linear_repo();
+        let head_before = rev(&dir, &adapter, "HEAD");
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+
+        let res = sim
+            .simulate_plan(
+                &dir,
+                &[GitOperation {
+                    id: "rv".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Revert { commits: vec![grow_b.clone()] },
+                }],
+            )
+            .unwrap();
+        assert!(res.can_apply);
+
+        let fp = res.fingerprint;
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "rv".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Revert { commits: vec![grow_b.clone()] },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "b1\n");
+        let head_msg = adapter.run(&dir, &["log", "-1", "--format=%s"], &[]).unwrap().stdout;
+        assert!(head_msg.contains("Revert \"grow b\""), "{head_msg}");
+        assert_eq!(adapter.status(&dir).unwrap().files.len(), 0);
+
+        // undo the revert: grow b is back
+        let snap = executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Aborted);
+        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "b2\n");
+        // the rollback lands on the step's pre-HEAD, not on the reverted commit
+        assert_eq!(adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim(), head_before);
+        let _ = grow_b;
+    }
+
+    #[tokio::test]
+    async fn revert_conflict_resolves_and_continues_to_the_end() {
+        let (_tmp, dir, journal_dir, adapter, _grow_b) = init_linear_repo();
+        // a later commit re-edits b.txt so reverting grow b conflicts
+        std::fs::write(dir.join("b.txt"), "b3\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "touch b again"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let revert_op = || GitOperation {
+            id: "rv".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::Revert {
+                commits: vec![rev(&dir, &adapter, "HEAD~2")],
+            },
+        };
+
+        let res = sim.simulate_plan(&dir, &[revert_op()]).unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::ConflictPredicted);
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor.apply_plan(&dir, &fp, vec![revert_op()]).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::ConflictPaused);
+        assert_eq!(snap.conflicted_files, vec!["b.txt"]);
+
+        ConflictManager::new(adapter.clone())
+            .resolve_file(&dir, "b.txt", ConflictResolution::KeepContent("merged-b\n".into()))
+            .unwrap();
+        let snap = executor.continue_after_conflict(&dir).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "merged-b\n");
+        let head_msg = adapter.run(&dir, &["log", "-1", "--format=%s"], &[]).unwrap().stdout;
+        assert!(head_msg.contains("Revert \"grow b\""), "{head_msg}");
+    }
+
+    #[tokio::test]
+    async fn aborting_a_paused_revert_restores_the_clean_start() {
+        let (_tmp, dir, journal_dir, adapter, _grow_b) = init_linear_repo();
+        std::fs::write(dir.join("b.txt"), "b3\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "touch b again"], &[]).unwrap();
+        let pre_head = rev(&dir, &adapter, "HEAD");
+
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let fp = SimulationEngine::new(adapter.clone()).compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "rv".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Revert {
+                        commits: vec![rev(&dir, &adapter, "HEAD~2")],
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::ConflictPaused);
+
+        let snap = executor.abort_current_step(&dir).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Aborted);
+        assert_eq!(adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim(), pre_head);
+        assert_eq!(adapter.status(&dir).unwrap().files.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn reset_mixed_moves_the_branch_and_rollback_restores_it() {
+        let (_tmp, dir, journal_dir, adapter, _grow_b) = init_linear_repo();
+        let second = rev(&dir, &adapter, "HEAD~1");
+        let head_before = rev(&dir, &adapter, "HEAD");
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let reset_op = || GitOperation {
+            id: "rs".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::Reset {
+                target: second.clone(),
+                mode: crate::models::ResetMode::Mixed,
+            },
+        };
+        let res = sim.simulate_plan(&dir, &[reset_op()]).unwrap();
+        assert!(res.can_apply);
+
+        let fp = res.fingerprint;
+        let snap = executor.apply_plan(&dir, &fp, vec![reset_op()]).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(rev(&dir, &adapter, "HEAD"), second);
+        // the dropped commit's change sits unstaged in the worktree
+        let st = adapter.status(&dir).unwrap();
+        assert_eq!(st.files.len(), 1);
+        assert_eq!(st.files[0].path, "a.txt");
+
+        let snap = executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Aborted);
+        assert_eq!(rev(&dir, &adapter, "HEAD"), head_before);
+        assert_eq!(adapter.status(&dir).unwrap().files.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn reset_hard_refuses_a_dirty_worktree() {
+        let (_tmp, dir, journal_dir, adapter, _grow_b) = init_linear_repo();
+        std::fs::write(dir.join("a.txt"), "precious\n").unwrap();
+
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let fp = SimulationEngine::new(adapter.clone()).compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "rs".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Reset {
+                        target: rev(&dir, &adapter, "HEAD~2"),
+                        mode: crate::models::ResetMode::Hard,
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Failed);
+        assert_eq!(snap.error_message.as_ref().unwrap().code, "worktree_not_clean");
+        // nothing was touched
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "precious\n");
+        assert_eq!(rev(&dir, &adapter, "HEAD"), rev(&dir, &adapter, "HEAD~0"));
+    }
+
+    #[tokio::test]
+    async fn rebase_replays_onto_upstream_and_rollback_restores_it() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("f.txt"), "f\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "f1"], &[]).unwrap();
+        let feat_before = rev(&dir, &adapter, "HEAD");
+
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a2\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "m2"], &[]).unwrap();
+        let main_head = rev(&dir, &adapter, "HEAD");
+        adapter.run(&dir, &["switch", "feat"], &[]).unwrap();
+
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let sim = SimulationEngine::new(adapter.clone());
+        let rebase_op = || GitOperation {
+            id: "rb".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::Rebase { upstream: "main".into() },
+        };
+        let res = sim.simulate_plan(&dir, &[rebase_op()]).unwrap();
+        assert!(res.can_apply, "{:?}", res.steps[0].message);
+
+        let fp = res.fingerprint;
+        let snap = executor.apply_plan(&dir, &fp, vec![rebase_op()]).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        // feat now sits on main's m2 with f1 replayed on top
+        assert_eq!(rev(&dir, &adapter, "HEAD~1"), main_head);
+        assert_eq!(adapter.run(&dir, &["log", "-1", "--format=%s"], &[]).unwrap().stdout.trim(), "f1");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "a2\n");
+
+        let snap = executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Aborted);
+        assert_eq!(rev(&dir, &adapter, "HEAD"), feat_before);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "a1\n");
+    }
+
+    #[tokio::test]
+    async fn aborting_a_paused_rebase_rewinds_the_replay() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        adapter.run(&dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a-feat\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "f1 a"], &[]).unwrap();
+        let feat_before = rev(&dir, &adapter, "HEAD");
+
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a-main\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "m2 a"], &[]).unwrap();
+        adapter.run(&dir, &["switch", "feat"], &[]).unwrap();
+
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let fp = SimulationEngine::new(adapter.clone()).compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "rb".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Rebase { upstream: "main".into() },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::ConflictPaused);
+        assert_eq!(snap.conflicted_files, vec!["a.txt"]);
+
+        // rolling back aborts git's rebase and rewinds the branch
+        let snap = executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Aborted);
+        assert_eq!(rev(&dir, &adapter, "HEAD"), feat_before);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "a-feat\n");
+        assert_eq!(adapter.status(&dir).unwrap().files.len(), 0);
     }
 }

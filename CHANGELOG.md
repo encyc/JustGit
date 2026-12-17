@@ -24,7 +24,30 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
-_Nothing recorded yet._
+### Added
+
+- **Revert**: right-click any commit in the graph to queue the inverse of it.
+  The simulation predicts conflicts (and a revert that would come out empty)
+  before anything runs; conflicts open the three-way resolver and the
+  sequence continues with `git revert --continue`; rolling the plan back
+  restores the pre-revert HEAD.
+- **Reset**: right-click a commit to move the current branch pointer to it,
+  with soft / mixed / hard explained side by side. `--hard` is refused on a
+  dirty worktree, so the built-in rollback can always restore exactly what
+  was there; soft and mixed rollbacks mirror their mode and keep the
+  worktree's own edits.
+- **Rebase**: right-click a branch to replay the current branch's own commits
+  onto it. The simulation walks every replayed commit and predicts the first
+  conflict; merge commits are dropped (with a warning), as plain `git rebase`
+  does. Conflicts resume with `git rebase --continue` or rewind cleanly with
+  the plan rollback.
+- All three join the plan queue with their exact `git` commands and per-flag
+  explanations, like every other write in JustGit.
+
+### Fixed
+
+- The About tab test hard-coded the app version, so every release bumped a
+  failing test; it reads the version from package.json now.
 
 ## [0.1.7] - 2026-12-17
 

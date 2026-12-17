@@ -84,6 +84,7 @@ interface SidebarProps {
   onOpenMerge?: (sourceBranch?: string, targetBranch?: string) => void;
   onOpenCherryPick?: (commits?: string[], sourceBranch?: string) => void;
   onOpenWorktreeAdd?: (branch?: string) => void;
+  onOpenReset?: (hash: string) => void;
   onOpenSettings?: () => void;
   onOpenGithubSettings?: () => void;
 }
@@ -93,6 +94,7 @@ export function Sidebar({
   onOpenMerge,
   onOpenCherryPick,
   onOpenWorktreeAdd,
+  onOpenReset,
   onOpenSettings,
   onOpenGithubSettings,
 }: SidebarProps = {}) {
@@ -529,6 +531,25 @@ export function Sidebar({
                           onSelect: () => onOpenCherryPick?.(undefined, b.name),
                         },
                         {
+                          id: "rebase",
+                          label: t("menu.branch.rebase", {
+                            current: currentBranch ?? "",
+                          }),
+                          disabled:
+                            isCurrent ||
+                            checkedOutElsewhere ||
+                            !activeWorktreePath ||
+                            !currentBranch,
+                          onSelect: () => {
+                            if (!activeWorktreePath || !currentBranch) return;
+                            addOperation({
+                              id: crypto.randomUUID(),
+                              worktreePath: activeWorktreePath,
+                              kind: { type: "rebase", upstream: b.name },
+                            });
+                          },
+                        },
+                        {
                           id: "new-worktree",
                           label: t("menu.branch.newWorktree"),
                           disabled: !!b.checkedOutIn || isCurrent,
@@ -660,6 +681,7 @@ export function Sidebar({
           <GitGraph
             onOpenBranchCreate={onOpenBranchCreate}
             onOpenCherryPick={onOpenCherryPick}
+            onOpenReset={onOpenReset}
           />
         </section>
 

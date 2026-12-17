@@ -243,7 +243,25 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             }
             invocations
         }
+        OperationKind::Revert { commits } => {
+            vec![with_oids(s(&["revert", "--no-edit"]), commits)]
+        }
+        OperationKind::Reset { target, mode } => {
+            vec![s(&["reset", mode.flag(), target.as_str()])]
+        }
+        OperationKind::Rebase { upstream } => {
+            vec![s(&["rebase", "--empty=drop", upstream.as_str()])]
+        }
     }
+}
+
+/// Append the revert targets, rejecting anything that is not a bare object id.
+fn with_oids(mut head: Vec<String>, commits: &[String]) -> Vec<String> {
+    for commit in commits {
+        ensure_oid(commit).expect("revert targets are validated before this runs");
+    }
+    head.extend(commits.iter().cloned());
+    head
 }
 
 /// Borrow the i-th invocation's args as `&str`, the shape `GitAdapter::run` wants.
@@ -340,5 +358,54 @@ mod tests {
         );
         assert_eq!(invocations(&op("   ")), vec![s(&["cherry-pick", "aaa"])]);
         assert!(amend_message(true, Some("x")).is_none());
+    }
+
+    #[test]
+    fn revert_reset_and_rebase_build_their_git_commands() {
+        let op = |kind| GitOperation {
+            id: "1".into(),
+            worktree_path: PathBuf::from("/repo"),
+            kind,
+        };
+        // Newest first, exactly as the caller must pass them.
+        assert_eq!(
+            invocations(&op(OperationKind::Revert {
+                commits: vec!["bbb2222".into(), "aaa1111".into()],
+            })),
+            vec![s(&["revert", "--no-edit", "bbb2222", "aaa1111"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::Reset {
+                target: "aaa".into(),
+                mode: crate::models::ResetMode::Hard,
+            })),
+            vec![s(&["reset", "--hard", "aaa"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::Reset {
+                target: "aaa".into(),
+                mode: crate::models::ResetMode::Mixed,
+            })),
+            vec![s(&["reset", "--mixed", "aaa"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::Rebase {
+                upstream: "main".into(),
+            })),
+            vec![s(&["rebase", "--empty=drop", "main"])]
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "invalid commit id")]
+    fn revert_targets_are_object_ids_too() {
+        let op = GitOperation {
+            id: "1".into(),
+            worktree_path: PathBuf::from("/repo"),
+            kind: OperationKind::Revert {
+                commits: vec!["main".into()],
+            },
+        };
+        let _ = invocations(&op);
     }
 }

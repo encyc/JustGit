@@ -1128,6 +1128,439 @@ impl SimulationEngine {
                     explanation,
                 })
             }
+            OperationKind::Revert { commits } => {
+                if commits.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.revert.noCommits")));
+                }
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                if !wt.dirty_files.is_empty() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.revert.dirty").param("count", wt.dirty_files.len()),
+                    ));
+                }
+                let Some(branch) = wt.branch.clone() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.reset.detached")));
+                };
+                let Some(head_oid) = state.head_of(&branch).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+
+                let picked = match resolve_commits(&self.adapter, repo_path, commits, &odb_envs) {
+                    Ok(picked) => picked,
+                    Err(ResolveError::Invalid(hash)) => {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.cherryPick.commitInvalid").param("hash", hash),
+                        ))
+                    }
+                    Err(ResolveError::Missing(hash)) => {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.cherryPick.commitMissing").param("hash", hash),
+                        ))
+                    }
+                    Err(ResolveError::Git(e)) => return Err(e),
+                };
+
+                let version = self.adapter.check_version()?;
+                if !supports_merge_base((version.major, version.minor, version.patch)) {
+                    return Ok(StepSimulation {
+                        op_id: op.id.clone(),
+                        status: StepStatus::Warning,
+                        message: msg("sim.cherryPick.noPrediction").param("version", version.raw),
+                        warnings: vec![],
+                        predicted_conflicts: vec![],
+                        diff_summary: vec![],
+                        created_commit_hash: None,
+                        explanation,
+                    });
+                }
+
+                let mut head = head_oid.clone();
+                let mut head_tree = self.object_tree(repo_path, &head, &odb_envs)?;
+                let mut created_commit_hash = None;
+                // Reverts arrive newest first: undoing later commits first is
+                // what keeps each inverse merge applicable.
+                for commit in &picked {
+                    // The inverse of reverting C is a merge of C's first
+                    // parent into HEAD with C as the base.
+                    let base = commit.oid.as_str();
+                    let empty_tree;
+                    let theirs = if commit.parents.is_empty() {
+                        // A root commit is reverted against the empty tree.
+                        empty_tree = self.empty_tree(repo_path, &odb_envs)?;
+                        empty_tree.as_str()
+                    } else {
+                        commit.parents[0].as_str()
+                    };
+                    let merged = self.adapter.run_allow_exit(
+                        repo_path,
+                        &[
+                            "merge-tree",
+                            "--write-tree",
+                            &format!("--merge-base={base}"),
+                            &head,
+                            theirs,
+                        ],
+                        &odb_envs,
+                    )?;
+                    if merged.code != 0 {
+                        let conflicts = parse_merge_tree_conflicts(&merged.stdout);
+                        if conflicts.is_empty() {
+                            return Err(GitError::CommandFailed {
+                                code: merged.code,
+                                stderr: merged.stderr,
+                                stdout: merged.stdout,
+                            });
+                        }
+                        return Ok(StepSimulation {
+                            op_id: op.id.clone(),
+                            status: StepStatus::ConflictPredicted,
+                            message: msg("sim.revert.conflicts")
+                                .param("hash", commit.oid.chars().take(7).collect::<String>())
+                                .param("subject", &commit.subject)
+                                .param("count", conflicts.len()),
+                            warnings: vec![],
+                            predicted_conflicts: conflicts,
+                            diff_summary: vec![],
+                            created_commit_hash: None,
+                            explanation,
+                        });
+                    }
+                    let tree = merged.stdout.lines().next().unwrap_or("").trim().to_string();
+                    if tree == head_tree {
+                        // git stops on a revert that would be empty.
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.revert.empty")
+                                .param("hash", commit.oid.chars().take(7).collect::<String>())
+                                .param("subject", &commit.subject),
+                        ));
+                    }
+                    let message = format!("Revert \"{}\"\n\nThis reverts commit {}.", commit.subject, commit.oid);
+                    let new_oid = self
+                        .adapter
+                        .run(
+                            repo_path,
+                            &["commit-tree", &tree, "-p", &head, "-m", &message],
+                            &odb_envs,
+                        )?
+                        .stdout
+                        .trim()
+                        .to_string();
+                    virtual_commits.push(VirtualCommitNode {
+                        hash: new_oid.clone(),
+                        short_hash: new_oid.chars().take(7).collect(),
+                        parents: vec![head.clone()],
+                        message: format!("Revert \"{}\"", commit.subject),
+                        branch: branch.clone(),
+                        step_id: op.id.clone(),
+                    });
+                    head = new_oid.clone();
+                    head_tree = tree;
+                    created_commit_hash = Some(new_oid);
+                }
+
+                let diff_summary = self.diff_trees(repo_path, &head_oid, &head_tree, &odb_envs)?;
+                state.set_head(&branch, head);
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.revert.ready")
+                        .param("count", picked.len())
+                        .param("files", diff_summary.len()),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary,
+                    created_commit_hash,
+                    explanation,
+                })
+            }
+            OperationKind::Reset { target, mode } => {
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                let Some(branch) = wt.branch.clone() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.reset.detached")));
+                };
+                let Some(old_head) = state.head_of(&branch).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                // Only a bare object id may move a branch pointer.
+                if crate::ops::ensure_oid(target).is_err() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.reset.invalidTarget").param("target", target),
+                    ));
+                }
+                let out = self
+                    .adapter
+                    .run_allow_exit(repo_path, &["cat-file", "-e", &format!("{target}^{{commit}}")], &[])?;
+                if out.code != 0 {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.reset.invalidTarget").param("target", target),
+                    ));
+                }
+                if *mode == crate::models::ResetMode::Hard && !wt.dirty_files.is_empty() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.reset.dirtyHard").param("count", wt.dirty_files.len()),
+                    ));
+                }
+
+                let diff_summary = self.diff_trees(repo_path, &old_head, target, &odb_envs)?;
+                // What the move leaves behind: `--soft` keeps the old state
+                // staged, `--mixed` drops it into the worktree, `--hard` and
+                // a clean start leave nothing.
+                let mut dirty = wt.dirty_files.clone();
+                match mode {
+                    crate::models::ResetMode::Hard => dirty.clear(),
+                    crate::models::ResetMode::Mixed | crate::models::ResetMode::Soft => {
+                        for stat in &diff_summary {
+                            dirty.insert(stat.path.clone());
+                        }
+                    }
+                }
+                state.set_head(&branch, target.clone());
+                state.set_dirty(&wt.path, dirty);
+
+                let message = match mode {
+                    crate::models::ResetMode::Soft => msg("sim.reset.readySoft")
+                        .param("branch", &branch)
+                        .param("target", &target.chars().take(7).collect::<String>()),
+                    crate::models::ResetMode::Mixed => msg("sim.reset.readyMixed")
+                        .param("branch", &branch)
+                        .param("target", &target.chars().take(7).collect::<String>()),
+                    crate::models::ResetMode::Hard => msg("sim.reset.readyHard")
+                        .param("branch", &branch)
+                        .param("target", &target.chars().take(7).collect::<String>()),
+                };
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message,
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary,
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::Rebase { upstream } => {
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                if !wt.dirty_files.is_empty() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.rebase.dirty").param("count", wt.dirty_files.len()),
+                    ));
+                }
+                let Some(branch) = wt.branch.clone() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.reset.detached")));
+                };
+                let Some(branch_head) = state.head_of(&branch).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                let Some(upstream_head) = state.head_of(upstream).cloned() else {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.rebase.upstreamMissing").param("upstream", upstream),
+                    ));
+                };
+                if branch == *upstream {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.rebase.selfRebase").param("branch", branch),
+                    ));
+                }
+
+                // What the rebase replays: this branch's own non-merge
+                // commits, oldest first. Merge commits are dropped, like
+                // plain `git rebase` does.
+                let own = self
+                    .adapter
+                    .run(
+                        repo_path,
+                        &[
+                            "rev-list",
+                            "--reverse",
+                            "--no-merges",
+                            &format!("{upstream}..{branch}"),
+                        ],
+                        &[],
+                    )?
+                    .stdout
+                    .lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>();
+                let with_merges = self
+                    .adapter
+                    .run(
+                        repo_path,
+                        &["rev-list", &format!("{upstream}..{branch}")],
+                        &[],
+                    )?
+                    .stdout
+                    .lines()
+                    .filter(|l| !l.trim().is_empty())
+                    .count();
+                let dropped_merges = with_merges.saturating_sub(own.len());
+
+                if own.is_empty() {
+                    return Ok(StepSimulation {
+                        op_id: op.id.clone(),
+                        status: StepStatus::Warning,
+                        message: msg("sim.rebase.upToDate").param("branch", branch),
+                        warnings: vec![],
+                        predicted_conflicts: vec![],
+                        diff_summary: vec![],
+                        created_commit_hash: None,
+                        explanation,
+                    });
+                }
+
+                let version = self.adapter.check_version()?;
+                if !supports_merge_base((version.major, version.minor, version.patch)) {
+                    return Ok(StepSimulation {
+                        op_id: op.id.clone(),
+                        status: StepStatus::Warning,
+                        message: msg("sim.cherryPick.noPrediction").param("version", version.raw),
+                        warnings: vec![],
+                        predicted_conflicts: vec![],
+                        diff_summary: vec![],
+                        created_commit_hash: None,
+                        explanation,
+                    });
+                }
+
+                let picked = match resolve_commits(&self.adapter, repo_path, &own, &odb_envs) {
+                    Ok(picked) => picked,
+                    Err(ResolveError::Invalid(hash)) => {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.cherryPick.commitInvalid").param("hash", hash),
+                        ))
+                    }
+                    Err(ResolveError::Missing(hash)) => {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.cherryPick.commitMissing").param("hash", hash),
+                        ))
+                    }
+                    Err(ResolveError::Git(e)) => return Err(e),
+                };
+
+                let mut head = upstream_head.clone();
+                let mut head_tree = self.object_tree(repo_path, &head, &odb_envs)?;
+                let mut created_commit_hash = None;
+                for commit in &picked {
+                    let empty_tree;
+                    let base = match commit.parents.first() {
+                        Some(parent) => parent.as_str(),
+                        None => {
+                            empty_tree = self.empty_tree(repo_path, &odb_envs)?;
+                            empty_tree.as_str()
+                        }
+                    };
+                    let merged = self.adapter.run_allow_exit(
+                        repo_path,
+                        &[
+                            "merge-tree",
+                            "--write-tree",
+                            &format!("--merge-base={base}"),
+                            &head,
+                            &commit.oid,
+                        ],
+                        &odb_envs,
+                    )?;
+                    if merged.code != 0 {
+                        let conflicts = parse_merge_tree_conflicts(&merged.stdout);
+                        if conflicts.is_empty() {
+                            return Err(GitError::CommandFailed {
+                                code: merged.code,
+                                stderr: merged.stderr,
+                                stdout: merged.stdout,
+                            });
+                        }
+                        return Ok(StepSimulation {
+                            op_id: op.id.clone(),
+                            status: StepStatus::ConflictPredicted,
+                            message: msg("sim.rebase.conflicts")
+                                .param("hash", commit.oid.chars().take(7).collect::<String>())
+                                .param("subject", &commit.subject)
+                                .param("count", conflicts.len()),
+                            warnings: vec![],
+                            predicted_conflicts: conflicts,
+                            diff_summary: vec![],
+                            created_commit_hash: None,
+                            explanation,
+                        });
+                    }
+                    let tree = merged.stdout.lines().next().unwrap_or("").trim().to_string();
+                    let new_oid = self
+                        .adapter
+                        .run(
+                            repo_path,
+                            &["commit-tree", &tree, "-p", &head, "-m", &commit.message],
+                            &odb_envs,
+                        )?
+                        .stdout
+                        .trim()
+                        .to_string();
+                    virtual_commits.push(VirtualCommitNode {
+                        hash: new_oid.clone(),
+                        short_hash: new_oid.chars().take(7).collect(),
+                        parents: vec![head.clone()],
+                        message: commit.subject.clone(),
+                        branch: branch.clone(),
+                        step_id: op.id.clone(),
+                    });
+                    head = new_oid.clone();
+                    head_tree = tree;
+                    created_commit_hash = Some(new_oid);
+                }
+
+                let mut warnings = Vec::new();
+                if dropped_merges > 0 {
+                    warnings.push(
+                        msg("sim.rebase.mergesDropped").param("count", dropped_merges)
+                    );
+                }
+                let diff_summary = self.diff_trees(repo_path, &branch_head, &head_tree, &odb_envs)?;
+                state.set_head(&branch, head);
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: if warnings.is_empty() { StepStatus::Ready } else { StepStatus::Warning },
+                    message: msg("sim.rebase.ready")
+                        .param("count", picked.len())
+                        .param("branch", branch)
+                        .param("upstream", upstream),
+                    warnings,
+                    predicted_conflicts: vec![],
+                    diff_summary,
+                    created_commit_hash,
+                    explanation,
+                })
+            }
         }
     }
 
@@ -1679,5 +2112,243 @@ mod tests {
         let res = engine.simulate_plan(dir, &ops).unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
         assert!(!res.can_apply);
+    }
+
+    // --- revert / reset / rebase ---
+
+    fn op(id: &str, dir: &Path, kind: OperationKind) -> GitOperation {
+        let _ = id;
+        GitOperation {
+            id: "1".into(),
+            worktree_path: dir.to_path_buf(),
+            kind,
+        }
+    }
+
+    /// main: init (a=a1, b=b1) -> c2 (b=b2) -> c3 (a=a3).
+    fn setup_linear_repo() -> (TempDir, GitAdapter, String, String, String) {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "b1\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+        let init = rev_parse(dir, &adapter, "HEAD");
+        std::fs::write(dir.join("b.txt"), "b2\n").unwrap();
+        adapter.run(dir, &["commit", "-am", "grow b"], &[]).unwrap();
+        let c2 = rev_parse(dir, &adapter, "HEAD");
+        std::fs::write(dir.join("a.txt"), "a3\n").unwrap();
+        adapter.run(dir, &["commit", "-am", "change a"], &[]).unwrap();
+        let c3 = rev_parse(dir, &adapter, "HEAD");
+        (tmp, adapter, init, c2, c3)
+    }
+
+    #[test]
+    fn simulate_revert_replays_the_inverse_and_moves_the_branch() {
+        let (tmp, adapter, init, c2, c3) = setup_linear_repo();
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::Revert { commits: vec![c2.clone()] })],
+            )
+            .unwrap();
+        assert!(res.can_apply, "{:?}", res.steps[0].message);
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        // one virtual revert commit on main
+        assert_eq!(res.virtual_commits.len(), 1);
+        assert_eq!(res.virtual_commits[0].branch, "main");
+        assert_eq!(res.virtual_refs["main"], res.virtual_commits[0].hash);
+        // the reverted content is back to init's, a.txt keeps c3's change
+        let stats: Vec<&str> = res.steps[0].diff_summary.iter().map(|s| s.path.as_str()).collect();
+        assert_eq!(stats, vec!["b.txt"]);
+        let _ = (init, c3);
+    }
+
+    #[test]
+    fn simulate_revert_predicts_conflicts_against_later_changes() {
+        let (tmp, adapter, init, _c2, _c3) = setup_linear_repo();
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+
+        // Reverting the root commit is a merge against the empty tree: both
+        // files were changed after it, so both conflict.
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Revert { commits: vec![init.clone()] },
+                )],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::ConflictPredicted);
+        assert_eq!(res.steps[0].predicted_conflicts, vec!["a.txt", "b.txt"]);
+        // predicted conflicts may still be applied: they are resolved during
+        // the run, like every other sequencer stop.
+        assert!(res.can_apply);
+    }
+
+    #[test]
+    fn simulate_revert_marks_an_empty_revert_invalid() {
+        let (tmp, adapter, _init, c2, _c3) = setup_linear_repo();
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter.clone());
+        // put b.txt back by hand: reverting grow b then changes nothing
+        std::fs::write(dir.join("b.txt"), "b1\n").unwrap();
+        adapter.run(dir, &["commit", "-am", "undo b by hand"], &[]).unwrap();
+
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::Revert { commits: vec![c2.clone()] })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        assert!(!res.can_apply);
+    }
+
+    #[test]
+    fn simulate_reset_moves_the_head_and_restates_dirty_files() {
+        let (tmp, adapter, init, _c2, _c3) = setup_linear_repo();
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+
+        // --hard on a dirty worktree is refused
+        std::fs::write(dir.join("a.txt"), "dirty\n").unwrap();
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Reset { target: init.clone(), mode: crate::models::ResetMode::Hard },
+                )],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        assert!(!res.can_apply);
+
+        // --mixed moves the head and leaves the difference unstaged
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Reset { target: init.clone(), mode: crate::models::ResetMode::Mixed },
+                )],
+            )
+            .unwrap();
+        assert!(res.can_apply);
+        assert_eq!(res.virtual_refs["main"], init);
+        assert!(!res.steps[0].diff_summary.is_empty());
+    }
+
+    #[test]
+    fn simulate_reset_rejects_a_non_oid_target() {
+        let (tmp, adapter, _init, _c2, _c3) = setup_linear_repo();
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Reset { target: "main".into(), mode: crate::models::ResetMode::Mixed },
+                )],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+    }
+
+    /// main: init (a=a1) -> m2 (a=main); feat from init: f1 (f.txt).
+    fn setup_branch_repo(conflict: bool) -> (TempDir, GitAdapter) {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+
+        adapter.run(dir, &["switch", "-c", "feat"], &[]).unwrap();
+        if conflict {
+            std::fs::write(dir.join("a.txt"), "a-feat\n").unwrap();
+            adapter.run(dir, &["commit", "-am", "f1 a"], &[]).unwrap();
+        } else {
+            std::fs::write(dir.join("f.txt"), "f\n").unwrap();
+            adapter.run(dir, &["add", "-A"], &[]).unwrap();
+            adapter.run(dir, &["commit", "-m", "f1 f"], &[]).unwrap();
+        }
+
+        adapter.run(dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), if conflict { "a-main\n" } else { "a2\n" }).unwrap();
+        adapter.run(dir, &["commit", "-am", "m2"], &[]).unwrap();
+        adapter.run(dir, &["switch", "feat"], &[]).unwrap();
+        (tmp, adapter)
+    }
+
+    #[test]
+    fn simulate_rebase_replays_own_commits_onto_upstream() {
+        let (tmp, adapter) = setup_branch_repo(false);
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::Rebase { upstream: "main".into() })],
+            )
+            .unwrap();
+        assert!(res.can_apply, "{:?}", res.steps[0].message);
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        // f1 is replayed on top of main's m2
+        assert_eq!(res.virtual_commits.len(), 1);
+        assert_eq!(res.virtual_commits[0].branch, "feat");
+        assert_eq!(res.virtual_commits[0].parents.len(), 1);
+        let stats: Vec<&str> = res.steps[0].diff_summary.iter().map(|s| s.path.as_str()).collect();
+        // the replay brings main's a.txt onto the branch; f.txt is unchanged
+        assert!(stats.contains(&"a.txt"));
+    }
+
+    #[test]
+    fn simulate_rebase_predicts_conflicts_and_up_to_date() {
+        let (tmp, adapter) = setup_branch_repo(true);
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter.clone());
+
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::Rebase { upstream: "main".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::ConflictPredicted);
+        assert_eq!(res.steps[0].predicted_conflicts, vec!["a.txt".to_string()]);
+        // predicted conflicts may still be applied and resolved during the run
+        assert!(res.can_apply);
+
+        // nothing own left to replay: up to date
+        adapter.run(dir, &["reset", "--hard", "main"], &[]).unwrap();
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::Rebase { upstream: "main".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Warning);
+        assert!(res.can_apply);
     }
 }
