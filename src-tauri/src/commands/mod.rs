@@ -870,6 +870,34 @@ pub async fn run_terminal_command(
 }
 
 #[tauri::command]
+pub fn apply_hunk_patch(
+    worktree_path: String,
+    patch: String,
+    mode: String,
+    state: State<'_, AppState>,
+) -> Result<(), ApiError> {
+    let args: &[&str] = match mode.as_str() {
+        "stage" => &["apply", "--cached", "--unidiff-zero", "--whitespace=nowarn", "-"],
+        "unstage" => &["apply", "--cached", "-R", "--unidiff-zero", "--whitespace=nowarn", "-"],
+        "discard" => &["apply", "-R", "--unidiff-zero", "--whitespace=nowarn", "-"],
+        other => {
+            return Err(
+                ApiError::new("git_command_failed").with_detail(format!("unknown hunk mode: {other}"))
+            );
+        }
+    };
+    let output = state
+        .adapter
+        .run_with_stdin(&PathBuf::from(&worktree_path), args, &[], patch.as_bytes())
+        .map_err(ApiError::from)?;
+    if output.code != 0 {
+        return Err(ApiError::new("git_command_failed")
+            .with_detail(output.stderr.trim().to_string()));
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn terminal_spawn(
     cwd: Option<String>,
     cols: u16,

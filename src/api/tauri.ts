@@ -295,6 +295,15 @@ export interface TerminalCommandResult {
   durationMs: number;
 }
 
+export type HunkPatchMode = "stage" | "unstage" | "discard";
+
+export const applyHunkPatch = (
+  worktreePath: string,
+  patch: string,
+  mode: HunkPatchMode
+): Promise<void> =>
+  invoke("apply_hunk_patch", { worktreePath, patch, mode });
+
 export const runTerminalCommand = (
   cwd: string,
   command: string

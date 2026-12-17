@@ -12,13 +12,17 @@ import {
   ChevronUp,
   Eye,
   FileDiff,
+  Loader2,
+  Minus,
+  Plus,
+  RotateCcw,
 } from "lucide-react";
-import { fetchDiff } from "../api/tauri";
+import { applyHunkPatch, fetchDiff, type HunkPatchMode } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { baseName } from "../utils/paths";
 import { isStagedOnly, rootFor } from "../workspace/intent";
 import { useI18n } from "../i18n/useI18n";
-import { parseUnifiedDiff } from "../utils/diff";
+import { buildChangeBlockPatch, countChangeBlocks, parseUnifiedDiff } from "../utils/diff";
 import { languageForPath } from "../utils/highlight";
 import { activeHunkAt, centeredScrollTop } from "../utils/hunks";
 import { FilePreviewPane } from "./FilePreviewPane";
@@ -36,6 +40,7 @@ export function DiffViewer() {
     activeWorktreePath,
     snapshot,
     settings,
+    refreshRepo,
   } = useJustGitStore();
   const { t, errorText } = useI18n();
   const previewPane = usePaneWidth("preview");
@@ -51,6 +56,12 @@ export function DiffViewer() {
     settings.global.diffScope === "full"
   );
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [wipSide, setWipSide] = useState<"unstaged" | "staged">("unstaged");
+  const [diffRevision, setDiffRevision] = useState(0);
+  const [busyHunk, setBusyHunk] = useState<{
+    index: number;
+    mode: HunkPatchMode;
+  } | null>(null);
   const [activeHunk, setActiveHunk] = useState(0);
   const activeHunkRef = useRef(0);
   const centeredFor = useRef<string | null>(null);
@@ -58,6 +69,34 @@ export function DiffViewer() {
   const contentRef = useRef<HTMLDivElement>(null);
 
   const selectedPath = selectedFile?.path ?? null;
+
+  const wipEntry =
+    selectedFile?.source === "wip"
+      ? snapshot?.activeStatus.files.find((f) => f.path === selectedFile.path) ?? null
+      : null;
+  const hasStaged =
+    !!wipEntry && wipEntry.indexStatus !== "." && wipEntry.indexStatus !== "?";
+  const hasUnstaged =
+    !!wipEntry && wipEntry.worktreeStatus !== "." && wipEntry.worktreeStatus !== "?";
+  const isUntracked =
+    !!wipEntry && (wipEntry.untracked || wipEntry.worktreeStatus === "?");
+  const showingStaged =
+    selectedFile?.source === "wip" &&
+    (hasStaged && hasUnstaged
+      ? wipSide === "staged"
+      : isStagedOnly(snapshot, selectedFile.path));
+  const canHunkAction =
+    selectedFile?.source === "wip" && !isUntracked && !!wipEntry;
+
+  useEffect(() => {
+    setWipSide(
+      selectedFile?.source === "wip" && isStagedOnly(snapshot, selectedFile.path)
+        ? "staged"
+        : "unstaged"
+    );
+    // Reset side preference when switching to another file.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPath, selectedFile?.source]);
 
   useEffect(() => {
     if (!selectedFile) {
@@ -75,10 +114,7 @@ export function DiffViewer() {
       selectedFile,
       rootFor(selectedFile, { repoPath, worktreePath: activeWorktreePath }),
       {
-        staged:
-          selectedFile.source === "wip"
-            ? isStagedOnly(snapshot, selectedFile.path)
-            : false,
+        staged: showingStaged,
         fullContext: fullFile,
       }
     );
@@ -108,9 +144,12 @@ export function DiffViewer() {
     snapshot?.activeStatus.headOid,
     settings.global.locale,
     fullFile,
+    showingStaged,
+    diffRevision,
   ]);
 
   const parsed = useMemo(() => parseUnifiedDiff(rawDiff), [rawDiff]);
+  const changeCount = useMemo(() => countChangeBlocks(parsed), [parsed]);
 
   const {
     metrics: scrollMetrics,
@@ -184,20 +223,20 @@ export function DiffViewer() {
 
   const goToHunk = useCallback(
     (index: number) => {
-      const total = parsed.hunks.length;
+      const total = changeCount;
       const target = Math.min(Math.max(0, index), Math.max(0, total - 1));
       activeHunkRef.current = target;
       setActiveHunk(target);
       centerHunk(target);
     },
-    [centerHunk, parsed.hunks.length]
+    [centerHunk, changeCount]
   );
 
   // A newly opened diff starts with its first change in the middle of the
   // viewport; a re-layout (inline/split, whole-file, preview) keeps the change
   // the reader was on centred.
   useLayoutEffect(() => {
-    if (loading || error || parsed.hunks.length === 0) return;
+    if (loading || error || changeCount === 0) return;
     const hash =
       selectedFile?.source === "commit" ? selectedFile.hash : "";
     const key = `${selectedFile?.source ?? ""}\u0000${hash}\u0000${
@@ -207,7 +246,7 @@ export function DiffViewer() {
     centeredFor.current = key;
     const target = fresh
       ? 0
-      : Math.min(activeHunkRef.current, parsed.hunks.length - 1);
+      : Math.min(activeHunkRef.current, changeCount - 1);
     activeHunkRef.current = target;
     setActiveHunk(target);
     centerHunk(target);
@@ -228,6 +267,97 @@ export function DiffViewer() {
     updateScrollMetrics();
     syncActiveHunk();
   };
+
+  const handleHunkPatch = useCallback(
+    async (changeIndex: number, mode: HunkPatchMode) => {
+      if (!selectedFile || selectedFile.source !== "wip" || busyHunk) return;
+      const root = rootFor(selectedFile, {
+        repoPath,
+        worktreePath: activeWorktreePath,
+      });
+      if (!root) return;
+      const patch = buildChangeBlockPatch(selectedFile.path, parsed, changeIndex);
+      if (!patch) return;
+
+      setBusyHunk({ index: changeIndex, mode });
+      try {
+        await applyHunkPatch(root, patch, mode);
+        await refreshRepo();
+        setDiffRevision((r) => r + 1);
+      } catch (e) {
+        useJustGitStore.setState({ errorBanner: errorText(e) });
+      } finally {
+        setBusyHunk(null);
+      }
+    },
+    [selectedFile, busyHunk, repoPath, activeWorktreePath, parsed, refreshRepo, errorText]
+  );
+
+  const renderChangeActions = useCallback(
+    (changeIndex: number) => {
+      if (!canHunkAction) return null;
+      const isBusy = busyHunk !== null;
+      const isThis = (mode: HunkPatchMode) =>
+        busyHunk?.index === changeIndex && busyHunk?.mode === mode;
+      return (
+        <div
+          data-testid={`hunk-actions-${changeIndex}`}
+          className="px-3 py-1 bg-surface/75 border-y border-subtle/70 flex items-center justify-between gap-2 select-none font-sans"
+        >
+          <span className="text-[10.5px] font-mono text-ink-dim tabular-nums">
+            #{changeIndex + 1}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {showingStaged ? (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void handleHunkPatch(changeIndex, "unstage")}
+                className="h-[22px] px-2 rounded-[5px] bg-elevated hover:bg-elevated/80 border border-subtle hover:border-strong text-[11px] font-medium text-ink disabled:opacity-45 flex items-center gap-1 transition cursor-pointer"
+              >
+                {isThis("unstage") ? (
+                  <Loader2 className="w-3 h-3 animate-spin text-accent" />
+                ) : (
+                  <Minus className="w-3 h-3 text-wip" />
+                )}
+                <span>{t("diff.hunkUnstage")}</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleHunkPatch(changeIndex, "stage")}
+                  className="h-[22px] px-2 rounded-[5px] bg-lane-2/15 hover:bg-lane-2/25 border border-lane-2/35 text-[11px] font-medium text-lane-2 disabled:opacity-45 flex items-center gap-1 transition cursor-pointer"
+                >
+                  {isThis("stage") ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Plus className="w-3 h-3" />
+                  )}
+                  <span>{t("diff.hunkStage")}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleHunkPatch(changeIndex, "discard")}
+                  className="h-[22px] px-2 rounded-[5px] bg-danger/10 hover:bg-danger/20 border border-danger/30 text-[11px] font-medium text-danger disabled:opacity-45 flex items-center gap-1 transition cursor-pointer"
+                >
+                  {isThis("discard") ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <RotateCcw className="w-3 h-3" />
+                  )}
+                  <span>{t("diff.hunkDiscard")}</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    },
+    [canHunkAction, busyHunk, showingStaged, handleHunkPatch, t]
+  );
 
   const pathSegments = selectedPath
     ? selectedPath.replace(/\\/g, "/").split("/").filter(Boolean)
@@ -273,8 +403,36 @@ export function DiffViewer() {
           )}
         </div>
         {selectedFile && (
-          <div className="flex items-center gap-1 shrink-0 text-[11px]">
-            {parsed.hunks.length > 0 && !loading && !error && (
+          <div className="flex items-center gap-1.5 shrink-0 text-[11px]">
+            {selectedFile.source === "wip" && hasStaged && hasUnstaged && (
+              <div className="flex items-center p-0.5 rounded-[7px] bg-elevated/85 border border-subtle">
+                <button
+                  type="button"
+                  onClick={() => setWipSide("unstaged")}
+                  aria-pressed={!showingStaged}
+                  className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
+                    !showingStaged
+                      ? "bg-canvas text-ink shadow-xs font-medium"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {t("diff.sideUnstaged")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWipSide("staged")}
+                  aria-pressed={showingStaged}
+                  className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
+                    showingStaged
+                      ? "bg-canvas text-ink shadow-xs font-medium"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {t("diff.sideStaged")}
+                </button>
+              </div>
+            )}
+            {changeCount > 0 && !loading && !error && (
               <>
                 <div className="flex items-center gap-0.5">
                   <button
@@ -291,16 +449,16 @@ export function DiffViewer() {
                     data-testid="hunk-position"
                     title={t("diff.hunkPosition", {
                       index: activeHunk + 1,
-                      total: parsed.hunks.length,
+                      total: changeCount,
                     })}
                     className="min-w-[26px] text-center font-mono text-[10px] text-ink-muted select-none"
                   >
-                    {`${activeHunk + 1}/${parsed.hunks.length}`}
+                    {`${activeHunk + 1}/${changeCount}`}
                   </span>
                   <button
                     type="button"
                     onClick={() => goToHunk(activeHunk + 1)}
-                    disabled={activeHunk >= parsed.hunks.length - 1}
+                    disabled={activeHunk >= changeCount - 1}
                     aria-label={t("diff.nextHunk")}
                     title={t("diff.nextHunk")}
                     className="h-[24px] w-[24px] rounded-[6px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:hover:bg-elevated/60 cursor-pointer disabled:cursor-default transition"
@@ -407,6 +565,7 @@ export function DiffViewer() {
             viewMode={viewMode}
             contentRef={contentRef}
             language={languageForPath(selectedPath)}
+            renderChangeActions={canHunkAction ? renderChangeActions : undefined}
           />
         )}
         </div>

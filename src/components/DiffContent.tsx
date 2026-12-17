@@ -1,5 +1,5 @@
 import { Fragment, useMemo, type ReactNode, type Ref } from "react";
-import { sideBySideRows, type DiffLine, type ParsedDiff } from "../utils/diff";
+import { isChangeLine, sideBySideRows, type DiffLine, type ParsedDiff } from "../utils/diff";
 import { useI18n } from "../i18n/useI18n";
 import { highlightLine } from "../utils/highlight";
 
@@ -8,6 +8,8 @@ export interface DiffContentProps {
   viewMode: "inline" | "split";
   contentRef?: Ref<HTMLDivElement>;
   renderAfterLine?: (line: DiffLine, side: "left" | "right") => ReactNode;
+  /** Optional action bar rendered immediately above each contiguous change block. */
+  renderChangeActions?: (changeIndex: number) => ReactNode;
   /** highlight.js language of the file, or null to render plain text. */
   language?: string | null;
 }
@@ -57,103 +59,138 @@ export function DiffContent({
   viewMode,
   contentRef,
   renderAfterLine,
+  renderChangeActions,
   language = null,
 }: DiffContentProps) {
   const { t } = useI18n();
   const highlights = useLineHighlights(parsed, language);
 
   if (viewMode === "inline") {
+    let changeBlockIdx = 0;
     return (
       <div
         ref={contentRef}
         data-testid="diff-overview-content"
         className="font-mono text-[12px] leading-[20px] tabular-nums"
       >
-        {parsed.hunks.map((hunk, hi) => (
+        {parsed.hunks.map((hunk, hi) => {
+          let inChange = false;
+          return (
+            <div key={hi}>
+              <div
+                data-source-line={hunk.newStart - 0.5}
+                className="diff-line-hunk px-3 py-1 border-y border-subtle/60 whitespace-pre text-[11px]"
+              >
+                {hunk.header}
+              </div>
+              {hunk.lines.map((line, li) => {
+                let hunkMarker: number | undefined;
+                if (isChangeLine(line)) {
+                  if (!inChange) {
+                    hunkMarker = changeBlockIdx;
+                    changeBlockIdx += 1;
+                    inChange = true;
+                  }
+                } else if (line.type === "context") {
+                  inChange = false;
+                }
+                return (
+                  <Fragment key={li}>
+                    {hunkMarker !== undefined && renderChangeActions?.(hunkMarker)}
+                    <div
+                      data-testid="diff-line"
+                      data-diff-hunk={hunkMarker}
+                      data-kind={
+                        line.type === "add" || line.type === "del"
+                          ? line.type
+                          : undefined
+                      }
+                      data-line={line.newLine ?? undefined}
+                      data-source-line={line.newLine ?? undefined}
+                      className={`flex items-start ${lineClass(line.type)}`}
+                    >
+                      <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
+                        {line.oldLine ?? ""}
+                      </span>
+                      <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
+                        {line.newLine ?? ""}
+                      </span>
+                      <span className="w-[18px] shrink-0 text-center select-none text-ink-dim">
+                        {marker(line.type)}
+                      </span>
+                      {line.type === "meta" ? (
+                        <span className="flex-1 whitespace-pre-wrap break-all pr-4">
+                          {line.content.includes("No newline")
+                            ? t("diff.noNewline")
+                            : line.content}
+                        </span>
+                      ) : (
+                        <span
+                          className="flex-1 whitespace-pre-wrap break-all pr-4"
+                          {...codeProps(
+                            line.content,
+                            highlights?.get(line.content)
+                          )}
+                        />
+                      )}
+                    </div>
+                    {renderAfterLine?.(line, "right")}
+                  </Fragment>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  let splitChangeBlockIdx = 0;
+  return (
+    <div
+      ref={contentRef}
+      data-testid="diff-overview-content"
+      className="font-mono text-[12px] leading-[20px] tabular-nums"
+    >
+      {parsed.hunks.map((hunk, hi) => {
+        let inChange = false;
+        return (
           <div key={hi}>
             <div
-              data-diff-hunk={hi}
               data-source-line={hunk.newStart - 0.5}
               className="diff-line-hunk px-3 py-1 border-y border-subtle/60 whitespace-pre text-[11px]"
             >
               {hunk.header}
             </div>
-            {hunk.lines.map((line, li) => (
-              <Fragment key={li}>
-                <div
-                  data-testid="diff-line"
-                  data-kind={
-                    line.type === "add" || line.type === "del"
-                      ? line.type
-                      : undefined
-                  }
-                  data-line={line.newLine ?? undefined}
-                  data-source-line={line.newLine ?? undefined}
-                  className={`flex items-start ${lineClass(line.type)}`}
-                >
-                  <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
-                    {line.oldLine ?? ""}
-                  </span>
-                  <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
-                    {line.newLine ?? ""}
-                  </span>
-                  <span className="w-[18px] shrink-0 text-center select-none text-ink-dim">
-                    {marker(line.type)}
-                  </span>
-                  {line.type === "meta" ? (
-                    <span className="flex-1 whitespace-pre-wrap break-all pr-4">
-                      {line.content.includes("No newline")
-                        ? t("diff.noNewline")
-                        : line.content}
-                    </span>
-                  ) : (
-                    <span
-                      className="flex-1 whitespace-pre-wrap break-all pr-4"
-                      {...codeProps(
-                        line.content,
-                        highlights?.get(line.content)
-                      )}
-                    />
-                  )}
-                </div>
-                {renderAfterLine?.(line, "right")}
-              </Fragment>
-            ))}
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      ref={contentRef}
-      data-testid="diff-overview-content"
-      className="font-mono text-[12px] leading-[19px]"
-    >
-      {parsed.hunks.map((hunk, hi) => (
-        <div key={hi}>
-          <div
-            data-diff-hunk={hi}
-            data-source-line={hunk.newStart - 0.5}
-            className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]"
-          >
-            {hunk.header}
-          </div>
-          {sideBySideRows(hunk).map((row, ri) => {
-            const rowKind =
-              row.left?.type === "del" && row.right?.type === "add"
-                ? "change"
-                : row.right?.type === "add"
-                  ? "add"
-                  : row.left?.type === "del"
-                    ? "del"
-                    : undefined;
-            return (
-              <Fragment key={ri}>
-                <div
-                  data-testid="diff-split-row"
-                  data-kind={rowKind}
+            {sideBySideRows(hunk).map((row, ri) => {
+              const rowKind =
+                row.left?.type === "del" && row.right?.type === "add"
+                  ? "change"
+                  : row.right?.type === "add"
+                    ? "add"
+                    : row.left?.type === "del"
+                      ? "del"
+                      : undefined;
+              let hunkMarker: number | undefined;
+              if (rowKind) {
+                if (!inChange) {
+                  hunkMarker = splitChangeBlockIdx;
+                  splitChangeBlockIdx += 1;
+                  inChange = true;
+                }
+              } else if (
+                row.left?.type === "context" ||
+                row.right?.type === "context"
+              ) {
+                inChange = false;
+              }
+              return (
+                <Fragment key={ri}>
+                  {hunkMarker !== undefined && renderChangeActions?.(hunkMarker)}
+                  <div
+                    data-testid="diff-split-row"
+                    data-diff-hunk={hunkMarker}
+                    data-kind={rowKind}
                   data-line={row.right?.newLine ?? row.left?.newLine ?? undefined}
                   data-source-line={
                     row.right?.newLine ?? row.left?.newLine ?? undefined
@@ -203,9 +240,10 @@ export function DiffContent({
                 {row.right && renderAfterLine?.(row.right, "right")}
               </Fragment>
             );
-          })}
-        </div>
-      ))}
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }

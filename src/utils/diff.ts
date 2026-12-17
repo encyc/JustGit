@@ -119,6 +119,118 @@ export function parseUnifiedDiff(raw: string): ParsedDiff {
   return { isBinary: false, hunks };
 }
 
+export function isChangeLine(line: DiffLine | null | undefined): boolean {
+  return line?.type === "add" || line?.type === "del";
+}
+
+/**
+ * Counts distinct contiguous change blocks (runs of add/del lines separated by
+ * context lines or hunk boundaries). Works identically in both patch mode and
+ * full-file mode (where git emits a single `@@` hunk covering the whole file).
+ */
+export function countChangeBlocks(parsed: ParsedDiff): number {
+  let count = 0;
+  for (const hunk of parsed.hunks) {
+    let inChange = false;
+    for (const line of hunk.lines) {
+      if (isChangeLine(line)) {
+        if (!inChange) {
+          count += 1;
+          inChange = true;
+        }
+      } else if (line.type === "context") {
+        inChange = false;
+      }
+    }
+  }
+  return count;
+}
+
+/**
+ * Builds a minimal zero-context unified diff patch (`git apply --unidiff-zero`)
+ * targeting only the `changeIndex`-th contiguous change block in `parsed`.
+ * Works identically in diff-only and full-file modes.
+ */
+export function buildChangeBlockPatch(
+  filePath: string,
+  parsed: ParsedDiff,
+  changeIndex: number
+): string | null {
+  let currentBlock = 0;
+
+  for (const hunk of parsed.hunks) {
+    let i = 0;
+    while (i < hunk.lines.length) {
+      if (!isChangeLine(hunk.lines[i])) {
+        i += 1;
+        continue;
+      }
+
+      const start = i;
+      let end = i;
+      while (
+        end + 1 < hunk.lines.length &&
+        (isChangeLine(hunk.lines[end + 1]) ||
+          hunk.lines[end + 1].type === "meta")
+      ) {
+        end += 1;
+      }
+
+      if (currentBlock === changeIndex) {
+        const blockLines = hunk.lines.slice(start, end + 1);
+        let oldCount = 0;
+        let newCount = 0;
+        let firstDelOld: number | null = null;
+        let firstAddNew: number | null = null;
+
+        for (const l of blockLines) {
+          if (l.type === "del") {
+            oldCount += 1;
+            if (firstDelOld === null) firstDelOld = l.oldLine;
+          } else if (l.type === "add") {
+            newCount += 1;
+            if (firstAddNew === null) firstAddNew = l.newLine;
+          }
+        }
+
+        // Locate preceding old/new line numbers for pure-add or pure-delete blocks.
+        let prevOld = hunk.oldStart > 0 ? hunk.oldStart - 1 : 0;
+        let prevNew = hunk.newStart > 0 ? hunk.newStart - 1 : 0;
+        for (let k = 0; k < start; k += 1) {
+          const prev = hunk.lines[k];
+          if (prev.oldLine !== null) prevOld = prev.oldLine;
+          if (prev.newLine !== null) prevNew = prev.newLine;
+        }
+
+        const oldStart = oldCount > 0 ? (firstDelOld ?? prevOld + 1) : prevOld;
+        const newStart = newCount > 0 ? (firstAddNew ?? prevNew + 1) : prevNew;
+
+        const body = blockLines.map((l) => {
+          if (l.type === "add") return `+${l.content}`;
+          if (l.type === "del") return `-${l.content}`;
+          if (l.type === "meta") return l.content;
+          return ` ${l.content}`;
+        });
+
+        const normalizedPath = filePath.replace(/^\/+/, "");
+        return [
+          `diff --git a/${normalizedPath} b/${normalizedPath}`,
+          `--- a/${normalizedPath}`,
+          `+++ b/${normalizedPath}`,
+          `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@`,
+          ...body,
+          "",
+        ].join("\n");
+      }
+
+      currentBlock += 1;
+      i = end + 1;
+    }
+  }
+
+  return null;
+}
+
 export function sideBySideRows(hunk: DiffHunk): SideBySideRow[] {
   const rows: SideBySideRow[] = [];
   let deletions: DiffLine[] = [];

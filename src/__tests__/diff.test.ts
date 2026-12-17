@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { parseUnifiedDiff, sideBySideRows } from "../utils/diff";
+import {
+  buildChangeBlockPatch,
+  countChangeBlocks,
+  parseUnifiedDiff,
+  sideBySideRows,
+} from "../utils/diff";
 
 describe("parseUnifiedDiff", () => {
   it("returns empty result for empty input", () => {
@@ -78,5 +83,56 @@ describe("sideBySideRows", () => {
     expect(rows[0].right?.content).toBe("new1");
     expect(rows[1].left).toBeNull();
     expect(rows[1].right?.content).toBe("new2");
+  });
+
+  it("counts distinct change blocks inside a single full-file hunk", () => {
+    const parsed = parseUnifiedDiff(
+      [
+        "@@ -1,9 +1,10 @@",
+        " line1",
+        "-old2",
+        "+new2",
+        " line3",
+        " line4",
+        "+added5",
+        " line6",
+        "-removed7",
+        " line8",
+      ].join("\n")
+    );
+    expect(parsed.hunks).toHaveLength(1);
+    expect(countChangeBlocks(parsed)).toBe(3);
+
+    expect(buildChangeBlockPatch("src/a.ts", parsed, 0)).toBe(
+      [
+        "diff --git a/src/a.ts b/src/a.ts",
+        "--- a/src/a.ts",
+        "+++ b/src/a.ts",
+        "@@ -2,1 +2,1 @@",
+        "-old2",
+        "+new2",
+        "",
+      ].join("\n")
+    );
+    expect(buildChangeBlockPatch("src/a.ts", parsed, 1)).toBe(
+      [
+        "diff --git a/src/a.ts b/src/a.ts",
+        "--- a/src/a.ts",
+        "+++ b/src/a.ts",
+        "@@ -4,0 +5,1 @@",
+        "+added5",
+        "",
+      ].join("\n")
+    );
+    expect(buildChangeBlockPatch("src/a.ts", parsed, 2)).toBe(
+      [
+        "diff --git a/src/a.ts b/src/a.ts",
+        "--- a/src/a.ts",
+        "+++ b/src/a.ts",
+        "@@ -6,1 +6,0 @@",
+        "-removed7",
+        "",
+      ].join("\n")
+    );
   });
 });

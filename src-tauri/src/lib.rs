@@ -68,6 +68,7 @@ pub fn run() {
             commands::find_cherry_pick_equivalents,
             commands::query_cli_logs,
             commands::run_terminal_command,
+            commands::apply_hunk_patch,
             commands::terminal_spawn,
             commands::terminal_write,
             commands::terminal_resize,
