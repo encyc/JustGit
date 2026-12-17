@@ -56,6 +56,8 @@ pub fn run() {
             commands::get_commit_message,
             commands::get_stash_diff,
             commands::get_local_config,
+            commands::get_remote_urls,
+            commands::get_recent_commit_messages,
             commands::add_ignore_entry,
             commands::explain_git_operation,
             commands::simulate_plan,

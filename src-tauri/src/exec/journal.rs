@@ -70,6 +70,27 @@ pub enum UndoKind {
     /// (None means the key was not set, so the undo unsets it), and the key
     /// on `created_branch`.
     ConfigSet,
+    /// Removed exactly: the remote is deleted again (its name rides on
+    /// `created_branch`).
+    RemoteAdd,
+    /// Restored by mirroring: the previous URL rides on `previous_branch`,
+    /// and the remote's name on `created_branch`.
+    RemoteSetUrl,
+    /// Renamed back: `previous_branch` holds the old name, `created_branch`
+    /// the new one.
+    RemoteRename,
+    /// No undo: re-adding the URL does not bring the fetched refs back.
+    RemoteDelete,
+    /// The rollback returns to the branch recorded in `previous_branch`, or
+    /// re-detaches at `pre_head` when the step started from a detached HEAD.
+    CheckoutCommit,
+    /// Mirrored: a successful lock means the worktree was unlocked, and the
+    /// other way around; the direction the step ran rides on
+    /// `previous_branch` ("lock" or "unlock").
+    WorktreeLock,
+    /// Moved back: `previous_branch` holds the origin path (as a string),
+    /// `created_worktree` the destination the step moved it to.
+    WorktreeMove,
 }
 
 /// Where a running cherry-pick stopped. `cursor` is the pick in progress (or

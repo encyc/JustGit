@@ -112,7 +112,15 @@ export type OperationKind =
   | { type: "stashBranch"; name: string; index: number }
   | { type: "stashClear" }
   /** `value: null` removes the key (`config --unset`). */
-  | { type: "configSet"; key: string; value: string | null };
+  | { type: "configSet"; key: string; value: string | null }
+  | { type: "remoteAdd"; name: string; url: string }
+  | { type: "remoteSetUrl"; name: string; url: string }
+  | { type: "remoteRename"; from: string; to: string }
+  | { type: "remoteDelete"; name: string }
+  /** Detached checkout of one commit (`switch --detach`). */
+  | { type: "checkoutCommit"; hash: string }
+  | { type: "worktreeLock"; path: string; locked: boolean }
+  | { type: "worktreeMove"; from: string; to: string };
 
 export type ResetMode = "soft" | "mixed" | "hard";
 
@@ -246,6 +254,12 @@ export interface ConfigEntry {
   value: string;
 }
 
+/** One remote's name and its fetch URL. */
+export interface RemoteUrlEntry {
+  name: string;
+  url: string;
+}
+
 export interface WorktreeInfo {
   path: string;
   headOid: string;
@@ -254,6 +268,8 @@ export interface WorktreeInfo {
   isBare: boolean;
   isDirty: boolean;
   dirtyCount: number;
+  /** Locked against prune and move. */
+  locked?: boolean;
   /** Committer date of the worktree's HEAD commit, unix seconds (0 if unknown). */
   committedAt?: number;
 }

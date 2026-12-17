@@ -9,6 +9,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  History,
   Loader2,
   Minus,
   Plus,
@@ -23,7 +24,11 @@ import {
 } from "../utils/fileTree";
 import { isStaged, preSelectedFiles } from "../workspace/intent";
 import { copyText } from "../utils/clipboard";
-import { addIgnoreEntry, fetchCommitMessage } from "../api/tauri";
+import {
+  addIgnoreEntry,
+  fetchCommitMessage,
+  fetchRecentCommitMessages,
+} from "../api/tauri";
 import {
   ContextMenuHost,
   useContextMenu,
@@ -89,6 +94,9 @@ export function ChangesSection({
     paths: string[];
     all: boolean;
   } | null>(null);
+  /** Recent full commit messages, offered for reuse in the message box. */
+  const [recentMessages, setRecentMessages] = useState<string[]>([]);
+  const [reuseOpen, setReuseOpen] = useState(false);
   const {
     menu: contextMenu,
     open: openContextMenu,
@@ -113,6 +121,23 @@ export function ChangesSection({
     setAmend(false);
     setAmendPrefill(null);
   }, [activeWorktreePath, headOid]);
+
+  useEffect(() => {
+    if (!repoPath) return;
+    let cancelled = false;
+    fetchRecentCommitMessages(repoPath, 10)
+      .then((rows) => {
+        if (!cancelled) setRecentMessages(rows);
+      })
+      .catch(() => {
+        // reuse is a nicety; a failed read just empties the list
+        if (!cancelled) setRecentMessages([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repoPath, headOid]);
 
   useEffect(() => {
     if (files.length === 0) setMessage("");
@@ -568,20 +593,54 @@ export function ChangesSection({
           ) : (
             <>
               <div className="px-2 pb-1.5 space-y-1.5">
-                <textarea
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  onKeyDown={(e) => {
-                    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                      e.preventDefault();
-                      void handleCommit();
-                    }
-                  }}
-                  rows={2}
-                  placeholder={t("changes.messagePlaceholder", { branch })}
-                  data-testid="commit-message"
-                  className="w-full min-h-[44px] bg-canvas border border-subtle focus:border-accent/80 rounded-[7px] px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-dim outline-none resize-y transition"
-                />
+                <div className="relative">
+                  <textarea
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                        e.preventDefault();
+                        void handleCommit();
+                      }
+                    }}
+                    rows={2}
+                    placeholder={t("changes.messagePlaceholder", { branch })}
+                    data-testid="commit-message"
+                    className="w-full min-h-[44px] bg-canvas border border-subtle focus:border-accent/80 rounded-[7px] px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-dim outline-none resize-y transition"
+                  />
+                  <button
+                    type="button"
+                    title={t("commit.reuseTitle")}
+                    aria-label={t("commit.reuseTitle")}
+                    data-testid="commit-reuse"
+                    disabled={recentMessages.length === 0}
+                    onClick={() => setReuseOpen((v) => !v)}
+                    className="absolute right-1.5 top-1.5 p-1 rounded-[5px] text-ink-dim hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <History className="w-3.5 h-3.5" />
+                  </button>
+                  {reuseOpen && recentMessages.length > 0 && (
+                    <div
+                      data-testid="commit-reuse-list"
+                      className="absolute left-0 right-0 top-full mt-1 z-20 max-h-[180px] overflow-y-auto bg-surface border border-subtle rounded-[7px] shadow-lg divide-y divide-subtle/60"
+                    >
+                      {recentMessages.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => {
+                            setMessage(m);
+                            setReuseOpen(false);
+                          }}
+                          title={m}
+                          className="w-full px-2.5 py-1.5 text-left text-[11px] text-ink hover:bg-elevated cursor-pointer whitespace-pre-wrap break-all line-clamp-2"
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <label className="flex items-center gap-1.5 text-[11px] text-ink-muted select-none cursor-pointer">
                   <input
                     type="checkbox"

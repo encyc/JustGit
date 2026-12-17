@@ -9,6 +9,7 @@ import type {
   CompareResult,
   ConfigEntry,
   ConflictFileSummary,
+  RemoteUrlEntry,
   ReflogEntry,
   TagEntry,
   ConflictResolution,
@@ -204,6 +205,18 @@ export const fetchStashDiff = (
 export const fetchLocalConfig = (
   repoPath: string
 ): Promise<ConfigEntry[]> => invoke("get_local_config", { repoPath });
+
+/** Each remote's fetch URL, for the remote management dialog. */
+export const fetchRemoteUrls = (
+  repoPath: string
+): Promise<RemoteUrlEntry[]> => invoke("get_remote_urls", { repoPath });
+
+/** Recent distinct commit messages, for reuse in the commit box. */
+export const fetchRecentCommitMessages = (
+  repoPath: string,
+  limit = 10
+): Promise<string[]> =>
+  invoke("get_recent_commit_messages", { repoPath, limit });
 
 /** Append one ignore pattern to `.gitignore`, or to `.git/info/exclude`. */
 export const addIgnoreEntry = (

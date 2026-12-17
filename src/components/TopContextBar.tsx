@@ -27,6 +27,8 @@ export interface TopContextBarProps extends BranchPopoverProps {
   onOpenSettings?: () => void;
   onOpenGithubSettings?: () => void;
   onOpenStashBranch?: (index: number) => void;
+  onOpenRemoteManage?: () => void;
+  onOpenWorktreeMove?: (path: string) => void;
 }
 
 export function TopContextBar({
@@ -41,6 +43,8 @@ export function TopContextBar({
   onOpenSettings,
   onOpenGithubSettings,
   onOpenStashBranch,
+  onOpenRemoteManage,
+  onOpenWorktreeMove,
 }: TopContextBarProps) {
   const {
     snapshot,
@@ -163,6 +167,7 @@ export function TopContextBar({
         <WorktreePopover
           onOpenWorktreeAdd={onOpenWorktreeAdd}
           onOpenMerge={onOpenMerge}
+          onOpenWorktreeMove={onOpenWorktreeMove}
         />
         <span className="text-ink-dim/60 text-[13px] select-none">/</span>
         <BranchPopover
@@ -294,6 +299,10 @@ export function TopContextBar({
                 onOpenStashBranch={(index) => {
                   setOpenPanel(null);
                   onOpenStashBranch?.(index);
+                }}
+                onOpenRemoteManage={() => {
+                  setOpenPanel(null);
+                  onOpenRemoteManage?.();
                 }}
               />
               <div className="my-2 border-t border-subtle" />

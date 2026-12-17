@@ -20,6 +20,8 @@ import {
   BranchRenameModal,
   UpstreamModal,
   StashBranchModal,
+  RemoteManageModal,
+  WorktreeMoveModal,
   MergeModal,
   TagModal,
   WorktreeAddModal,
@@ -67,6 +69,9 @@ export default function App() {
   const [upstreamBranch, setUpstreamBranch] = useState<string | null>(null);
   const [stashBranchOpen, setStashBranchOpen] = useState(false);
   const [stashBranchIndex, setStashBranchIndex] = useState<number | null>(null);
+  const [remoteManageOpen, setRemoteManageOpen] = useState(false);
+  const [worktreeMoveOpen, setWorktreeMoveOpen] = useState(false);
+  const [worktreeMoveFrom, setWorktreeMoveFrom] = useState<string | null>(null);
   const [tagModalOpen, setTagModalOpen] = useState(false);
   const [fileHistoryPath, setFileHistoryPath] = useState<string | null>(null);
   const [compareRefs, setCompareRefs] = useState<{
@@ -195,6 +200,11 @@ export default function App() {
             onOpenStashBranch={(index) => {
               setStashBranchIndex(index);
               setStashBranchOpen(true);
+            }}
+            onOpenRemoteManage={() => setRemoteManageOpen(true)}
+            onOpenWorktreeMove={(path) => {
+              setWorktreeMoveFrom(path);
+              setWorktreeMoveOpen(true);
             }}
             onOpenCompare={(base, head) =>
               setCompareRefs({ base, head })
@@ -457,6 +467,18 @@ export default function App() {
           setStashBranchIndex(null);
         }}
         index={stashBranchIndex}
+      />
+      <RemoteManageModal
+        isOpen={remoteManageOpen}
+        onClose={() => setRemoteManageOpen(false)}
+      />
+      <WorktreeMoveModal
+        isOpen={worktreeMoveOpen}
+        onClose={() => {
+          setWorktreeMoveOpen(false);
+          setWorktreeMoveFrom(null);
+        }}
+        from={worktreeMoveFrom}
       />
       <ResetModal
         isOpen={resetOpen}

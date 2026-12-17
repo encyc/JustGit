@@ -26,6 +26,8 @@ vi.mock("../api/tauri", () => ({
   continuePlan: vi.fn(),
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
+  fetchRemoteUrls: vi.fn(async () => []),
+  fetchRecentCommitMessages: vi.fn(async () => []),
   queryCliLogs: vi.fn(),
   getSettings: vi.fn(),
   getSettingsPath: vi.fn(),
@@ -115,6 +117,26 @@ beforeEach(() => {
 });
 
 describe("ChangesSection", () => {
+  it("offers recent commit messages for reuse in the message box", async () => {
+    vi.mocked(tauriApi.fetchRecentCommitMessages).mockResolvedValue([
+      "feat: first\n\nbody line",
+      "fix: second",
+    ]);
+    render(<ChangesSection />);
+
+    // the button enables once the recent messages resolve
+    await waitFor(() =>
+      expect(screen.getByTestId("commit-reuse")).toBeEnabled()
+    );
+    fireEvent.click(screen.getByTestId("commit-reuse"));
+    const list = await screen.findByTestId("commit-reuse-list");
+    expect(list).toBeInTheDocument();
+    fireEvent.click(screen.getByText("fix: second"));
+    expect(screen.getByTestId("commit-message")).toHaveValue("fix: second");
+    // the list closes after picking
+    expect(screen.queryByTestId("commit-reuse-list")).not.toBeInTheDocument();
+  });
+
   it("renders a folder tree, defaults selection to externally staged files, and opens diff tabs", () => {
     render(<ChangesSection />);
 

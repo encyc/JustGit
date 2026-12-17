@@ -4,8 +4,8 @@ use crate::conflict::{ConflictFileSummary, ConflictManager, ConflictResolution, 
 use crate::exec::{ExecutionSnapshot, PlanExecutor};
 use crate::git::{
     BranchInfo, CommitFileEntry, CommitNode, ConfigEntry, FileContentPreview, GitAdapter,
-    GitError, GitVersion, RemoteBranchInfo, RepoLockRegistry, StashEntry, TagEntry, WorktreeInfo,
-    WorktreeStatus,
+    GitError, GitVersion, RemoteBranchInfo, RemoteUrlEntry, RepoLockRegistry, StashEntry,
+    TagEntry, WorktreeInfo, WorktreeStatus,
 };
 use crate::i18n::ApiError;
 use crate::log::{CliLogStore, CommandLogEntry};
@@ -639,6 +639,31 @@ pub fn get_local_config(
     state
         .adapter
         .get_local_config(&PathBuf::from(repo_path))
+        .map_err(ApiError::from)
+}
+
+/// Each remote's fetch URL, for the remote management dialog.
+#[tauri::command]
+pub fn get_remote_urls(
+    repo_path: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<RemoteUrlEntry>, ApiError> {
+    state
+        .adapter
+        .list_remote_urls(&PathBuf::from(repo_path))
+        .map_err(ApiError::from)
+}
+
+/// Recent distinct commit messages, for reuse in the commit box.
+#[tauri::command]
+pub fn get_recent_commit_messages(
+    repo_path: String,
+    limit: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, ApiError> {
+    state
+        .adapter
+        .recent_commit_messages(&PathBuf::from(repo_path), limit.unwrap_or(10).clamp(1, 30))
         .map_err(ApiError::from)
 }
 

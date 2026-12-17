@@ -24,9 +24,11 @@ import type { OperationKind, PullMode, StashEntry } from "../types/git";
 export function RemoteStashPanel({
   onOpenBranchCreate,
   onOpenStashBranch,
+  onOpenRemoteManage,
 }: {
   onOpenBranchCreate?: (startPoint?: string) => void;
   onOpenStashBranch?: (index: number) => void;
+  onOpenRemoteManage?: () => void;
 } = {}) {
   const { snapshot, repoPath, activeWorktreePath, executeNow, settings } =
     useJustGitStore();
@@ -261,8 +263,18 @@ export function RemoteStashPanel({
       </div>
 
       <div className="space-y-1">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-dim">
-          {t("sidebar.remoteBranches")}
+        <div className="flex items-center justify-between">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-dim">
+            {t("sidebar.remoteBranches")}
+          </div>
+          <button
+            type="button"
+            data-testid="remote-manage"
+            onClick={() => onOpenRemoteManage?.()}
+            className="text-[10px] text-ink-dim hover:text-ink cursor-pointer"
+          >
+            {t("remote.manage")}
+          </button>
         </div>
         {remoteBranches.length === 0 ? (
           <p className="text-ink-dim">{t("sidebar.noRemoteBranches")}</p>

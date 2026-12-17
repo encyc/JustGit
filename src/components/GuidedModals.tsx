@@ -1,5 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { GitOperation, MergeStrategy, ResetMode } from "../types/git";
+import { fetchRemoteUrls } from "../api/tauri";
+import type {
+  GitOperation,
+  MergeStrategy,
+  OperationKind,
+  RemoteUrlEntry,
+  ResetMode,
+} from "../types/git";
 import { useJustGitStore, projectSettingsFor } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import type { DictKey } from "../i18n";
@@ -991,6 +998,287 @@ export function StashBranchModal({
           className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
         >
           {t("common.applyNow")}
+        </button>
+      </div>
+    </ModalShell>
+  );
+}
+
+/** Register, retarget, rename or delete the repository's remotes. Every
+ *  write joins the plan queue; deletion is destructive by design. */
+export function RemoteManageModal({
+  isOpen,
+  onClose,
+}: ModalProps) {
+  const { repoPath, activeWorktreePath, executeNow } = useJustGitStore();
+  const { t, errorText } = useI18n();
+  const [remotes, setRemotes] = useState<RemoteUrlEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  /** Edits keyed by remote: a URL draft and a rename draft. */
+  const [urlDrafts, setUrlDrafts] = useState<Record<string, string>>({});
+  const [renameDrafts, setRenameDrafts] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!isOpen || !repoPath) return;
+    let cancelled = false;
+    setError(null);
+    fetchRemoteUrls(repoPath)
+      .then((rows) => {
+        if (!cancelled) {
+          setRemotes(rows);
+          setUrlDrafts({});
+          setRenameDrafts({});
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) setError(errorText(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, repoPath]);
+
+  if (!isOpen) return null;
+
+  const queue = async (kind: OperationKind) => {
+    if (!activeWorktreePath) return;
+    await executeNow({
+      id: crypto.randomUUID(),
+      worktreePath: activeWorktreePath,
+      kind,
+    });
+  };
+
+  const trimmedName = name.trim();
+  const trimmedUrl = url.trim();
+  const nameOk =
+    trimmedName.length > 0 &&
+    !trimmedName.startsWith("-") &&
+    !trimmedName.includes("..") &&
+    !/\s/.test(trimmedName);
+  const addReady = nameOk && trimmedUrl.length > 0;
+  const nameTaken = (remotes ?? []).some((r) => r.name === trimmedName);
+
+  const input =
+    "bg-canvas border border-subtle focus:border-accent rounded-[2px] px-1.5 h-[24px] text-[11px] font-mono text-ink placeholder:text-ink-dim outline-none";
+
+  return (
+    <ModalShell
+      title={t("modal.remote.title")}
+      onClose={onClose}
+      widthClass="max-w-2xl"
+    >
+      <p className="text-xs text-ink-muted leading-relaxed">
+        {t("modal.remote.body")}
+      </p>
+      {error && <div className="text-xs text-danger px-1">{error}</div>}
+      <div className="max-h-[240px] overflow-y-auto min-h-0 border border-subtle rounded-md divide-y divide-subtle/60">
+        {(remotes ?? []).map((r) => (
+          <div
+            key={r.name}
+            data-testid="remote-manage-row"
+            className="px-2.5 py-2 space-y-1.5"
+          >
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[11.5px] text-ink font-medium w-[90px] shrink-0 truncate">
+                {r.name}
+              </span>
+              <input
+                value={urlDrafts[r.name] ?? ""}
+                onChange={(e) =>
+                  setUrlDrafts((prev) => ({
+                    ...prev,
+                    [r.name]: e.target.value,
+                  }))
+                }
+                placeholder={r.url}
+                data-testid={`remote-url-${r.name}`}
+                className={`${input} flex-1 min-w-0`}
+              />
+              <button
+                type="button"
+                disabled={(urlDrafts[r.name] ?? "").trim() === ""}
+                onClick={() => {
+                  void queue({
+                    type: "remoteSetUrl",
+                    name: r.name,
+                    url: (urlDrafts[r.name] ?? "").trim(),
+                  });
+                  setUrlDrafts((prev) => ({ ...prev, [r.name]: "" }));
+                }}
+                className="h-[24px] px-2 rounded-[2px] bg-canvas border border-subtle hover:border-strong disabled:opacity-40 disabled:cursor-not-allowed text-[11px] text-ink cursor-pointer shrink-0"
+              >
+                {t("settings.repo.saveRow")}
+              </button>
+              <button
+                type="button"
+                data-testid={`remote-delete-${r.name}`}
+                onClick={() => queue({ type: "remoteDelete", name: r.name })}
+                className="h-[24px] px-2 rounded-[2px] text-[11px] text-ink-dim hover:text-danger cursor-pointer shrink-0"
+              >
+                {t("modal.remote.deleteAction")}
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10.5px] text-ink-dim w-[90px] shrink-0">
+                {t("modal.remote.renameTo")}
+              </span>
+              <input
+                value={renameDrafts[r.name] ?? ""}
+                onChange={(e) =>
+                  setRenameDrafts((prev) => ({
+                    ...prev,
+                    [r.name]: e.target.value,
+                  }))
+                }
+                className={`${input} w-[160px]`}
+              />
+              <button
+                type="button"
+                disabled={(renameDrafts[r.name] ?? "").trim() === ""}
+                onClick={() => {
+                  void queue({
+                    type: "remoteRename",
+                    from: r.name,
+                    to: (renameDrafts[r.name] ?? "").trim(),
+                  });
+                  setRenameDrafts((prev) => ({ ...prev, [r.name]: "" }));
+                }}
+                className="h-[24px] px-2 rounded-[2px] bg-canvas border border-subtle hover:border-strong disabled:opacity-40 disabled:cursor-not-allowed text-[11px] text-ink cursor-pointer shrink-0"
+              >
+                {t("modal.remote.renameAction")}
+              </button>
+            </div>
+          </div>
+        ))}
+        {remotes !== null && remotes.length === 0 && (
+          <div className="px-3 py-2 text-[11px] text-ink-dim">
+            {t("modal.remote.empty")}
+          </div>
+        )}
+      </div>
+      <div className="space-y-1.5 border-t border-subtle pt-2.5">
+        <div className="flex items-center gap-2">
+          <span className="text-[10.5px] text-ink-dim w-[90px] shrink-0">
+            {t("modal.remote.addName")}
+          </span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t("modal.remote.addNamePlaceholder")}
+            data-testid="remote-add-name"
+            className={`${input} w-[160px]`}
+          />
+          <span className="text-[10.5px] text-ink-dim shrink-0">
+            {t("modal.remote.addUrl")}
+          </span>
+          <input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder={t("modal.remote.addUrlPlaceholder")}
+            data-testid="remote-add-url"
+            className={`${input} flex-1 min-w-0`}
+          />
+        </div>
+        {nameTaken && (
+          <div className="text-[11px] text-danger">
+            {t("sim.remote.taken", { name: trimmedName })}
+          </div>
+        )}
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={!addReady}
+            onClick={() => {
+              void queue({
+                type: "remoteAdd",
+                name: trimmedName,
+                url: trimmedUrl,
+              });
+              setName("");
+              setUrl("");
+            }}
+            data-testid="remote-add-submit"
+            className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
+          >
+            {t("modal.remote.add")}
+          </button>
+        </div>
+      </div>
+    </ModalShell>
+  );
+}
+
+/** Relocate a worktree directory (`git worktree move`). */
+export function WorktreeMoveModal({
+  isOpen,
+  onClose,
+  from,
+}: ModalProps & { from?: string | null }) {
+  const { activeWorktreePath, executeNow } = useJustGitStore();
+  const { t } = useI18n();
+  const [to, setTo] = useState("");
+
+  useEffect(() => {
+    if (isOpen) setTo("");
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const trimmed = to.trim();
+  const valid =
+    !!activeWorktreePath &&
+    !!from &&
+    trimmed.length > 0 &&
+    trimmed !== from;
+  const queue = async () => {
+    if (!valid || !activeWorktreePath || !from) return;
+    await executeNow({
+      id: crypto.randomUUID(),
+      worktreePath: activeWorktreePath,
+      kind: { type: "worktreeMove", from, to: trimmed },
+    });
+    onClose();
+  };
+
+  return (
+    <ModalShell title={t("modal.worktreeMove.title")} onClose={onClose}>
+      <p className="text-xs text-ink-muted leading-relaxed break-all">
+        {t("modal.worktreeMove.body", { from: from ?? "" })}
+      </p>
+      <label className="block space-y-1">
+        <span className="text-[11px] text-ink-muted">
+          {t("modal.worktreeMove.toLabel")}
+        </span>
+        <input
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && valid) queue();
+          }}
+          placeholder={t("modal.worktreeMove.toPlaceholder")}
+          data-testid="worktree-move-input"
+          autoFocus
+          className="w-full bg-canvas border border-subtle focus:border-accent rounded-md px-2.5 py-1.5 text-xs text-ink font-mono placeholder:text-ink-dim outline-none"
+        />
+      </label>
+      <div className="flex justify-end gap-2">
+        <button
+          onClick={onClose}
+          className="px-3 h-7 rounded-[2px] text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
+        >
+          {t("common.cancel")}
+        </button>
+        <button
+          onClick={queue}
+          disabled={!valid}
+          data-testid="worktree-move-submit"
+          className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
+        >
+          {t("common.addToPlan")}
         </button>
       </div>
     </ModalShell>

@@ -790,6 +790,19 @@ export function GitGraph({
                         onSelect: () => onOpenReset?.(row.hash),
                       },
                       {
+                        id: "checkout-commit",
+                        label: t("menu.checkoutCommit"),
+                        disabled: !activeWorktreePath,
+                        onSelect: () => {
+                          if (!activeWorktreePath) return;
+                          void executeNow({
+                            id: crypto.randomUUID(),
+                            worktreePath: activeWorktreePath,
+                            kind: { type: "checkoutCommit", hash: row.hash },
+                          });
+                        },
+                      },
+                      {
                         id: "select",
                         label: t("menu.commit.select"),
                         onSelect: () => toggleCommitSelection(row.hash),

@@ -9,7 +9,7 @@
 - `[-]` **部分实现**：后端已有字段/能力，但 UI 尚未暴露完整入口或选项
 - `[ ]` **未实现**：后端与 UI 均未实现
 
-**当前进度**：已完成 61 · 部分实现 1 · 未实现 10（共 72 项）
+**当前进度**：已完成 65 · 部分实现 0 · 未实现 7（共 72 项）
 
 ---
 
@@ -39,7 +39,7 @@
 | `[x]` | Hunk 级 / 行级 Stage、Unstage、Discard | `git apply --cached` / `git apply -R` | WIP Diff 每个改动块（仅 Diff 与整文件、Inline 与 Split 均支持）上方的「暂存/取消暂存/丢弃此块」按钮；精确补丁 `git apply` 即时生效，部分暂存文件提供 Unstaged/Staged 切换 |
 | `[x]` | 快捷添加到 `.gitignore` / `.git/info/exclude` | 编辑 ignore 文件 | 未跟踪文件右键「忽略此文件（.gitignore）」/「仅本地忽略（.git/info/exclude）」：去重写入后立即刷新状态（应用层文件编辑，不走计划队列） |
 | `[ ]` | 空提交 / 签名提交（GPG / SSH） | `git commit --allow-empty` / `-S` | 暂无选项与签名状态展示 |
-| `[-]` | 多行 Commit Message / 历史提交信息复用 | — | 多行输入已支持（textarea，⌘Enter 提交；Amend 预填完整 HEAD 消息含正文）；模板与历史复用未做 |
+| `[x]` | 多行 Commit Message / 历史提交信息复用 | — | 多行输入（textarea，⌘Enter 提交）；Amend 预填完整 HEAD 消息含正文；提交框右上时钟按钮列出最近 10 条去重完整消息，点击回填 |
 
 ---
 
@@ -55,7 +55,7 @@
 | `[x]` | 重命名分支 | `git branch -m <old> <new>` | 分支右键菜单「重命名分支…」→ 弹窗输入新名 → 加入计划队列；回滚自动改回原名 |
 | `[x]` | 删除远端分支 | `git push <remote> --delete <branch>` | 远端分支右键菜单 → 确认框 → 加入计划队列（不可自动回滚，预演中标注）；本地同名分支不受影响 |
 | `[x]` | 设置 / 修改 Upstream 跟踪分支 | `git branch -u <upstream> <branch>` / `--unset-upstream` | 分支右键「设置上游分支…」→ 弹窗（输入 origin/xxx，datalist 提示远端分支；勾选「取消上游跟踪」解除）；只改跟踪关系，回滚恢复原上游（原无则再解除） |
-| `[ ]` | 检出指定提交（Detached HEAD） | `git switch --detach <hash>` | 暂无 Checkout；Reflog 弹窗已支持从任意历史点新建分支（间接恢复手段） |
+| `[x]` | 检出指定提交（Detached HEAD） | `git switch --detach <hash>` | 图谱提交右键「检出此提交（游离 HEAD）」→ 计划队列；回滚返回原分支（原为游离 HEAD 则回到原提交） |
 
 ---
 
@@ -83,7 +83,7 @@
 | `[x]` | 移除干净的 Worktree | `git worktree remove <path>` | Worktree 悬停按钮、右键菜单（走计划队列） |
 | `[x]` | 强制移除含未提交变更的 Worktree（带确认弹窗 + 勾选） | `git worktree remove --force` | Worktree 悬停按钮、右键菜单先弹确认框，勾选「强制移除」传 `force: true`，仍走计划队列 |
 | `[x]` | 清理失效 Worktree 元数据 | `git worktree prune` | Worktree 弹窗标题行「清理失效的 Worktree」→ 计划队列；只删目录已丢失的元数据，安全可预演 |
-| `[ ]` | 锁定 / 解锁 / 移动 Worktree | `git worktree lock/unlock/move` | 暂无入口 |
+| `[x]` | 锁定 / 解锁 / 移动 Worktree | `git worktree lock/unlock/move` | Worktree 右键「锁定 / 解锁」（porcelain 识别当前 locked 状态，自动给对应项）与「移动 Worktree…」弹窗（新位置绝对路径，含未提交修改整体迁移）；lock 回滚反向执行，move 回滚移回原位 |
 
 ---
 
@@ -98,7 +98,7 @@
 | `[x]` | Pull 策略选择（`--rebase` / `--ff-only` / merge） | `git pull --rebase` / `--ff-only` | 三种模式齐全：面板临时选择 + 设置默认值；预演拒绝分叉的 ff-only，rebase 冲突走解决流程 |
 | `[x]` | Fetch All / Fetch Tags | `git fetch --all` / `--tags` | `RemoteStashPanel`：「拉取全部远端」按钮（`--all`，无需选 remote）+「包含 Tags」勾选（与 prune 并列，单 remote fetch 同样生效） |
 | `[ ]` | 安全强推（`--force-with-lease`，配合 Amend/Rebase） | `git push --force-with-lease` | 当前安全规则禁止 force push，后续可评估受控开放 |
-| `[ ]` | 管理 Remote（新增 / 修改 URL / 重命名 / 删除） | `git remote add/set-url/rename/remove` | 目前仅只读列出已有 remote |
+| `[x]` | 管理 Remote（新增 / 修改 URL / 重命名 / 删除） | `git remote add/set-url/rename/remove` | 远端面板「管理远端…」弹窗：列表带 fetch 地址、逐行改地址 / 重命名 / 删除、底部新增表单；全部走计划队列。add / set-url / rename 回滚恢复原状；delete 连同跟踪引用一起移除，无法自动回滚（预演标注） |
 
 ---
 
@@ -204,8 +204,13 @@
 - [x] **Fetch `--all` / `--tags`**
 - [x] **仓库级 config 编辑**（走计划队列，可回滚）
 
-### 剩余（第七批候选）
-- [ ] **Remote 增删改** / **Worktree lock · move**
+### 第七批 — 轻量补齐 II（已完成）
+- [x] **Remote 增删改**（add / set-url / rename / delete，管理弹窗）
+- [x] **Detached HEAD 检出**（图谱提交右键，回滚返回原分支）
+- [x] **Worktree lock / unlock / move**
+- [x] **提交信息历史复用**（最近 10 条去重回填）
+
+### 剩余（第八批候选）
 - [ ] **交互式 Rebase（Interactive Rebase）**（最后一个大件）
-- [ ] Patch 导入导出 / Bisect / Submodule / LFS / 签名提交 / Detached HEAD / commit 模板复用
+- [ ] Patch 导入导出 / Bisect / Submodule / LFS / 签名与空提交
 - [ ] `--force-with-lease`（待定：需先修订「不 force push」安全规则）

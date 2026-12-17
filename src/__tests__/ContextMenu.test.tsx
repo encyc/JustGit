@@ -38,6 +38,8 @@ vi.mock("../api/tauri", () => ({
   continuePlan: vi.fn(),
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
+  fetchRemoteUrls: vi.fn(async () => []),
+  fetchRecentCommitMessages: vi.fn(async () => []),
   queryCliLogs: vi.fn(),
   getSettings: vi.fn(),
   getSettingsPath: vi.fn(),
@@ -212,7 +214,13 @@ describe("Right-click context menus", () => {
 
   it("opens worktree menu with switch, merge target, and remove actions", async () => {
     const onOpenMerge = vi.fn();
-    render(<WorktreePopover onOpenMerge={onOpenMerge} />);
+    const onOpenWorktreeMove = vi.fn();
+    render(
+      <WorktreePopover
+        onOpenMerge={onOpenMerge}
+        onOpenWorktreeMove={onOpenWorktreeMove}
+      />
+    );
     fireEvent.click(screen.getByTestId("context-worktree-trigger"));
 
     const row = screen.getByTitle("/repo-wt");
@@ -242,6 +250,23 @@ describe("Right-click context menus", () => {
     expect(
       screen.getByRole("menuitem", { name: "移除此 Worktree…" })
     ).toBeDisabled();
+
+    // lock and move ride the same menu; locking queues the exact op
+    fireEvent.contextMenu(screen.getByTitle("/repo-wt"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "锁定" }));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: { type: "worktreeLock", path: "/repo-wt", locked: true },
+        }),
+      ])
+    );
+
+    // the lock selection closes the popover; reopen it for the move entry
+    fireEvent.click(screen.getByTestId("context-worktree-trigger"));
+    fireEvent.contextMenu(screen.getByTitle("/repo-wt"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "移动 Worktree…" }));
+    expect(onOpenWorktreeMove).toHaveBeenCalledWith("/repo-wt");
   });
 
   it("opens commit menu and starts a branch from the commit", () => {

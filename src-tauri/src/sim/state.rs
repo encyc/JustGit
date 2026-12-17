@@ -138,6 +138,13 @@ impl VirtualRepoState {
         }
     }
 
+    /// A detached checkout: the worktree no longer sits on any branch.
+    pub fn switch_branch_detached(&mut self, key: &Path) {
+        if let Some(wt) = self.worktrees.get_mut(key) {
+            wt.branch = None;
+        }
+    }
+
     pub fn add_worktree(&mut self, path: PathBuf, branch: Option<String>) {
         self.worktrees.insert(
             path.clone(),

@@ -332,6 +332,33 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             Some(v) => vec![s(&["config", key.as_str(), v.as_str()])],
             None => vec![s(&["config", "--unset", key.as_str()])],
         },
+        OperationKind::RemoteAdd { name, url } => {
+            vec![s(&["remote", "add", name.as_str(), url.as_str()])]
+        }
+        OperationKind::RemoteSetUrl { name, url } => {
+            vec![s(&["remote", "set-url", name.as_str(), url.as_str()])]
+        }
+        OperationKind::RemoteRename { from, to } => {
+            vec![s(&["remote", "rename", from.as_str(), to.as_str()])]
+        }
+        OperationKind::RemoteDelete { name } => {
+            vec![s(&["remote", "remove", name.as_str()])]
+        }
+        OperationKind::CheckoutCommit { hash } => {
+            vec![s(&["switch", "--detach", hash.as_str()])]
+        }
+        OperationKind::WorktreeLock { path, locked } => {
+            let mut args = s(&["worktree"]);
+            args.push(if *locked { "lock" } else { "unlock" }.to_string());
+            args.push(path.to_string_lossy().to_string());
+            vec![args]
+        }
+        OperationKind::WorktreeMove { from, to } => vec![s(&[
+            "worktree",
+            "move",
+            from.to_string_lossy().as_ref(),
+            to.to_string_lossy().as_ref(),
+        ])],
     }
 }
 
@@ -599,6 +626,53 @@ mod tests {
                 value: None,
             })),
             vec![s(&["config", "--unset", "user.name"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::RemoteAdd {
+                name: "upstream".into(),
+                url: "https://example.com/x.git".into(),
+            })),
+            vec![s(&["remote", "add", "upstream", "https://example.com/x.git"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::RemoteSetUrl {
+                name: "origin".into(),
+                url: "git@host:x.git".into(),
+            })),
+            vec![s(&["remote", "set-url", "origin", "git@host:x.git"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::RemoteRename {
+                from: "origin".into(),
+                to: "upstream".into(),
+            })),
+            vec![s(&["remote", "rename", "origin", "upstream"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::RemoteDelete {
+                name: "origin".into(),
+            })),
+            vec![s(&["remote", "remove", "origin"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::CheckoutCommit {
+                hash: "aaa1111".into(),
+            })),
+            vec![s(&["switch", "--detach", "aaa1111"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::WorktreeLock {
+                path: PathBuf::from("/repo/.worktrees/wt"),
+                locked: true,
+            })),
+            vec![s(&["worktree", "lock", "/repo/.worktrees/wt"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::WorktreeMove {
+                from: PathBuf::from("/repo/.worktrees/wt"),
+                to: PathBuf::from("/repo/.worktrees/wt2"),
+            })),
+            vec![s(&["worktree", "move", "/repo/.worktrees/wt", "/repo/.worktrees/wt2"])]
         );
     }
 
