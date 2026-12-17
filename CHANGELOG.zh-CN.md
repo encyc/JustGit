@@ -21,6 +21,10 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+_暂无记录。_
+
+## [0.1.8] - 2026-12-17
+
 ### 新增
 
 - **Revert（回滚提交）**：在图谱中右键任意提交即可把其反向内容加入计划队列。
@@ -161,7 +165,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/encyc/JustGit/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/encyc/JustGit/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/encyc/JustGit/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/encyc/JustGit/compare/v0.1.4...v0.1.5
