@@ -14,7 +14,7 @@ export function SidebarToggle() {
       aria-pressed={sidebarOpen}
       title={label}
       aria-label={label}
-      className="h-[24px] w-[24px] rounded-[2px] flex items-center justify-center text-ink-muted hover:text-ink hover:bg-surface cursor-pointer"
+      className="h-[30px] w-[30px] rounded-[7px] bg-elevated/60 border border-subtle flex items-center justify-center text-ink-muted hover:text-ink hover:bg-elevated hover:border-strong transition cursor-pointer"
     >
       {sidebarOpen ? (
         <PanelLeftClose className="w-3.5 h-3.5" />

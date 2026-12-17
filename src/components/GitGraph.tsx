@@ -25,12 +25,12 @@ import {
 import type { CommitFileEntry } from "../types/git";
 
 export const LANE_COLORS = [
-  "#4fc1ff",
-  "#c586c0",
-  "#4ec9b0",
-  "#dcdcaa",
-  "#ce9178",
-  "#9cdcfe",
+  "#60a5fa",
+  "#a78bfa",
+  "#34d399",
+  "#fbbf24",
+  "#fb7185",
+  "#38bdf8",
 ];
 
 export const ROW_HEIGHT = 26;
@@ -553,8 +553,8 @@ export function GitGraph({
   );
 
   return (
-    <div data-testid="graph-section" className="bg-surface">
-      <div className="h-[24px] px-2 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted">
+    <div data-testid="graph-section" className="bg-transparent">
+      <div className="h-[30px] px-2 pt-0.5 flex items-center justify-between gap-2 text-[11.5px] font-medium text-ink-muted">
         <button
           onClick={() => {
             setCollapsed((prev) => {
@@ -593,11 +593,11 @@ export function GitGraph({
               title={t("reflog.title")}
               aria-label={t("reflog.title")}
               data-testid="graph-reflog-button"
-              className="h-[20px] w-[20px] rounded-[2px] flex items-center justify-center text-ink-muted hover:text-ink hover:bg-elevated cursor-pointer shrink-0"
+              className="h-[22px] w-[22px] rounded-[6px] flex items-center justify-center text-ink-muted hover:text-ink hover:bg-elevated transition cursor-pointer shrink-0"
             >
               <Clock className="w-3.5 h-3.5" />
             </button>
-            <div className="flex items-center gap-1 h-[20px] px-1.5 rounded-[2px] bg-canvas border border-subtle focus-within:border-lane-0 min-w-0 w-[150px]">
+            <div className="flex items-center gap-1 h-[22px] px-2 rounded-[6px] bg-canvas border border-subtle focus-within:border-accent/70 min-w-0 w-[130px] transition">
               <Search className="w-3 h-3 text-ink-dim shrink-0" />
               <input
                 value={searchQuery}

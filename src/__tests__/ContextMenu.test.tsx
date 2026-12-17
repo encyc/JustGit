@@ -1,7 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { Sidebar } from "../components/Sidebar";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { WorktreePopover } from "../components/WorktreePopover";
+import { BranchPopover } from "../components/BranchPopover";
+import { RemoteStashPanel } from "../components/RemoteStashPanel";
 import { GitGraph } from "../components/GitGraph";
 import { ChangesSection } from "../components/ChangesSection";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
@@ -160,12 +162,13 @@ describe("Right-click context menus", () => {
     const onOpenWorktreeAdd = vi.fn();
     const onOpenBranchCreate = vi.fn();
     render(
-      <Sidebar
+      <BranchPopover
         onOpenMerge={onOpenMerge}
         onOpenWorktreeAdd={onOpenWorktreeAdd}
         onOpenBranchCreate={onOpenBranchCreate}
       />
     );
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
 
     fireEvent.contextMenu(screen.getByText("feat/a"), {
       clientX: 100,
@@ -178,14 +181,17 @@ describe("Right-click context menus", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "合并此分支到 main…" }));
     expect(onOpenMerge).toHaveBeenCalledWith("feat/a", "main");
 
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
     fireEvent.contextMenu(screen.getByText("feat/a"));
     fireEvent.click(screen.getByRole("menuitem", { name: "从此分支新建分支…" }));
     expect(onOpenBranchCreate).toHaveBeenCalledWith("feat/a");
 
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
     fireEvent.contextMenu(screen.getByText("feat/a"));
     fireEvent.click(screen.getByRole("menuitem", { name: "新建 Worktree 使用此分支…" }));
     expect(onOpenWorktreeAdd).toHaveBeenCalledWith("feat/a");
 
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
     fireEvent.contextMenu(screen.getByText("feat/a"));
     fireEvent.click(screen.getByRole("menuitem", { name: "删除分支（加入计划）" }));
     fireEvent.click(screen.getByTestId("confirm-delete"));
@@ -200,7 +206,8 @@ describe("Right-click context menus", () => {
 
   it("opens worktree menu with switch, merge target, and remove actions", () => {
     const onOpenMerge = vi.fn();
-    render(<Sidebar onOpenMerge={onOpenMerge} />);
+    render(<WorktreePopover onOpenMerge={onOpenMerge} />);
+    fireEvent.click(screen.getByTestId("context-worktree-trigger"));
 
     const row = screen.getByTitle("/repo-wt");
     fireEvent.contextMenu(row);
@@ -209,7 +216,8 @@ describe("Right-click context menus", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "合并分支到 feat/wt…" }));
     expect(onOpenMerge).toHaveBeenCalledWith(undefined, "feat/wt");
 
-    fireEvent.contextMenu(row);
+    fireEvent.click(screen.getByTestId("context-worktree-trigger"));
+    fireEvent.contextMenu(screen.getByTitle("/repo-wt"));
     fireEvent.click(screen.getByRole("menuitem", { name: "移除此 Worktree（加入计划）" }));
     fireEvent.click(screen.getByTestId("confirm-delete"));
     expect(useJustGitStore.getState().planQueue[
@@ -220,7 +228,7 @@ describe("Right-click context menus", () => {
       force: false,
     });
 
-    fireEvent.contextMenu(screen.getByTitle("/repo"));
+    fireEvent.contextMenu(within(screen.getByTestId("worktree-list")).getByTitle("/repo"));
     expect(
       screen.getByRole("menuitem", { name: "移除此 Worktree（加入计划）" })
     ).toBeDisabled();
@@ -265,7 +273,8 @@ describe("Right-click context menus", () => {
 
   it("opens the branch menu rename action", () => {
     const onOpenBranchRename = vi.fn();
-    render(<Sidebar onOpenBranchRename={onOpenBranchRename} />);
+    render(<BranchPopover onOpenBranchRename={onOpenBranchRename} />);
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
 
     fireEvent.contextMenu(screen.getByText("feat/a"));
     fireEvent.click(screen.getByRole("menuitem", { name: "重命名分支…" }));
@@ -305,7 +314,8 @@ describe("Right-click context menus", () => {
   });
 
   it("queues a rebase from the branch menu onto the clicked branch", () => {
-    render(<Sidebar />);
+    render(<BranchPopover />);
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
 
     fireEvent.contextMenu(screen.getByText("feat/a"));
     fireEvent.click(
@@ -318,7 +328,8 @@ describe("Right-click context menus", () => {
 
   it("opens branch menu and cherry-picks from that branch", () => {
     const onOpenCherryPick = vi.fn();
-    render(<Sidebar onOpenCherryPick={onOpenCherryPick} />);
+    render(<BranchPopover onOpenCherryPick={onOpenCherryPick} />);
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
 
     fireEvent.contextMenu(screen.getByText("feat/a"));
     fireEvent.click(screen.getByRole("menuitem", { name: "Cherry-pick 此分支的提交…" }));
@@ -382,7 +393,7 @@ describe("Right-click context menus", () => {
 
   it("opens remote branch and stash menus", async () => {
     const onOpenBranchCreate = vi.fn();
-    render(<Sidebar onOpenBranchCreate={onOpenBranchCreate} />);
+    render(<RemoteStashPanel onOpenBranchCreate={onOpenBranchCreate} />);
 
     fireEvent.contextMenu(screen.getByText("origin/main"));
     fireEvent.click(screen.getByRole("menuitem", { name: "基于此创建本地分支…" }));

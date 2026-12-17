@@ -23,7 +23,7 @@ export function EditorTabs() {
     <div
       role="tablist"
       aria-label={t("editor.tabsAria")}
-      className="h-[34px] shrink-0 bg-tabbar flex items-stretch overflow-x-auto select-none"
+      className="h-[34px] px-2 shrink-0 bg-canvas border-b border-subtle/80 flex items-center gap-1 overflow-x-auto select-none"
     >
       {diffTabs.map((tab) => {
         const active = !!selectedFile && sameFile(tab, selectedFile);
@@ -35,23 +35,23 @@ export function EditorTabs() {
             aria-selected={active}
             onClick={() => selectFile(tab)}
             title={tab.path}
-            className={`group h-full px-3 flex items-center gap-1.5 text-[12px] cursor-pointer border-r border-subtle max-w-[220px] shrink-0 ${
+            className={`group h-[24px] pl-2.5 pr-1.5 rounded-[6px] flex items-center gap-1.5 text-[12px] cursor-pointer max-w-[220px] shrink-0 border transition ${
               active
-                ? "bg-canvas text-ink border-t-2 border-t-accent"
-                : "bg-surface text-ink-muted hover:text-ink"
+                ? "bg-[var(--sel-bg)] border-[var(--sel-border)] text-[var(--sel-fg)] font-medium"
+                : "bg-transparent border-transparent text-ink-muted hover:text-ink hover:bg-elevated/60"
             }`}
           >
             <FileText className="w-3.5 h-3.5 shrink-0 text-lane-0" />
-            <span className={`truncate ${active ? "text-ink" : ""}`}>
-              {name}
-            </span>
+            <span className="truncate">{name}</span>
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 closeDiffTab(tab);
               }}
               aria-label={t("editor.closeTab", { name })}
-              className="ml-1 p-0.5 rounded hover:bg-elevated text-ink-dim hover:text-ink cursor-pointer"
+              className={`ml-0.5 p-0.5 rounded-[4px] hover:bg-canvas/80 text-ink-dim hover:text-ink cursor-pointer transition ${
+                active ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+              }`}
             >
               <X className="w-3 h-3" />
             </button>

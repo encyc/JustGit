@@ -1,7 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { Sidebar } from "../components/Sidebar";
+import { WorktreePopover } from "../components/WorktreePopover";
+import { BranchPopover } from "../components/BranchPopover";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
@@ -127,9 +128,19 @@ beforeEach(() => {
   });
 });
 
-describe("Sidebar delete confirmations", () => {
+describe("Worktree & Branch popover delete confirmations", () => {
+  function openBranchPopover() {
+    render(<BranchPopover />);
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
+  }
+
+  function openWorktreePopover() {
+    render(<WorktreePopover />);
+    fireEvent.click(screen.getByTestId("context-worktree-trigger"));
+  }
+
   it("queues a safe branch delete by default", () => {
-    render(<Sidebar />);
+    openBranchPopover();
 
     fireEvent.click(screen.getByLabelText("删除分支 feat/a"));
     expect(screen.getByText("删除分支 feat/a？")).toBeInTheDocument();
@@ -148,7 +159,7 @@ describe("Sidebar delete confirmations", () => {
   });
 
   it("queues a forced branch delete when the checkbox is ticked", () => {
-    render(<Sidebar />);
+    openBranchPopover();
 
     fireEvent.click(screen.getByLabelText("删除分支 feat/a"));
     fireEvent.click(screen.getByTestId("force-delete-check"));
@@ -163,7 +174,7 @@ describe("Sidebar delete confirmations", () => {
   });
 
   it("cancelling leaves the plan queue untouched and resets the checkbox", () => {
-    render(<Sidebar />);
+    openBranchPopover();
 
     fireEvent.click(screen.getByLabelText("删除分支 feat/a"));
     fireEvent.click(screen.getByTestId("force-delete-check"));
@@ -178,7 +189,7 @@ describe("Sidebar delete confirmations", () => {
   });
 
   it("queues a safe worktree removal by default", () => {
-    render(<Sidebar />);
+    openWorktreePopover();
 
     fireEvent.click(screen.getByLabelText("移除 Worktree feat/wt"));
     expect(screen.getByText("移除 Worktree feat/wt？")).toBeInTheDocument();
@@ -194,7 +205,7 @@ describe("Sidebar delete confirmations", () => {
   });
 
   it("queues a forced worktree removal when the checkbox is ticked", () => {
-    render(<Sidebar />);
+    openWorktreePopover();
 
     fireEvent.click(screen.getByLabelText("移除 Worktree feat/wt"));
     fireEvent.click(screen.getByTestId("force-delete-check"));

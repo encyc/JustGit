@@ -218,7 +218,7 @@ describe("App shell", () => {
     expect(screen.queryByTestId("diff-viewer")).not.toBeInTheDocument();
   });
 
-  it("renders the workspace with graph, diff, plan sidebar and CLI drawer", () => {
+  it("renders the workspace with top context bar, graph, diff, and plan sidebar without CLI drawer", () => {
     useJustGitStore.setState({
       activeView: "workspace",
       repoPath: "/Users/mac/JustGit",
@@ -228,12 +228,12 @@ describe("App shell", () => {
     });
     render(<App />);
 
+    expect(screen.getByTestId("top-context-bar")).toBeInTheDocument();
     expect(screen.getByTestId("source-control-sidebar")).toBeInTheDocument();
     expect(screen.getByTestId("project-switcher")).toHaveTextContent(
       "JustGit"
     );
-    expect(screen.getByTestId("status-bar")).toHaveTextContent("git 2.54.0");
-    expect(screen.getByText("工作区（Worktrees）")).toBeInTheDocument();
+    expect(screen.queryByTestId("status-bar")).not.toBeInTheDocument();
     expect(screen.getByTestId("changes-section")).toBeInTheDocument();
     expect(screen.getByText("更改 (1)")).toBeInTheDocument();
     expect(screen.getByText("图谱 (1)")).toBeInTheDocument();
@@ -241,8 +241,16 @@ describe("App shell", () => {
     expect(screen.getByText("Diff 查看器")).toBeInTheDocument();
     expect(screen.getByTestId("plan-sidebar")).toBeInTheDocument();
     expect(screen.getByText("操作计划队列")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /展开日志/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /展开日志/ })).not.toBeInTheDocument();
     expect(screen.queryByText("选择你的 Git 项目")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("context-worktree-trigger"));
+    expect(screen.getByTestId("worktree-popover")).toBeInTheDocument();
+    expect(screen.getByText("工作区（Worktrees）")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
+    expect(screen.getByTestId("branch-popover")).toBeInTheDocument();
+    expect(screen.getByText("本地分支")).toBeInTheDocument();
   });
 
   it("replaces center+inspector with full-width conflict resolver on conflictPaused", async () => {
@@ -424,7 +432,7 @@ describe("App shell", () => {
     });
     render(<App />);
     await waitFor(() =>
-      expect(screen.getByTestId("status-pr")).toHaveTextContent("#12")
+      expect(screen.getByTestId("pr-popover-trigger")).toHaveTextContent("#12")
     );
   });
 });

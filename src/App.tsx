@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { AlertOctagon, CheckCircle2, GitBranch } from "lucide-react";
+import { AlertOctagon, AlertTriangle, CheckCircle2, X } from "lucide-react";
 import { usePrStore } from "./store/usePrStore";
 import type { RepoChangedEvent } from "./types/git";
-import { baseName } from "./utils/paths";
 import { useI18n } from "./i18n/useI18n";
 import { ProjectHub } from "./components/ProjectHub";
 import { Sidebar } from "./components/Sidebar";
@@ -11,7 +10,8 @@ import { EditorTabs } from "./components/EditorTabs";
 import { WorkspaceTabs } from "./components/WorkspaceTabs";
 import { DiffViewer } from "./components/DiffViewer";
 import { PlanSidebar } from "./components/PlanSidebar";
-import { CliLogDrawer } from "./components/CliLogDrawer";
+import { TerminalPanel } from "./components/TerminalPanel";
+import { TopContextBar } from "./components/TopContextBar";
 import { ConflictResolver } from "./components/ConflictResolver";
 import { ResizableRail, usePaneWidth } from "./components/ResizableRail";
 import { useJustGitStore } from "./store/useJustGitStore";
@@ -30,60 +30,6 @@ import {
 import { CherryPickModal } from "./components/CherryPickModal";
 import { CherryPickResultDialog } from "./components/CherryPickResultDialog";
 
-function StatusBar() {
-  const { snapshot, activeWorktreePath, planQueue, settings, gitVersion } =
-    useJustGitStore();
-  const branchPr = usePrStore((s) => s.branchPr);
-  const { t } = useI18n();
-  const prChecks = branchPr?.checksSummary;
-  const prChecksMark = !prChecks || prChecks.total === 0
-    ? ""
-    : prChecks.failing > 0
-      ? ` · ✗${prChecks.failing}`
-      : prChecks.pending > 0
-        ? " · …"
-        : " · ✓";
-  return (
-    <footer
-      data-testid="status-bar"
-      className="h-[22px] px-2 bg-tabbar border-t border-subtle text-[11px] text-ink-muted flex items-center justify-between gap-3 shrink-0 select-none"
-    >
-      <div className="flex items-center gap-3 min-w-0">
-        <span className="flex items-center gap-1 truncate">
-          <GitBranch className="w-3 h-3 shrink-0" />
-          <span className="truncate">
-            {snapshot?.activeStatus.branch ?? "HEAD"}
-          </span>
-        </span>
-        {activeWorktreePath && (
-          <span className="truncate text-ink-dim" title={activeWorktreePath}>
-            {baseName(activeWorktreePath)}
-          </span>
-        )}
-        {planQueue.length > 0 && (
-          <span className="text-ink-dim">
-            {t("top.planCount", { count: planQueue.length })}
-          </span>
-        )}
-      </div>
-      <div className="flex items-center gap-3 shrink-0 text-ink-dim">
-        {branchPr && (
-          <span data-testid="status-pr" className="text-ink-muted">
-            {`${t("github.statusPr", { number: branchPr.number })}${prChecksMark}`}
-          </span>
-        )}
-        <span className="font-mono">
-          {gitVersion
-            ? `git ${gitVersion.major}.${gitVersion.minor}.${gitVersion.patch}`
-            : t("status.checkingGit")}
-        </span>
-        <span>{settings.global.locale === "zh-CN" ? "中文" : "English"}</span>
-        <span>{settings.global.theme}</span>
-      </div>
-    </footer>
-  );
-}
-
 export default function App() {
   const {
     activeView,
@@ -94,6 +40,7 @@ export default function App() {
     toast,
     sidebarOpen,
     planSidebarOpen,
+    terminalOpen,
     clearError,
     clearToast,
     checkVersion,
@@ -206,6 +153,15 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast, clearToast]);
 
+  useEffect(() => {
+    if (!errorBanner) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") clearError();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [errorBanner, clearError]);
+
   const isConflict = execution?.state === "conflictPaused";
   const needsRecovery =
     execution?.state === "failed" ||
@@ -213,54 +169,45 @@ export default function App() {
     execution?.state === "executing";
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-canvas text-ink overflow-hidden">
-      {gitVersionError && (
-        <div className="px-3 py-1.5 bg-danger/10 border-b border-danger/40 text-xs text-danger flex items-center gap-2 shrink-0">
-          <AlertOctagon className="w-4 h-4 shrink-0" />
-          <span>{gitVersionError}</span>
-        </div>
-      )}
-
-      {errorBanner && (
-        <div className="px-3 py-1.5 bg-danger/10 border-b border-danger/40 text-xs text-danger flex items-center justify-between gap-3 shrink-0">
-          <span className="leading-relaxed">{errorBanner}</span>
-          <button
-            onClick={clearError}
-            className="underline text-danger hover:opacity-80 shrink-0 cursor-pointer"
-          >
-            {t("app.errorClose")}
-          </button>
-        </div>
-      )}
-
+    <div className="h-screen w-screen flex flex-col bg-app text-ink overflow-hidden">
       {activeView === "projects" ? (
         <ProjectHub onOpenSettings={() => setSettingsOpen(true)} />
       ) : (
         <>
-          {needsRecovery && execution && (
-            <div className="px-3 py-1.5 bg-wip/10 border-b border-wip/40 text-xs text-wip flex items-center justify-between gap-3 shrink-0">
-              <span className="leading-relaxed">
-                {t("app.recoveryBanner", {
-                  state: t(`app.state.${execution.state}`),
-                  error: execution.errorMessage
-                    ? ` — ${pick(execution.errorMessage)}${
-                        execution.errorDetail
-                          ? ` (${execution.errorDetail})`
-                          : ""
-                      }`
-                    : "",
-                })}
-              </span>
-              <button
-                onClick={() => void rollbackWholePlan()}
-                className="px-2.5 h-6 rounded-[2px] bg-danger hover:brightness-110 text-white font-medium shrink-0 cursor-pointer"
-              >
-                {t("app.rollbackSafe")}
-              </button>
-            </div>
-          )}
+          <TopContextBar
+            onOpenBranchCreate={(startPoint) => {
+              setBranchStartPoint(startPoint ?? null);
+              setBranchOpen(true);
+            }}
+            onOpenMerge={(sourceBranch, targetBranch) => {
+              setMergeSource(sourceBranch ?? null);
+              setMergeTarget(targetBranch ?? null);
+              setMergeOpen(true);
+            }}
+            onOpenCherryPick={(commits, sourceBranch) => {
+              setCherryPickCommits(commits ?? null);
+              setCherryPickSource(sourceBranch ?? null);
+              setCherryPickOpen(true);
+            }}
+            onOpenWorktreeAdd={(branch) => {
+              setWorktreeBranch(branch ?? null);
+              setWorktreeOpen(true);
+            }}
+            onOpenBranchRename={(branch) => {
+              setRenameFrom(branch);
+              setRenameOpen(true);
+            }}
+            onOpenCompare={(base, head) =>
+              setCompareRefs({ base, head })
+            }
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenGithubSettings={() => {
+              setSettingsTab("providers");
+              setSettingsOpen(true);
+            }}
+          />
 
-          <div className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-h-0 flex flex-col bg-app">
             <div className="flex-1 min-h-0 flex relative">
               {sidebarOpen && (
                 <ResizableRail
@@ -276,85 +223,194 @@ export default function App() {
                       setBranchStartPoint(startPoint ?? null);
                       setBranchOpen(true);
                     }}
-                    onOpenMerge={(sourceBranch, targetBranch) => {
-                      setMergeSource(sourceBranch ?? null);
-                      setMergeTarget(targetBranch ?? null);
-                      setMergeOpen(true);
-                    }}
                     onOpenCherryPick={(commits, sourceBranch) => {
                       setCherryPickCommits(commits ?? null);
                       setCherryPickSource(sourceBranch ?? null);
                       setCherryPickOpen(true);
                     }}
-                    onOpenWorktreeAdd={(branch) => {
-                      setWorktreeBranch(branch ?? null);
-                      setWorktreeOpen(true);
-                    }}
                     onOpenReset={(hash) => {
                       setResetTarget(hash);
                       setResetOpen(true);
-                    }}
-                    onOpenBranchRename={(branch) => {
-                      setRenameFrom(branch);
-                      setRenameOpen(true);
                     }}
                     onOpenFileHistory={(path) => setFileHistoryPath(path)}
                     onOpenCompare={(base, head) =>
                       setCompareRefs({ base, head })
                     }
-                    onOpenSettings={() => setSettingsOpen(true)}
-                    onOpenGithubSettings={() => {
-                      setSettingsTab("providers");
-                      setSettingsOpen(true);
-                    }}
                   />
                 </ResizableRail>
               )}
-              <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas">
-                {isConflict ? (
-                  <div className="flex-1 min-h-0 min-w-0">
-                    <ConflictResolver />
-                  </div>
-                ) : (
-                  <WorkspaceTabs worktreePath={worktreePathForPr ?? repoPathForPr ?? ""}>
-                    <EditorTabs />
-                    <div className="flex-1 min-h-0 min-w-0 flex flex-col">
-                      <DiffViewer />
+              {/* Right area: Workspace + Plan Queue above, optional Terminal raised underneath */}
+              <div
+                className={`flex-1 min-w-0 min-h-0 flex flex-col pb-1.5 ${
+                  sidebarOpen ? "pl-0.5" : "pl-1.5"
+                } pr-1.5`}
+              >
+                <div className="flex-1 min-w-0 min-h-0 flex relative">
+                  <main
+                    className={`flex-1 min-w-0 min-h-0 flex flex-col ${
+                      planSidebarOpen && !narrow ? "pr-0.5" : ""
+                    }`}
+                  >
+                    <div className="linear-island flex-1 min-w-0 min-h-0 flex flex-col rounded-[10px] overflow-hidden">
+                      {isConflict ? (
+                        <div className="flex-1 min-h-0 min-w-0">
+                          <ConflictResolver />
+                        </div>
+                      ) : (
+                        <WorkspaceTabs worktreePath={worktreePathForPr ?? repoPathForPr ?? ""}>
+                          <EditorTabs />
+                          <div className="flex-1 min-h-0 min-w-0 flex flex-col">
+                            <DiffViewer />
+                          </div>
+                        </WorkspaceTabs>
+                      )}
                     </div>
-                  </WorkspaceTabs>
-                )}
-              </main>
+                  </main>
 
-              {planSidebarOpen && (
-                <ResizableRail
-                  id="plan"
-                  side="right"
-                  className={
-                    narrow
-                      ? "absolute inset-y-0 right-0 z-30 shadow-2xl"
-                      : "relative z-10"
-                  }
-                  reserved={sidebarOpen ? sidebarPane.width : 0}
-                  label={t("plan.resize")}
-                  {...planPane}
-                >
-                  <PlanSidebar />
-                </ResizableRail>
-              )}
+                  {planSidebarOpen && (
+                    <ResizableRail
+                      id="plan"
+                      side="right"
+                      className={
+                        narrow
+                          ? "absolute inset-y-0 right-0 z-30 shadow-2xl"
+                          : "relative z-10"
+                      }
+                      reserved={sidebarOpen ? sidebarPane.width : 0}
+                      label={t("plan.resize")}
+                      {...planPane}
+                    >
+                      <PlanSidebar />
+                    </ResizableRail>
+                  )}
+                </div>
+
+                <TerminalPanel hidden={!terminalOpen} />
+              </div>
             </div>
-            <CliLogDrawer />
           </div>
-          <StatusBar />
         </>
       )}
 
       {toast && (
         <div
           data-testid="toast"
-          className="fixed bottom-8 right-4 z-40 px-3 py-2 rounded-[2px] bg-elevated border border-subtle shadow-lg text-xs text-ink flex items-center gap-2"
+          className="linear-popover fixed bottom-4 right-4 z-40 px-3 py-2 rounded-[8px] text-xs text-ink flex items-center gap-2"
         >
           <CheckCircle2 className="w-3.5 h-3.5 text-lane-2 shrink-0" />
           <span>{pick(toast)}</span>
+        </div>
+      )}
+
+      {gitVersionError && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          data-testid="git-version-error-modal"
+          className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div className="linear-popover rounded-[12px] max-w-md w-full p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-[8px] bg-danger/15 border border-danger/30 flex items-center justify-center shrink-0">
+                <AlertOctagon className="w-5 h-5 text-danger" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <h3 className="text-[14px] font-semibold text-ink">Git</h3>
+                <p className="text-[12.5px] text-ink-muted leading-relaxed break-words">
+                  {gitVersionError}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {errorBanner && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          data-testid="error-modal"
+          onClick={clearError}
+          className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="linear-popover rounded-[12px] max-w-md w-full p-5 space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-[8px] bg-danger/15 border border-danger/30 flex items-center justify-center shrink-0">
+                <AlertOctagon className="w-5 h-5 text-danger" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[14px] font-semibold text-ink">Error</h3>
+                  <button
+                    type="button"
+                    onClick={clearError}
+                    aria-label={t("app.errorClose")}
+                    className="p-1 rounded-[6px] text-ink-dim hover:text-ink hover:bg-canvas transition cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="text-[12.5px] text-ink-muted leading-relaxed break-words whitespace-pre-wrap">
+                  {errorBanner}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={clearError}
+                className="h-[32px] px-4 rounded-[7px] bg-canvas hover:bg-elevated border border-subtle hover:border-strong text-[12.5px] font-medium text-ink transition cursor-pointer"
+              >
+                {t("app.errorClose")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeView !== "projects" && needsRecovery && execution && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          data-testid="recovery-modal"
+          className="fixed inset-0 z-[115] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div className="linear-popover rounded-[12px] max-w-lg w-full p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-[8px] bg-wip/15 border border-wip/30 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-wip" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <h3 className="text-[14px] font-semibold text-ink">
+                  {t(`app.state.${execution.state}`)}
+                </h3>
+                <p className="text-[12.5px] text-ink-muted leading-relaxed break-words">
+                  {t("app.recoveryBanner", {
+                    state: t(`app.state.${execution.state}`),
+                    error: execution.errorMessage
+                      ? ` — ${pick(execution.errorMessage)}${
+                          execution.errorDetail
+                            ? ` (${execution.errorDetail})`
+                            : ""
+                        }`
+                      : "",
+                  })}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => void rollbackWholePlan()}
+                className="h-[34px] px-4 rounded-[7px] bg-danger hover:brightness-110 text-white text-[12.5px] font-medium transition cursor-pointer"
+              >
+                {t("app.rollbackSafe")}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

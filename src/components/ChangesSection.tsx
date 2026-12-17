@@ -10,6 +10,7 @@ import {
   Folder,
   FolderOpen,
   ListPlus,
+  Loader2,
   Minus,
   Plus,
   RotateCcw,
@@ -84,6 +85,7 @@ export function ChangesSection({
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
   const [stagedOpen, setStagedOpen] = useState(true);
   const [unstagedOpen, setUnstagedOpen] = useState(true);
+  const [committing, setCommitting] = useState(false);
   const [pendingDiscard, setPendingDiscard] = useState<{
     paths: string[];
     all: boolean;
@@ -248,11 +250,16 @@ export function ChangesSection({
   };
 
   const handleCommit = async () => {
-    if (!canCommit) return;
-    await executeNow(buildOp());
-    if (useJustGitStore.getState().execution?.state === "completed") {
-      setMessage("");
-      setAmend(false);
+    if (!canCommit || committing) return;
+    setCommitting(true);
+    try {
+      await executeNow(buildOp());
+      if (useJustGitStore.getState().execution?.state === "completed") {
+        setMessage("");
+        setAmend(false);
+      }
+    } finally {
+      setCommitting(false);
     }
   };
 
@@ -361,10 +368,10 @@ export function ChangesSection({
             openContextMenu(e, items);
           }}
           style={{ paddingLeft: 8 + depth * 12 }}
-          className={`group h-[22px] pr-2 flex items-center gap-1.5 text-[12px] cursor-pointer select-none ${
+          className={`group mx-1 h-[24px] pr-2 rounded-[6px] flex items-center gap-1.5 text-[12px] cursor-pointer select-none transition ${
             active
               ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]"
-              : "text-ink hover:bg-elevated"
+              : "text-ink hover:bg-elevated/70"
           }`}
         >
           <input
@@ -443,14 +450,14 @@ export function ChangesSection({
   const hasStagedGroup = stagedFiles.length > 0;
 
   const bulkBtn =
-    "p-0.5 rounded-[2px] text-ink-dim hover:bg-surface disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer";
+    "h-[26px] w-[26px] rounded-[6px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:bg-elevated hover:border-strong disabled:opacity-30 disabled:hover:bg-elevated/60 disabled:cursor-not-allowed cursor-pointer transition";
 
   return (
     <section
       data-testid="changes-section"
-      className="border-b border-subtle"
+      className="pb-1"
     >
-      <div className="flex items-center">
+      <div className="flex items-center px-1 pt-1">
         <button
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
@@ -463,7 +470,7 @@ export function ChangesSection({
                   name: t("changes.title", { count: files.length }),
                 })
           }
-          className="flex-1 min-w-0 h-[24px] px-2 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted hover:text-ink cursor-pointer"
+          className="flex-1 min-w-0 h-[28px] px-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-ink-muted hover:text-ink cursor-pointer"
         >
           {open ? (
             <ChevronDown className="w-3.5 h-3.5 shrink-0" />
@@ -483,7 +490,7 @@ export function ChangesSection({
           )}
         </button>
         {open && files.length > 0 && (
-          <div className="flex items-center gap-0.5 pr-1.5 shrink-0">
+          <div className="flex items-center gap-1 pr-1.5 shrink-0">
             <button
               type="button"
               title={t("changes.stageAllTitle", { count: needsStage.length })}
@@ -497,7 +504,7 @@ export function ChangesSection({
               }
               className={`${bulkBtn} hover:text-ink`}
             >
-              <ChevronsDown className="w-3.5 h-3.5" />
+              <ChevronsUp className="w-4 h-4" />
             </button>
             <button
               type="button"
@@ -512,7 +519,7 @@ export function ChangesSection({
               }
               className={`${bulkBtn} hover:text-ink`}
             >
-              <ChevronsUp className="w-3.5 h-3.5" />
+              <ChevronsDown className="w-4 h-4" />
             </button>
             <button
               type="button"
@@ -554,7 +561,7 @@ export function ChangesSection({
                   rows={2}
                   placeholder={t("changes.messagePlaceholder", { branch })}
                   data-testid="commit-message"
-                  className="w-full min-h-[40px] bg-canvas border border-subtle focus:border-accent rounded-[2px] px-2 py-1 text-xs text-ink placeholder:text-ink-dim outline-none resize-y"
+                  className="w-full min-h-[44px] bg-canvas border border-subtle focus:border-accent/80 rounded-[7px] px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-dim outline-none resize-y transition"
                 />
                 <label className="flex items-center gap-1.5 text-[11px] text-ink-muted select-none cursor-pointer">
                   <input
@@ -568,13 +575,18 @@ export function ChangesSection({
                     {t("changes.amend")}
                   </span>
                 </label>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => void handleCommit()}
-                    disabled={!canCommit}
-                    className="flex-1 h-[24px] rounded-[2px] bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-medium flex items-center justify-center gap-1 transition cursor-pointer"
+                    disabled={!canCommit || committing}
+                    aria-busy={committing}
+                    className="linear-btn-primary flex-1 h-[34px] rounded-[7px] disabled:opacity-40 disabled:cursor-not-allowed text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition cursor-pointer"
                   >
-                    <Check className="w-3.5 h-3.5" />
+                    {committing ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Check className="w-4 h-4" />
+                    )}
                     <span className="truncate">
                       {amend
                         ? t("changes.amendCommit", { branch })
@@ -586,9 +598,9 @@ export function ChangesSection({
                     disabled={!canCommit}
                     title={t("common.addToPlan")}
                     aria-label={t("common.addToPlan")}
-                    className="h-[24px] w-[26px] shrink-0 rounded-[2px] bg-elevated hover:bg-subtle border border-subtle disabled:opacity-40 disabled:cursor-not-allowed text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer"
+                    className="h-[34px] w-[34px] shrink-0 rounded-[7px] bg-elevated hover:bg-elevated/80 border border-subtle hover:border-strong disabled:opacity-40 disabled:cursor-not-allowed text-ink-muted hover:text-ink flex items-center justify-center transition cursor-pointer"
                   >
-                    <ListPlus className="w-3.5 h-3.5" />
+                    <ListPlus className="w-4 h-4" />
                   </button>
                 </div>
               </div>

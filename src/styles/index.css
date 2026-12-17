@@ -1,11 +1,13 @@
 @import "tailwindcss";
 
 @theme inline {
+  --color-app: var(--bg-app);
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
   --color-tabbar: var(--bg-tabbar);
   --color-elevated: var(--bg-elevated);
   --color-subtle: var(--border-subtle);
+  --color-strong: var(--border-strong);
   --color-ink: var(--ink-primary);
   --color-ink-muted: var(--ink-muted);
   --color-ink-dim: var(--ink-dim);
@@ -19,9 +21,10 @@
   --color-lane-3: var(--lane-3);
   --color-lane-4: var(--lane-4);
   --color-lane-5: var(--lane-5);
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --font-mono: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas,
+    "Liberation Mono", monospace;
 }
 
 /* Left inset of the first row. On macOS the window controls sit there because
@@ -31,7 +34,7 @@
 }
 
 :root[data-os="mac"] {
-  --titlebar-inset: 80px;
+  --titlebar-inset: 78px;
 }
 
 /* While a sidebar edge is being dragged the pointer is captured, so the
@@ -42,90 +45,112 @@ body.is-resizing * {
   user-select: none !important;
 }
 
-/* VSCode Dark Modern palette */
+body.is-resizing-row,
+body.is-resizing-row * {
+  cursor: row-resize !important;
+  user-select: none !important;
+}
+
+/* Linear-inspired Dark Floating Surface palette */
 :root,
 [data-theme="dark"] {
-  --bg-canvas: #1e1e1e;
-  --bg-surface: #252526;
-  --bg-tabbar: #181818;
-  --bg-elevated: #2d2d30;
-  --border-subtle: #3c3c3c;
-  --ink-primary: #cccccc;
-  --ink-muted: #9d9d9d;
-  --ink-dim: #6e6e6e;
-  --accent: #0078d4;
-  --lane-0: #4fc1ff;
-  --lane-1: #c586c0;
-  --lane-2: #4ec9b0;
-  --lane-3: #dcdcaa;
-  --lane-4: #ce9178;
-  --lane-5: #9cdcfe;
-  --preview: #c586c0;
-  --wip: #cca700;
-  --danger: #f14c4c;
-  --diff-add-bg: rgba(115, 201, 145, 0.16);
-  --diff-add-fg: #b5cea8;
-  --diff-del-bg: rgba(241, 76, 76, 0.16);
-  --diff-del-fg: #f48771;
-  --diff-hunk: #569cd6;
-  --diff-meta: #9d9d9d;
-  --sel-bg: #04395e;
-  --sel-fg: #ffffff;
-  --sel-border: rgba(255, 255, 255, 0.3);
-  --scroll-thumb: rgba(121, 121, 121, 0.4);
-  --scroll-thumb-hover: rgba(160, 160, 160, 0.55);
-  --hl-keyword: #569cd6;
-  --hl-string: #ce9178;
-  --hl-number: #b5cea8;
-  --hl-comment: #6a9955;
-  --hl-function: #dcdcaa;
-  --hl-type: #4ec9b0;
-  --hl-variable: #9cdcfe;
-  --hl-meta: #c586c0;
-  --hl-regexp: #d16969;
+  --bg-app: #0c0d10;
+  --bg-tabbar: #0c0d10;
+  --bg-surface: #101217;
+  --bg-canvas: #14171e;
+  --bg-elevated: #1c202a;
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --ink-primary: #e6e8ee;
+  --ink-muted: #8f96a8;
+  --ink-dim: #5d6475;
+  --accent: #5e6ad2;
+  --accent-hover: #6e7ae2;
+  --lane-0: #60a5fa;
+  --lane-1: #a78bfa;
+  --lane-2: #34d399;
+  --lane-3: #fbbf24;
+  --lane-4: #fb7185;
+  --lane-5: #38bdf8;
+  --preview: #a78bfa;
+  --wip: #f59e0b;
+  --danger: #f87171;
+  --diff-add-bg: rgba(52, 211, 153, 0.12);
+  --diff-add-fg: #a7f3d0;
+  --diff-del-bg: rgba(248, 113, 113, 0.13);
+  --diff-del-fg: #fca5a5;
+  --diff-hunk: #818cf8;
+  --diff-hunk-bg: rgba(94, 106, 210, 0.08);
+  --diff-meta: #8f96a8;
+  --sel-bg: rgba(94, 106, 210, 0.18);
+  --sel-fg: #f3f4f8;
+  --sel-border: rgba(129, 140, 248, 0.42);
+  --scroll-thumb: rgba(143, 150, 168, 0.22);
+  --scroll-thumb-hover: rgba(143, 150, 168, 0.4);
+  --island-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 10px 30px rgba(0, 0, 0, 0.35);
+  --popover-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 18px 44px rgba(0, 0, 0, 0.55), 0 4px 12px rgba(0, 0, 0, 0.35);
+  --hl-keyword: #818cf8;
+  --hl-string: #f0ab8d;
+  --hl-number: #6ee7b7;
+  --hl-comment: #636b7e;
+  --hl-function: #fde68a;
+  --hl-type: #5eead4;
+  --hl-variable: #93c5fd;
+  --hl-meta: #c4b5fd;
+  --hl-regexp: #fca5a5;
   color-scheme: dark;
 }
 
-/* VSCode Light Modern palette */
+/* Linear-inspired Light Floating Surface palette */
 [data-theme="light"] {
+  --bg-app: #f3f4f7;
+  --bg-tabbar: #f3f4f7;
+  --bg-surface: #f7f8fa;
   --bg-canvas: #ffffff;
-  --bg-surface: #f3f3f3;
-  --bg-tabbar: #dddddd;
-  --bg-elevated: #e8e8e8;
-  --border-subtle: #d4d4d4;
-  --ink-primary: #3b3b3b;
-  --ink-muted: #616161;
-  --ink-dim: #8c8c8c;
-  --accent: #005fb8;
-  --lane-0: #0284c7;
+  --bg-elevated: #eceef3;
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --ink-primary: #171923;
+  --ink-muted: #5a6275;
+  --ink-dim: #8b93a5;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --lane-0: #2563eb;
   --lane-1: #7c3aed;
-  --lane-2: #0d9488;
-  --lane-3: #b45309;
-  --lane-4: #be185d;
-  --lane-5: #0369a1;
+  --lane-2: #059669;
+  --lane-3: #d97706;
+  --lane-4: #e11d48;
+  --lane-5: #0284c7;
   --preview: #7c3aed;
-  --wip: #b45309;
+  --wip: #d97706;
   --danger: #dc2626;
-  --diff-add-bg: #e6ffec;
-  --diff-add-fg: #1f7a3a;
-  --diff-del-bg: #ffebe9;
-  --diff-del-fg: #b42318;
-  --diff-hunk: #0451a5;
-  --diff-meta: #616161;
-  --sel-bg: #cce4f7;
-  --sel-fg: #1f1f1f;
-  --sel-border: rgba(0, 0, 0, 0.18);
-  --scroll-thumb: rgba(100, 100, 100, 0.35);
-  --scroll-thumb-hover: rgba(100, 100, 100, 0.55);
-  --hl-keyword: #0000ff;
-  --hl-string: #a31515;
-  --hl-number: #098658;
-  --hl-comment: #008000;
-  --hl-function: #795e26;
-  --hl-type: #267f99;
-  --hl-variable: #001080;
-  --hl-meta: #af00db;
-  --hl-regexp: #811f3f;
+  --diff-add-bg: rgba(16, 185, 129, 0.11);
+  --diff-add-fg: #065f46;
+  --diff-del-bg: rgba(239, 68, 68, 0.1);
+  --diff-del-fg: #991b1b;
+  --diff-hunk: #4f46e5;
+  --diff-hunk-bg: rgba(79, 70, 229, 0.06);
+  --diff-meta: #5a6275;
+  --sel-bg: rgba(79, 70, 229, 0.11);
+  --sel-fg: #171923;
+  --sel-border: rgba(79, 70, 229, 0.3);
+  --scroll-thumb: rgba(15, 23, 42, 0.16);
+  --scroll-thumb-hover: rgba(15, 23, 42, 0.3);
+  --island-shadow: 0 1px 2px rgba(15, 23, 42, 0.05),
+    0 8px 24px rgba(15, 23, 42, 0.05);
+  --popover-shadow: 0 12px 32px rgba(15, 23, 42, 0.12),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+  --hl-keyword: #4f46e5;
+  --hl-string: #b45309;
+  --hl-number: #047857;
+  --hl-comment: #7c8599;
+  --hl-function: #92400e;
+  --hl-type: #0e7490;
+  --hl-variable: #1d4ed8;
+  --hl-meta: #7c3aed;
+  --hl-regexp: #be123c;
   color-scheme: light;
 }
 
@@ -133,23 +158,48 @@ html,
 body,
 #root {
   height: 100%;
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-app);
   color: var(--ink-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-sans);
   font-size: 13px;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
 }
 
 code,
 pre,
 .font-mono {
-  font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-family: var(--font-mono);
+}
+
+/* Floating main canvas & tactile Linear surfaces */
+.linear-island {
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--island-shadow);
+}
+
+.linear-popover {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--popover-shadow);
+  backdrop-filter: blur(16px);
+}
+
+.linear-btn-primary {
+  background-color: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset,
+    0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.linear-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -158,6 +208,7 @@ pre,
 
 ::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -180,6 +231,7 @@ pre,
 
 .diff-line-hunk {
   color: var(--diff-hunk);
+  background: var(--diff-hunk-bg);
 }
 
 .diff-line-meta {

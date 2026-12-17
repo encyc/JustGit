@@ -1,11 +1,8 @@
 import type { ReactNode } from "react";
-import { ListChecks, X } from "lucide-react";
+import { GitPullRequest, Layers, X } from "lucide-react";
 import { usePrStore } from "../store/usePrStore";
-import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import { PrView } from "./pr/PrView";
-import { ProjectSwitcher } from "./ProjectSwitcher";
-import { SidebarToggle } from "./SidebarToggle";
 
 export function WorkspaceTabs({
   worktreePath,
@@ -15,43 +12,32 @@ export function WorkspaceTabs({
   children: ReactNode;
 }) {
   const { t } = useI18n();
-  const { openPrTabs, activePrTab, closePrTab, setActivePrTab } =
-    usePrStore();
-  const { sidebarOpen, planSidebarOpen, planQueue, setPlanSidebarOpen } =
-    useJustGitStore();
+  const { openPrTabs, activePrTab, closePrTab, setActivePrTab } = usePrStore();
   const showingWorkspace = activePrTab === null;
 
   return (
-    <div data-testid="workspace-tabs" className="flex-1 min-h-0 min-w-0 flex flex-col">
-      <div
-        data-tauri-drag-region="deep"
-        className="h-[34px] shrink-0 bg-tabbar border-b border-subtle flex items-stretch select-none"
-      >
-        {/* Sits on the edge of the sidebar it hides and shows. With the sidebar
-            gone this row becomes the window's first, so it clears the traffic
-            lights and takes over the project switcher. */}
-        <div
-          className={`${sidebarOpen ? "pl-1" : "pl-(--titlebar-inset)"} pr-1 flex items-center gap-0.5 shrink-0`}
-        >
-          <SidebarToggle />
-          {!sidebarOpen && <ProjectSwitcher />}
-        </div>
+    <div
+      data-testid="workspace-tabs"
+      className="flex-1 min-h-0 min-w-0 flex flex-col bg-canvas"
+    >
+      <div className="h-[40px] px-2.5 shrink-0 bg-surface/50 border-b border-subtle flex items-center gap-1.5 select-none">
         <div
           role="tablist"
           aria-label={t("editor.tabsAria")}
-          className="flex-1 min-w-0 flex items-stretch overflow-x-auto"
+          className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto"
         >
           <button
             role="tab"
             aria-selected={showingWorkspace}
             onClick={() => setActivePrTab(null)}
-            className={`h-full px-3 flex items-center text-[12px] cursor-pointer border-r border-subtle transition shrink-0 ${
+            className={`h-[28px] px-3 rounded-[7px] flex items-center gap-1.5 text-[12.5px] font-medium cursor-pointer transition shrink-0 ${
               showingWorkspace
-                ? "bg-canvas text-ink border-t-2 border-t-accent"
-                : "bg-transparent text-ink-muted hover:text-ink"
+                ? "bg-elevated text-ink border border-strong/80 shadow-xs"
+                : "bg-transparent text-ink-muted hover:text-ink hover:bg-elevated/55 border border-transparent"
             }`}
           >
-            {t("editor.workspaceTab")}
+            <Layers className="w-3.5 h-3.5 text-accent shrink-0" />
+            <span>{t("editor.workspaceTab")}</span>
           </button>
           {openPrTabs.map((number) => {
             const active = activePrTab === number;
@@ -62,42 +48,29 @@ export function WorkspaceTabs({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActivePrTab(number)}
-                className={`group h-full pl-3 pr-1 flex items-center gap-1 text-[12px] cursor-pointer border-r border-subtle transition shrink-0 ${
+                className={`group h-[28px] pl-3 pr-1.5 rounded-[7px] flex items-center gap-1.5 text-[12.5px] font-medium cursor-pointer transition shrink-0 ${
                   active
-                    ? "bg-canvas text-ink border-t-2 border-t-accent"
-                    : "bg-transparent text-ink-muted hover:text-ink"
+                    ? "bg-elevated text-ink border border-strong/80 shadow-xs"
+                    : "bg-transparent text-ink-muted hover:text-ink hover:bg-elevated/55 border border-transparent"
                 }`}
               >
-                <span className="font-mono">{label}</span>
+                <GitPullRequest className="w-3.5 h-3.5 text-lane-0 shrink-0" />
+                <span className="font-mono text-[11.5px]">{label}</span>
                 <button
                   aria-label={t("editor.closeTab", { name: label })}
                   onClick={(event) => {
                     event.stopPropagation();
                     closePrTab(number);
                   }}
-                  className="ml-1 p-0.5 rounded hover:bg-elevated text-ink-dim hover:text-ink cursor-pointer"
+                  className={`ml-0.5 p-0.5 rounded-[4px] hover:bg-canvas text-ink-dim hover:text-ink cursor-pointer transition ${
+                    active ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                  }`}
                 >
                   <X className="w-3 h-3" />
                 </button>
               </div>
             );
           })}
-        </div>
-        {/* Sits on the edge of the plan sidebar it shows and hides. */}
-        <div className="pl-2 pr-1.5 flex items-center shrink-0">
-          <button
-            onClick={() => setPlanSidebarOpen(!planSidebarOpen)}
-            aria-pressed={planSidebarOpen}
-            title={planSidebarOpen ? t("plan.collapse") : t("plan.expand")}
-            className={`h-[24px] px-1.5 rounded-[2px] text-[11px] flex items-center gap-1 border transition cursor-pointer ${
-              planSidebarOpen
-                ? "bg-elevated border-subtle text-ink"
-                : "border-transparent text-ink-muted hover:text-ink hover:bg-surface"
-            }`}
-          >
-            <ListChecks className="w-3.5 h-3.5" />
-            <span>{t("top.planCount", { count: planQueue.length })}</span>
-          </button>
         </div>
       </div>
 

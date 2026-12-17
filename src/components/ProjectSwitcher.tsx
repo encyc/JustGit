@@ -91,7 +91,7 @@ export function ProjectSwitcher() {
         aria-expanded={open}
         title={t("project.currentTitle", { name: current?.name ?? "" })}
         onClick={() => setOpen((v) => !v)}
-        className="h-[24px] max-w-full px-1.5 rounded-[2px] flex items-center gap-1.5 text-[12px] font-medium text-ink hover:bg-elevated cursor-pointer"
+        className="h-[30px] max-w-full px-2.5 rounded-[7px] bg-elevated/75 border border-subtle hover:bg-elevated hover:border-strong flex items-center gap-1.5 text-[12.5px] font-medium text-ink transition cursor-pointer"
       >
         <FolderGit2 className="w-3.5 h-3.5 shrink-0 text-lane-0" />
         <span className="truncate">{current?.name ?? t("project.none")}</span>
@@ -105,7 +105,7 @@ export function ProjectSwitcher() {
           aria-label={t("project.switcher")}
           data-testid="project-switcher-menu"
           data-tauri-drag-region="false"
-          className="absolute left-0 top-[calc(100%+6px)] z-[100] w-[300px] max-h-[60vh] overflow-y-auto py-1 rounded-[4px] border border-subtle bg-elevated shadow-2xl text-[12px] text-ink select-none"
+          className="linear-popover absolute left-0 top-[calc(100%+6px)] z-[100] w-[300px] max-h-[60vh] overflow-y-auto py-1.5 rounded-[10px] text-[12px] text-ink select-none"
         >
           <div className="px-2.5 pt-1 pb-1 text-[11px] text-ink-dim">
             {t("project.recent")}

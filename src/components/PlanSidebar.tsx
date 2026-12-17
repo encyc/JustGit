@@ -1,4 +1,5 @@
-import { ArrowDown, ArrowUp, PanelRightClose, Play, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { ArrowDown, ArrowUp, Loader2, PanelRightClose, Play, Trash2 } from "lucide-react";
 import type { StepStatus } from "../types/git";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
@@ -25,22 +26,34 @@ export function PlanSidebar() {
   } = useJustGitStore();
   const { t, pick } = useI18n();
 
+  const [applying, setApplying] = useState(false);
+
   const canApply =
-    planQueue.length > 0 && !simulating && (simulation?.canApply ?? false);
+    planQueue.length > 0 && !simulating && !applying && (simulation?.canApply ?? false);
+
+  const handleApply = async () => {
+    if (!canApply) return;
+    setApplying(true);
+    try {
+      await applyPlan();
+    } finally {
+      setApplying(false);
+    }
+  };
 
   return (
     <aside
       data-testid="plan-sidebar"
-      className="border-l border-subtle bg-surface flex flex-col h-full min-w-0"
+      className="bg-app flex flex-col h-full min-w-0 pl-1.5"
     >
+      <div className="flex-1 min-h-0 flex flex-col rounded-[10px] bg-surface/80 border border-subtle overflow-hidden">
       <div
-        data-tauri-drag-region="deep"
-        className="h-[34px] px-3 border-b border-subtle flex items-center justify-between shrink-0 select-none"
+        className="h-[36px] px-3 border-b border-subtle flex items-center justify-between shrink-0 select-none"
       >
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-muted flex items-center gap-2">
+          <div className="text-[12px] font-medium text-ink flex items-center gap-2">
             <span>{t("plan.title")}</span>
-            <span className="text-[10px] text-ink-dim font-normal">
+            <span className="text-[11px] text-ink-dim font-normal tabular-nums">
               ({planQueue.length})
             </span>
           </div>
@@ -49,7 +62,7 @@ export function PlanSidebar() {
           onClick={() => setPlanSidebarOpen(false)}
           title={t("plan.collapse")}
           aria-label={t("plan.collapse")}
-          className="p-1 rounded hover:bg-elevated text-ink-muted hover:text-ink cursor-pointer"
+          className="p-1 rounded-[6px] hover:bg-elevated text-ink-muted hover:text-ink transition cursor-pointer"
         >
           <PanelRightClose className="w-3.5 h-3.5" />
         </button>
@@ -76,7 +89,7 @@ export function PlanSidebar() {
           return (
             <div
               key={op.id}
-              className="p-2 rounded-[2px] border border-subtle bg-canvas/60 space-y-1 text-[12px]"
+              className="p-2.5 rounded-[8px] border border-subtle bg-canvas/80 space-y-1 text-[12px]"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-ink truncate">
@@ -167,22 +180,28 @@ export function PlanSidebar() {
         })}
       </div>
 
-      <div className="p-3 border-t border-subtle bg-surface space-y-2 shrink-0">
+      <div className="p-2.5 border-t border-subtle bg-surface/60 space-y-2 shrink-0">
         <button
-          onClick={() => void applyPlan()}
+          onClick={() => void handleApply()}
           disabled={!canApply}
-          className="w-full h-[26px] rounded-[2px] bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-white flex items-center justify-center gap-1.5 transition cursor-pointer"
+          aria-busy={applying}
+          className="linear-btn-primary w-full h-[34px] rounded-[7px] disabled:opacity-40 disabled:cursor-not-allowed text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition cursor-pointer"
         >
-          <Play className="w-3.5 h-3.5" />
-          <span>{t("plan.applyPlan", { count: planQueue.length })}</span>
+          {applying ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Play className="w-4 h-4" />
+          )}
+          <span className="tabular-nums">{t("plan.applyPlan", { count: planQueue.length })}</span>
         </button>
         <button
           onClick={clearPlan}
           disabled={planQueue.length === 0}
-          className="w-full h-[24px] rounded-[2px] bg-elevated hover:bg-subtle disabled:opacity-40 text-xs text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
+          className="w-full h-[30px] rounded-[7px] bg-elevated hover:bg-elevated/80 disabled:opacity-40 text-[12px] font-medium text-ink-muted hover:text-ink border border-subtle hover:border-strong transition cursor-pointer"
         >
           {t("plan.clear")}
         </button>
+      </div>
       </div>
     </aside>
   );

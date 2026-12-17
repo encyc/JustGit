@@ -4,6 +4,10 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { ProjectHub } from "../components/ProjectHub";
 import { ProjectSwitcher } from "../components/ProjectSwitcher";
 import { Sidebar } from "../components/Sidebar";
+import { TopContextBar } from "../components/TopContextBar";
+import { WorktreePopover } from "../components/WorktreePopover";
+import { BranchPopover } from "../components/BranchPopover";
+import { RemoteStashPanel } from "../components/RemoteStashPanel";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
@@ -370,7 +374,7 @@ describe("ProjectSwitcher", () => {
   });
 });
 
-describe("Sidebar (Source Control)", () => {
+describe("TopContextBar & Sidebar (Source Control)", () => {
   it("shows the current project plus header actions and invokes modal callbacks", () => {
     const onOpenBranchCreate = vi.fn();
     const onOpenMerge = vi.fn();
@@ -378,7 +382,7 @@ describe("Sidebar (Source Control)", () => {
     const onOpenWorktreeAdd = vi.fn();
     const onOpenSettings = vi.fn();
     render(
-      <Sidebar
+      <TopContextBar
         onOpenBranchCreate={onOpenBranchCreate}
         onOpenMerge={onOpenMerge}
         onOpenCherryPick={onOpenCherryPick}
@@ -390,10 +394,12 @@ describe("Sidebar (Source Control)", () => {
     expect(screen.getByTestId("project-switcher")).toHaveTextContent(
       "JustGit"
     );
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
     fireEvent.click(screen.getByRole("button", { name: "新建分支" }));
+    fireEvent.click(screen.getByTestId("context-worktree-trigger"));
+    fireEvent.click(screen.getByRole("button", { name: "新建 Worktree" }));
     fireEvent.click(screen.getByRole("button", { name: "合并分支" }));
     fireEvent.click(screen.getByRole("button", { name: "Cherry-pick 提交" }));
-    fireEvent.click(screen.getByRole("button", { name: "新建 Worktree" }));
     fireEvent.click(screen.getByRole("button", { name: "设置" }));
     expect(onOpenBranchCreate).toHaveBeenCalled();
     expect(onOpenMerge).toHaveBeenCalled();
@@ -402,7 +408,7 @@ describe("Sidebar (Source Control)", () => {
     expect(onOpenSettings).toHaveBeenCalled();
   });
 
-  it("embeds Changes and Graph and switches worktrees read-only", async () => {
+  it("keeps Changes and Graph docked in Sidebar and switches worktrees from the top popover", async () => {
     useJustGitStore.setState({
       repoPath: "/repo",
       activeWorktreePath: "/repo",
@@ -410,42 +416,44 @@ describe("Sidebar (Source Control)", () => {
       planQueue: [],
       focusedBranch: null,
     });
-    render(<Sidebar />);
+    render(
+      <>
+        <TopContextBar />
+        <Sidebar />
+      </>
+    );
 
-    expect(screen.getByText("工作区（Worktrees）")).toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-changes-pane")).toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-graph-pane")).toBeInTheDocument();
     expect(screen.getByTestId("changes-section")).toBeInTheDocument();
     expect(screen.getByTestId("graph-section")).toBeInTheDocument();
-    expect(screen.getByText("本地分支")).toBeInTheDocument();
-    const branchesHeader = screen.getByText("本地分支");
-    const changesHeader = screen.getByText("更改 (1)");
-    expect(
-      branchesHeader.compareDocumentPosition(changesHeader) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(screen.getByText("远端 / Stash")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("context-worktree-trigger"));
+    expect(screen.getByText("工作区（Worktrees）")).toBeInTheDocument();
     expect(screen.getByText("feat/wt")).toBeInTheDocument();
-    expect(screen.getByText("feat/a")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTitle("/repo-wt"));
     await waitFor(() =>
       expect(tauriApi.getRepoSnapshot).toHaveBeenCalledWith("/repo", "/repo-wt")
     );
 
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
+    expect(screen.getByText("本地分支")).toBeInTheDocument();
+    expect(screen.getByText("feat/a")).toBeInTheDocument();
     fireEvent.click(screen.getByText("feat/a"));
     expect(useJustGitStore.getState().focusedBranch).toBe("feat/a");
     expect(useJustGitStore.getState().planQueue).toHaveLength(0);
 
-    fireEvent.click(screen.getByText("feat/a"));
+    fireEvent.click(within(screen.getByTestId("branch-list")).getByText("feat/a"));
     expect(useJustGitStore.getState().focusedBranch).toBeNull();
 
-    expect(screen.getByRole("button", { name: "Fetch" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Pull" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Push" })).toBeEnabled();
-    expect(screen.getByText("origin/main")).toBeInTheDocument();
-    expect(screen.getByText(/WIP on main/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "折叠 远端 / Stash" }));
-    expect(screen.queryByRole("button", { name: "Fetch" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("remote-popover-trigger"));
+    const remotePopover = screen.getByTestId("remote-popover");
+    expect(within(remotePopover).getByRole("button", { name: "Fetch" })).toBeEnabled();
+    expect(within(remotePopover).getByRole("button", { name: "Pull" })).toBeEnabled();
+    expect(within(remotePopover).getByRole("button", { name: "Push" })).toBeEnabled();
+    expect(within(remotePopover).getByText("origin/main")).toBeInTheDocument();
+    expect(within(remotePopover).getByText(/WIP on main/)).toBeInTheDocument();
   });
 
   it("runs remote sync and stash operations through the plan pipeline", async () => {
@@ -455,7 +463,7 @@ describe("Sidebar (Source Control)", () => {
       snapshot: makeSnapshot("/repo"),
       planQueue: [],
     });
-    render(<Sidebar />);
+    render(<RemoteStashPanel />);
 
     fireEvent.click(screen.getByRole("button", { name: "Fetch" }));
     await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalled());
@@ -509,25 +517,6 @@ describe("Sidebar (Source Control)", () => {
     });
   });
 
-  it("collapses and expands sidebar sections and persists to localStorage", () => {
-    useJustGitStore.setState({
-      repoPath: "/repo",
-      activeWorktreePath: "/repo",
-      snapshot: makeSnapshot("/repo"),
-    });
-    render(<Sidebar />);
-
-    expect(screen.getByText("feat/a")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "折叠 本地分支" }));
-    expect(screen.queryByText("feat/a")).not.toBeInTheDocument();
-    expect(
-      JSON.parse(localStorage.getItem("justgit:sidebar-collapsed") ?? "{}")
-    ).toMatchObject({ branches: true });
-
-    fireEvent.click(screen.getByRole("button", { name: "展开 本地分支" }));
-    expect(screen.getByText("feat/a")).toBeInTheDocument();
-  });
-
   it("queues worktree removal and branch deletion after their confirmation dialog", () => {
     useJustGitStore.setState({
       repoPath: "/repo",
@@ -535,7 +524,13 @@ describe("Sidebar (Source Control)", () => {
       snapshot: makeSnapshot("/repo"),
       planQueue: [],
     });
-    render(<Sidebar />);
+    render(
+      <>
+        <WorktreePopover />
+        <BranchPopover />
+      </>
+    );
+    fireEvent.click(screen.getByTestId("context-worktree-trigger"));
 
     fireEvent.click(screen.getByLabelText("移除 Worktree feat/wt"));
     expect(useJustGitStore.getState().planQueue).toHaveLength(0);
@@ -546,6 +541,7 @@ describe("Sidebar (Source Control)", () => {
       force: false,
     });
 
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
     fireEvent.click(screen.getByLabelText("删除分支 feat/a"));
     fireEvent.click(screen.getByTestId("confirm-delete"));
     const queue = useJustGitStore.getState().planQueue;
@@ -582,7 +578,8 @@ describe("Sidebar (Source Control)", () => {
       planQueue: [],
       focusedBranch: null,
     });
-    render(<Sidebar />);
+    render(<BranchPopover />);
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
 
     fireEvent.click(screen.getByRole("button", { name: "切换" }));
     expect(screen.getByText("切换分支？")).toBeInTheDocument();
@@ -605,7 +602,7 @@ describe("Sidebar (Source Control)", () => {
   });
 });
 
-describe("Sidebar lists (worktrees and branches)", () => {
+describe("Worktree & Branch popover lists", () => {
   function snapshotWithTimes(): RepoSnapshot {
     const snapshot = makeSnapshot("/repo");
     snapshot.worktrees = [
@@ -655,7 +652,7 @@ describe("Sidebar lists (worktrees and branches)", () => {
     return snapshot;
   }
 
-  function renderSidebar() {
+  function renderPopovers() {
     useJustGitStore.setState({
       repoPath: "/repo",
       activeWorktreePath: "/repo",
@@ -663,11 +660,18 @@ describe("Sidebar lists (worktrees and branches)", () => {
       planQueue: [],
       focusedBranch: null,
     });
-    render(<Sidebar />);
+    render(
+      <>
+        <WorktreePopover />
+        <BranchPopover />
+      </>
+    );
+    fireEvent.click(screen.getByTestId("context-worktree-trigger"));
+    fireEvent.click(screen.getByTestId("context-branch-trigger"));
   }
 
   it("puts main first and orders the rest by recency", () => {
-    renderSidebar();
+    renderPopovers();
 
     const worktreeOrder = within(screen.getByTestId("worktree-list"))
       .getAllByTestId("worktree-row")
@@ -689,55 +693,33 @@ describe("Sidebar lists (worktrees and branches)", () => {
     ]);
   });
 
-  it("bounds the expanded lists so they scroll instead of growing", () => {
-    renderSidebar();
+  it("searches worktrees and branches independently and clears the query", () => {
+    renderPopovers();
 
-    for (const [testId, maxHeight] of [
-      ["worktree-list", "max-h-[208px]"],
-      ["branch-list", "max-h-[232px]"],
-    ] as const) {
-      const list = screen.getByTestId(testId);
-      expect(list).toHaveClass("min-h-[56px]");
-      expect(list).toHaveClass(maxHeight);
-      expect(list).toHaveClass("overflow-y-auto");
-    }
-  });
-
-  it("searches worktrees and branches, expanding collapsed sections and clearing", () => {
-    renderSidebar();
-
-    // Collapse branches, then search: matches must show up anyway.
-    fireEvent.click(screen.getByRole("button", { name: "折叠 本地分支" }));
-    expect(screen.queryByTestId("branch-list")).not.toBeInTheDocument();
-
-    const search = screen.getByTestId("sidebar-search");
-    fireEvent.change(search, { target: { value: "FEAT/NEW" } });
-
+    const wtSearch = screen.getByTestId("worktree-search");
+    fireEvent.change(wtSearch, { target: { value: "wt-old" } });
     expect(
-      within(screen.getByTestId("worktree-list"))
-        .getAllByTestId("worktree-row")
-        .map((row) => row.getAttribute("data-path"))
-    ).toEqual(["/repo-wt-new"]);
+      within(screen.getByTestId("worktree-list")).getAllByTestId("worktree-row")
+    ).toHaveLength(1);
+
+    fireEvent.change(wtSearch, { target: { value: "nope" } });
+    expect(screen.getByText("没有匹配的 worktree")).toBeInTheDocument();
+
+    const branchSearch = screen.getByTestId("sidebar-search");
+    fireEvent.change(branchSearch, { target: { value: "FEAT/NEW" } });
     expect(
       within(screen.getByTestId("branch-list"))
         .getAllByTestId("branch-row")
         .map((row) => row.getAttribute("data-branch"))
     ).toEqual(["feat/new"]);
 
-    // The worktree list matches on its path too.
-    fireEvent.change(search, { target: { value: "wt-old" } });
-    expect(
-      within(screen.getByTestId("worktree-list")).getAllByTestId("worktree-row")
-    ).toHaveLength(1);
+    fireEvent.change(branchSearch, { target: { value: "nope" } });
     expect(screen.getByText("没有匹配的分支")).toBeInTheDocument();
 
-    fireEvent.change(search, { target: { value: "nope" } });
-    expect(screen.getByText("没有匹配的 worktree")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
-    expect(search).toHaveValue("");
-    // The collapsed section stays collapsed once the search is gone.
-    expect(screen.queryByTestId("branch-list")).not.toBeInTheDocument();
+    const clearButtons = screen.getAllByRole("button", { name: "清空搜索" });
+    clearButtons.forEach((btn) => fireEvent.click(btn));
+    expect(wtSearch).toHaveValue("");
+    expect(branchSearch).toHaveValue("");
     expect(
       within(screen.getByTestId("worktree-list")).getAllByTestId("worktree-row")
     ).toHaveLength(3);

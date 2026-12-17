@@ -3,6 +3,7 @@ import {
   Archive,
   Download,
   Eye,
+  Loader2,
   RefreshCw,
   Trash2,
   Upload,
@@ -73,13 +74,20 @@ export function RemoteStashPanel({
     setFfOnly(settings.global.pullFfOnly);
   }, [settings.global.pullFfOnly]);
 
+  const [busyOp, setBusyOp] = useState<string | null>(null);
+
   const run = async (kind: OperationKind) => {
-    if (!worktreePath) return;
-    await executeNow({
-      id: crypto.randomUUID(),
-      worktreePath,
-      kind,
-    });
+    if (!worktreePath || busyOp) return;
+    setBusyOp(kind.type);
+    try {
+      await executeNow({
+        id: crypto.randomUUID(),
+        worktreePath,
+        kind,
+      });
+    } finally {
+      setBusyOp(null);
+    }
   };
 
   const toggleStashDiff = async (entry: StashEntry) => {
@@ -105,7 +113,7 @@ export function RemoteStashPanel({
   const stashParsed = useMemo(() => parseUnifiedDiff(stashDiffRaw), [stashDiffRaw]);
 
   const btn =
-    "h-[22px] px-2 rounded-[2px] border border-subtle bg-elevated hover:bg-subtle disabled:opacity-40 disabled:cursor-not-allowed text-[11px] text-ink flex items-center gap-1 cursor-pointer transition";
+    "h-[28px] px-2.5 rounded-[6px] border border-subtle bg-canvas hover:bg-elevated hover:border-strong disabled:opacity-40 disabled:cursor-not-allowed text-[11.5px] font-medium text-ink flex items-center gap-1.5 cursor-pointer transition";
 
   const canSync = !!worktreePath && !!remote;
 
@@ -146,24 +154,34 @@ export function RemoteStashPanel({
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                disabled={!canSync}
+                disabled={!canSync || busyOp !== null}
+                aria-busy={busyOp === "fetch"}
                 title={t("sidebar.fetchTitle")}
                 onClick={() =>
                   void run({ type: "fetch", remote, prune })
                 }
                 className={btn}
               >
-                <RefreshCw className="w-3 h-3" />
+                {busyOp === "fetch" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
                 {t("sidebar.fetch")}
               </button>
               <button
                 type="button"
-                disabled={!canSync}
+                disabled={!canSync || busyOp !== null}
+                aria-busy={busyOp === "pull"}
                 title={t("sidebar.pullTitle")}
                 onClick={() => void run({ type: "pull", remote, ffOnly })}
                 className={btn}
               >
-                <Download className="w-3 h-3" />
+                {busyOp === "pull" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
                 {t("sidebar.pull")}
               </button>
               <label
@@ -181,7 +199,8 @@ export function RemoteStashPanel({
               </label>
               <button
                 type="button"
-                disabled={!canSync || !currentBranch}
+                disabled={!canSync || !currentBranch || busyOp !== null}
+                aria-busy={busyOp === "push"}
                 title={t("sidebar.pushTitle")}
                 onClick={() =>
                   currentBranch &&
@@ -194,7 +213,11 @@ export function RemoteStashPanel({
                 }
                 className={btn}
               >
-                <Upload className="w-3 h-3" />
+                {busyOp === "push" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
                 {t("sidebar.push")}
               </button>
             </div>

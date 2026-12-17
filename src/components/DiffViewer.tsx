@@ -238,7 +238,7 @@ export function DiffViewer() {
       data-testid="diff-viewer"
       className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas"
     >
-      <div className="h-[24px] px-3 border-b border-subtle/60 bg-canvas flex items-center justify-between gap-3 shrink-0">
+      <div className="h-[38px] px-3 border-b border-subtle/70 bg-canvas flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-0.5 text-[11px] text-ink-muted min-w-0">
           {selectedFile ? (
             <>
@@ -283,7 +283,7 @@ export function DiffViewer() {
                     disabled={activeHunk <= 0}
                     aria-label={t("diff.prevHunk")}
                     title={t("diff.prevHunk")}
-                    className="h-[18px] w-[18px] rounded-[2px] flex items-center justify-center text-ink-muted hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer disabled:cursor-default"
+                    className="h-[24px] w-[24px] rounded-[6px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:hover:bg-elevated/60 cursor-pointer disabled:cursor-default transition"
                   >
                     <ChevronUp className="w-3.5 h-3.5" />
                   </button>
@@ -303,7 +303,7 @@ export function DiffViewer() {
                     disabled={activeHunk >= parsed.hunks.length - 1}
                     aria-label={t("diff.nextHunk")}
                     title={t("diff.nextHunk")}
-                    className="h-[18px] w-[18px] rounded-[2px] flex items-center justify-center text-ink-muted hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer disabled:cursor-default"
+                    className="h-[24px] w-[24px] rounded-[6px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:hover:bg-elevated/60 cursor-pointer disabled:cursor-default transition"
                   >
                     <ChevronDown className="w-3.5 h-3.5" />
                   </button>
@@ -311,15 +311,15 @@ export function DiffViewer() {
                 <div className="w-px h-3 bg-subtle mx-0.5" />
               </>
             )}
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center p-0.5 rounded-[7px] bg-elevated/85 border border-subtle">
               <button
                 onClick={() => setFullFile(false)}
                 aria-pressed={!fullFile}
                 title={t("diff.scopeDiffTitle")}
-                className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
+                className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
                   !fullFile
-                    ? "bg-accent text-white"
-                    : "text-ink-muted hover:text-ink hover:bg-elevated"
+                    ? "bg-canvas text-ink shadow-xs font-medium"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
                 {t("diff.scopeDiff")}
@@ -328,24 +328,23 @@ export function DiffViewer() {
                 onClick={() => setFullFile(true)}
                 aria-pressed={fullFile}
                 title={t("diff.scopeFullTitle")}
-                className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
+                className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
                   fullFile
-                    ? "bg-accent text-white"
-                    : "text-ink-muted hover:text-ink hover:bg-elevated"
+                    ? "bg-canvas text-ink shadow-xs font-medium"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
                 {t("diff.scopeFull")}
               </button>
             </div>
-            <div className="w-px h-3 bg-subtle mx-0.5" />
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center p-0.5 rounded-[7px] bg-elevated/85 border border-subtle">
               <button
                 onClick={() => setViewMode("inline")}
                 aria-pressed={viewMode === "inline"}
-                className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
+                className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
                   viewMode === "inline"
-                    ? "bg-accent text-white"
-                    : "text-ink-muted hover:text-ink hover:bg-elevated"
+                    ? "bg-canvas text-ink shadow-xs font-medium"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
                 {t("diff.inline")}
@@ -353,10 +352,10 @@ export function DiffViewer() {
               <button
                 onClick={() => setViewMode("split")}
                 aria-pressed={viewMode === "split"}
-                className={`h-[18px] px-2 rounded-[2px] transition cursor-pointer ${
+                className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
                   viewMode === "split"
-                    ? "bg-accent text-white"
-                    : "text-ink-muted hover:text-ink hover:bg-elevated"
+                    ? "bg-canvas text-ink shadow-xs font-medium"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
                 {t("diff.sideBySide")}

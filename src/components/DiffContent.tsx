@@ -67,14 +67,14 @@ export function DiffContent({
       <div
         ref={contentRef}
         data-testid="diff-overview-content"
-        className="font-mono text-[12px] leading-[19px]"
+        className="font-mono text-[12px] leading-[20px] tabular-nums"
       >
         {parsed.hunks.map((hunk, hi) => (
           <div key={hi}>
             <div
               data-diff-hunk={hi}
               data-source-line={hunk.newStart - 0.5}
-              className="diff-line-hunk px-3 py-0.5 border-y border-subtle/60 bg-surface/50 whitespace-pre text-[11px]"
+              className="diff-line-hunk px-3 py-1 border-y border-subtle/60 whitespace-pre text-[11px]"
             >
               {hunk.header}
             </div>
