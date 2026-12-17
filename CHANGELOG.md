@@ -24,6 +24,10 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+_Nothing recorded yet._
+
+## [0.1.7] - 2026-12-17
+
 ### Added
 
 - **Bulk staging actions**: the Changes panel header gains stage-all, unstage-all
@@ -171,7 +175,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/encyc/JustGit/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/encyc/JustGit/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/encyc/JustGit/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/encyc/JustGit/compare/v0.1.3...v0.1.4

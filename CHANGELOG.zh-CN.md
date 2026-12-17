@@ -21,6 +21,10 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+_暂无记录。_
+
+## [0.1.7] - 2026-12-17
+
 ### 新增
 
 - **批量暂存操作**：更改面板标题栏新增「全部暂存 / 全部取消暂存 / 全部放弃更改」。
@@ -141,7 +145,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/encyc/JustGit/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/encyc/JustGit/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/encyc/JustGit/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/encyc/JustGit/compare/v0.1.3...v0.1.4
