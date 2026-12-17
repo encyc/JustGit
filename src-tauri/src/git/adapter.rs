@@ -90,6 +90,8 @@ pub struct WorktreeInfo {
     pub branch: Option<String>,
     pub is_main: bool,
     pub is_bare: bool,
+    /// Locked against prune and move (`worktree lock`).
+    pub locked: bool,
     pub is_dirty: bool,
     pub dirty_count: usize,
     /// Committer date of the worktree's HEAD commit, in unix seconds; 0 when
@@ -194,6 +196,14 @@ pub struct StashEntry {
 pub struct ConfigEntry {
     pub key: String,
     pub value: String,
+}
+
+/// One remote's name and its fetch URL.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteUrlEntry {
+    pub name: String,
+    pub url: String,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -671,12 +681,14 @@ impl GitAdapter {
         let mut cur_head = String::new();
         let mut cur_branch: Option<String> = None;
         let mut cur_bare = false;
+        let mut cur_locked = false;
 
         let flush = |worktrees: &mut Vec<WorktreeInfo>,
                      cur_path: &mut Option<PathBuf>,
                      cur_head: &mut String,
                      cur_branch: &mut Option<String>,
-                     cur_bare: &mut bool| {
+                     cur_bare: &mut bool,
+                     cur_locked: &mut bool| {
             if let Some(path) = cur_path.take() {
                 let is_main = worktrees.is_empty();
                 worktrees.push(WorktreeInfo {
@@ -685,6 +697,7 @@ impl GitAdapter {
                     branch: cur_branch.take(),
                     is_main,
                     is_bare: *cur_bare,
+                    locked: std::mem::take(cur_locked),
                     is_dirty: false,
                     dirty_count: 0,
                     committed_at: 0,
@@ -695,7 +708,7 @@ impl GitAdapter {
 
         for line in out.stdout.lines() {
             if line.trim().is_empty() {
-                flush(&mut worktrees, &mut cur_path, &mut cur_head, &mut cur_branch, &mut cur_bare);
+                flush(&mut worktrees, &mut cur_path, &mut cur_head, &mut cur_branch, &mut cur_bare, &mut cur_locked);
             } else if let Some(p) = line.strip_prefix("worktree ") {
                 let path = PathBuf::from(p);
                 cur_path = Some(std::fs::canonicalize(&path).unwrap_or(path));
@@ -705,9 +718,11 @@ impl GitAdapter {
                 cur_branch = Some(b.strip_prefix("refs/heads/").unwrap_or(b).to_string());
             } else if line == "bare" {
                 cur_bare = true;
+            } else if line == "locked" || line.starts_with("locked ") {
+                cur_locked = true;
             }
         }
-        flush(&mut worktrees, &mut cur_path, &mut cur_head, &mut cur_branch, &mut cur_bare);
+        flush(&mut worktrees, &mut cur_path, &mut cur_head, &mut cur_branch, &mut cur_bare, &mut cur_locked);
         Ok(worktrees)
     }
 
@@ -1139,6 +1154,62 @@ impl GitAdapter {
             .filter(|s| !s.is_empty())
             .map(ToString::to_string)
             .collect())
+    }
+
+    /// Each remote's fetch URL, one entry per remote in `git remote -v` order.
+    pub fn list_remote_urls(&self, repo_path: &Path) -> Result<Vec<RemoteUrlEntry>, GitError> {
+        let out = self.run_allow_exit(repo_path, &["remote", "-v"], &[])?;
+        if out.code != 0 {
+            return Ok(Vec::new());
+        }
+        let mut entries = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for line in out.stdout.lines() {
+            // "name<TAB>url (fetch)" / "(push)" — keep the fetch row only.
+            let Some((name, rest)) = line.split_once('\t') else {
+                continue;
+            };
+            let Some(url) = rest.strip_suffix(" (fetch)") else {
+                continue;
+            };
+            if seen.insert(name.to_string()) {
+                entries.push(RemoteUrlEntry {
+                    name: name.to_string(),
+                    url: url.to_string(),
+                });
+            }
+        }
+        Ok(entries)
+    }
+
+    /// The most recent distinct full commit messages, newest first — what the
+    /// commit box offers for reuse. Blank bodies are skipped.
+    pub fn recent_commit_messages(
+        &self,
+        repo_path: &Path,
+        limit: usize,
+    ) -> Result<Vec<String>, GitError> {
+        let out = self.run_allow_exit(
+            repo_path,
+            &["log", "-n", "50", "--format=%B", "-z"],
+            &[],
+        )?;
+        if out.code != 0 {
+            return Ok(Vec::new());
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        let mut messages = Vec::new();
+        for raw in out.stdout.split('\0') {
+            let message = raw.trim_end_matches('\n').trim().to_string();
+            if message.is_empty() || !seen.insert(message.clone()) {
+                continue;
+            }
+            messages.push(message);
+            if messages.len() >= limit {
+                break;
+            }
+        }
+        Ok(messages)
     }
 
     /// The repository's local config as key/value pairs, in file order. A key

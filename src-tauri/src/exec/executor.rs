@@ -619,6 +619,120 @@ impl PlanExecutor {
                     }
                     Ok(())
                 }
+                UndoKind::RemoteAdd => {
+                    if let Some(ref name) = rec.created_branch {
+                        self.run_logged(
+                            repo_path,
+                            "rollback",
+                            msg("exec.log.rollbackRemoteAdd").param("name", name),
+                            &["remote", "remove", name.as_str()],
+                            &[],
+                            false,
+                        )?;
+                    }
+                    Ok(())
+                }
+                UndoKind::RemoteSetUrl => {
+                    if let (Some(ref name), Some(ref url)) =
+                        (&rec.created_branch, &rec.previous_branch)
+                    {
+                        self.run_logged(
+                            repo_path,
+                            "rollback",
+                            msg("exec.log.rollbackRemoteSetUrl")
+                                .param("name", name)
+                                .param("url", url),
+                            &["remote", "set-url", name.as_str(), url.as_str()],
+                            &[],
+                            false,
+                        )?;
+                    }
+                    Ok(())
+                }
+                UndoKind::RemoteRename => {
+                    if let (Some(ref to), Some(ref from)) =
+                        (&rec.created_branch, &rec.previous_branch)
+                    {
+                        self.run_logged(
+                            repo_path,
+                            "rollback",
+                            msg("exec.log.rollbackRemoteRename")
+                                .param("to", to)
+                                .param("from", from),
+                            &["remote", "rename", to.as_str(), from.as_str()],
+                            &[],
+                            false,
+                        )?;
+                    }
+                    Ok(())
+                }
+                UndoKind::RemoteDelete => Ok(()),
+                UndoKind::CheckoutCommit => {
+                    match &rec.previous_branch {
+                        Some(ref prev) => {
+                            self.run_logged(
+                                &rec.worktree_path,
+                                "rollback",
+                                msg("exec.log.rollbackSwitch"),
+                                &["switch", prev.as_str()],
+                                &[],
+                                false,
+                            )?;
+                        }
+                        None => {
+                            // The step started from a detached HEAD; detach
+                            // back at it.
+                            if let Some(ref head) = rec.pre_head {
+                                self.run_logged(
+                                    &rec.worktree_path,
+                                    "rollback",
+                                    msg("exec.log.rollbackDetach"),
+                                    &["switch", "--detach", head.as_str()],
+                                    &[],
+                                    false,
+                                )?;
+                            }
+                        }
+                    }
+                    Ok(())
+                }
+                UndoKind::WorktreeLock => {
+                    // A successful step implies the worktree was in the
+                    // opposite state, so run the other command.
+                    let reverse = match rec.previous_branch.as_deref() {
+                        Some("lock") => "unlock",
+                        _ => "lock",
+                    };
+                    if let Some(ref wt_path) = rec.created_worktree {
+                        self.run_logged(
+                            repo_path,
+                            "rollback",
+                            msg("exec.log.rollbackWorktreeLock")
+                                .param("path", wt_path.display()),
+                            &["worktree", reverse, wt_path.to_str().unwrap_or("")],
+                            &[],
+                            true,
+                        )?;
+                    }
+                    Ok(())
+                }
+                UndoKind::WorktreeMove => {
+                    if let (Some(ref to), Some(ref from)) =
+                        (&rec.created_worktree, &rec.previous_branch)
+                    {
+                        self.run_logged(
+                            repo_path,
+                            "rollback",
+                            msg("exec.log.rollbackWorktreeMove")
+                                .param("to", to.display())
+                                .param("from", from),
+                            &["worktree", "move", to.to_str().unwrap_or(""), from.as_str()],
+                            &[],
+                            false,
+                        )?;
+                    }
+                    Ok(())
+                }
             };
 
             if let Err(e) = res {
@@ -1660,6 +1774,204 @@ impl PlanExecutor {
                     previous_branch: previous,
                     created_branch: Some(key.clone()),
                     created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::RemoteAdd { name, url } => {
+                ensure_ref_name(name).map_err(ExecError::Git)?;
+                if url.trim().is_empty() {
+                    return Err(ExecError::Git(GitError::ParseError(
+                        "empty remote url".into(),
+                    )));
+                }
+                self.run_logged(
+                    repo_path,
+                    "remoteAdd",
+                    msg("exec.log.remoteAdd").param("name", name),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::RemoteAdd,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: Some(name.clone()),
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::RemoteSetUrl { name, url } => {
+                ensure_ref_name(name).map_err(ExecError::Git)?;
+                if url.trim().is_empty() {
+                    return Err(ExecError::Git(GitError::ParseError(
+                        "empty remote url".into(),
+                    )));
+                }
+                // The rollback restores the URL the remote had before.
+                let previous = self
+                    .adapter
+                    .run_allow_exit(repo_path, &["remote", "get-url", name.as_str()], &[])
+                    .ok()
+                    .filter(|o| o.code == 0)
+                    .map(|o| o.stdout.trim().to_string())
+                    .filter(|u| !u.is_empty());
+                self.run_logged(
+                    repo_path,
+                    "remoteSetUrl",
+                    msg("exec.log.remoteSetUrl")
+                        .param("name", name)
+                        .param("url", url),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::RemoteSetUrl,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: previous,
+                    created_branch: Some(name.clone()),
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::RemoteRename { from, to } => {
+                ensure_ref_name(from).map_err(ExecError::Git)?;
+                ensure_ref_name(to).map_err(ExecError::Git)?;
+                self.run_logged(
+                    repo_path,
+                    "remoteRename",
+                    msg("exec.log.remoteRename")
+                        .param("from", from)
+                        .param("to", to),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::RemoteRename,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: Some(from.clone()),
+                    created_branch: Some(to.clone()),
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::RemoteDelete { name } => {
+                ensure_ref_name(name).map_err(ExecError::Git)?;
+                // Deleting a remote cannot be undone generically: no record.
+                self.run_logged(
+                    repo_path,
+                    "remoteDelete",
+                    msg("exec.log.remoteDelete").param("name", name),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::CheckoutCommit { hash } => {
+                if ensure_oid(hash).is_err() {
+                    return Err(ExecError::InvalidCommit(hash.clone()));
+                }
+                let prev = self.adapter.status(&op.worktree_path)?.branch;
+                let pre_head = self.current_head(&op.worktree_path);
+                self.run_logged(
+                    &op.worktree_path,
+                    "checkoutCommit",
+                    msg("exec.log.checkoutCommit")
+                        .param("hash", &hash.chars().take(7).collect::<String>()),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::CheckoutCommit,
+                    pre_head,
+                    target_branch: None,
+                    previous_branch: prev,
+                    created_branch: None,
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::WorktreeLock { path, locked } => {
+                self.run_logged(
+                    repo_path,
+                    "worktreeLock",
+                    msg(if *locked {
+                        "exec.log.worktreeLock"
+                    } else {
+                        "exec.log.worktreeUnlock"
+                    })
+                    .param("path", path.display()),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                // The direction the step ran in is what the rollback mirrors.
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::WorktreeLock,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: Some(if *locked { "lock" } else { "unlock" }.into()),
+                    created_branch: None,
+                    created_worktree: Some(path.clone()),
+                    reset_mode: None,
+                    stash_oid: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::WorktreeMove { from, to } => {
+                if to.exists() {
+                    return Err(ExecError::Git(GitError::CommandFailed {
+                        code: 1,
+                        stderr: format!("destination {} already exists", to.display()),
+                        stdout: String::new(),
+                    }));
+                }
+                self.run_logged(
+                    repo_path,
+                    "worktreeMove",
+                    msg("exec.log.worktreeMove")
+                        .param("from", from.display())
+                        .param("to", to.display()),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::WorktreeMove,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: Some(from.to_string_lossy().to_string()),
+                    created_branch: None,
+                    created_worktree: Some(to.clone()),
                     reset_mode: None,
                     stash_oid: None,
                 });
@@ -3903,5 +4215,193 @@ mod tests {
         assert_eq!(adapter.list_stashes(&dir).unwrap().len(), 1);
         let content = std::fs::read_to_string(dir.join("a.txt")).unwrap();
         assert_eq!(content, "a1\n", "the worktree is clean again");
+    }
+
+    fn fixture_repo(tmp: &TempDir) -> (std::path::PathBuf, GitAdapter, PlanExecutor, SimulationEngine) {
+        let dir = tmp.path().join("repo");
+        let journal_dir = tmp.path().join("journals");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        adapter.run(&dir, &["add", "."], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        (dir, adapter, executor, sim)
+    }
+
+    #[tokio::test]
+    async fn remote_add_set_url_rename_and_their_rollbacks_round_trip() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+
+        // add → rollback removes it
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "r1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::RemoteAdd {
+                        name: "upstream".into(),
+                        url: "https://example.com/x.git".into(),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(adapter.list_remotes(&dir).unwrap().contains(&"upstream".to_string()));
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        assert!(!adapter.list_remotes(&dir).unwrap().contains(&"upstream".to_string()));
+
+        // set-url → rollback restores the old URL
+        adapter
+            .run(&dir, &["remote", "add", "origin", "https://old.example.com/x.git"], &[])
+            .unwrap();
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "r2".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::RemoteSetUrl {
+                        name: "origin".into(),
+                        url: "https://new.example.com/x.git".into(),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            adapter
+                .run(&dir, &["remote", "get-url", "origin"], &[])
+                .unwrap()
+                .stdout
+                .trim(),
+            "https://new.example.com/x.git"
+        );
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(
+            adapter
+                .run(&dir, &["remote", "get-url", "origin"], &[])
+                .unwrap()
+                .stdout
+                .trim(),
+            "https://old.example.com/x.git"
+        );
+
+        // rename → rollback renames back
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "r3".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::RemoteRename {
+                        from: "origin".into(),
+                        to: "upstream".into(),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert!(adapter.list_remotes(&dir).unwrap().contains(&"upstream".to_string()));
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        let remotes = adapter.list_remotes(&dir).unwrap();
+        assert!(remotes.contains(&"origin".to_string()) && !remotes.contains(&"upstream".to_string()));
+    }
+
+    #[tokio::test]
+    async fn checkout_commit_detaches_and_rollback_returns_to_the_branch() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        std::fs::write(dir.join("a.txt"), "a2\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "second"], &[]).unwrap();
+        let first = adapter
+            .run(&dir, &["rev-parse", "HEAD~1"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "d1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::CheckoutCommit {
+                        hash: first.clone(),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert_eq!(adapter.status(&dir).unwrap().branch, None);
+        assert_eq!(
+            adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim(),
+            first
+        );
+
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(adapter.status(&dir).unwrap().branch.as_deref(), Some("main"));
+        assert_ne!(
+            adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim(),
+            first
+        );
+    }
+
+    #[tokio::test]
+    async fn worktree_move_relocates_and_rollback_moves_it_back() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        let wt = dir.join(".worktrees/wt");
+        adapter
+            .run(&dir, &["worktree", "add", "-b", "feat/wt", wt.to_str().unwrap()], &[])
+            .unwrap();
+        let moved = dir.join(".worktrees/wt-moved");
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "m1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::WorktreeMove {
+                        from: wt.clone(),
+                        to: moved.clone(),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(!wt.exists() && moved.exists());
+        assert_eq!(
+            adapter
+                .status(&moved)
+                .unwrap()
+                .branch
+                .as_deref(),
+            Some("feat/wt")
+        );
+
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        assert!(wt.exists() && !moved.exists());
     }
 }

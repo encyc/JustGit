@@ -23,6 +23,8 @@ vi.mock("../api/tauri", () => ({
   continuePlan: vi.fn(),
   abortCurrentStep: vi.fn(),
   rollbackWholePlan: vi.fn(),
+  fetchRemoteUrls: vi.fn(async () => []),
+  fetchRecentCommitMessages: vi.fn(async () => []),
   queryCliLogs: vi.fn(),
   pickRepositoryFolder: vi.fn(),
 }));

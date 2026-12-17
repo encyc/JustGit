@@ -184,6 +184,47 @@ pub enum OperationKind {
         key: String,
         value: Option<String>,
     },
+    /// Register a new remote with its fetch URL. The rollback removes it.
+    RemoteAdd {
+        name: String,
+        url: String,
+    },
+    /// Point an existing remote at a new URL. The rollback restores the old
+    /// URL.
+    RemoteSetUrl {
+        name: String,
+        url: String,
+    },
+    /// Rename a remote locally. The rollback renames it back.
+    RemoteRename {
+        from: String,
+        to: String,
+    },
+    /// Delete a remote and its remote-tracking refs. There is no generic
+    /// undo: re-adding the URL does not bring the fetched refs back until a
+    /// fetch runs.
+    RemoteDelete {
+        name: String,
+    },
+    /// Check out one commit as detached HEAD
+    /// (`git switch --detach <hash>`). The rollback returns to the branch —
+    /// or to the previous detached HEAD when there was no branch.
+    CheckoutCommit {
+        hash: String,
+    },
+    /// Lock or unlock a worktree against pruning and moves.
+    /// A successful step implies the worktree was in the opposite state, so
+    /// the rollback runs the other command.
+    WorktreeLock {
+        path: PathBuf,
+        locked: bool,
+    },
+    /// Move a worktree directory (`git worktree move`). The rollback moves it
+    /// back.
+    WorktreeMove {
+        from: PathBuf,
+        to: PathBuf,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

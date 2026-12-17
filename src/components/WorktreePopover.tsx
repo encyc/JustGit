@@ -28,11 +28,13 @@ function abbreviatePath(path: string): string {
 export interface WorktreePopoverProps {
   onOpenWorktreeAdd?: (branch?: string) => void;
   onOpenMerge?: (sourceBranch?: string, targetBranch?: string) => void;
+  onOpenWorktreeMove?: (path: string) => void;
 }
 
 export function WorktreePopover({
   onOpenWorktreeAdd,
   onOpenMerge,
+  onOpenWorktreeMove,
 }: WorktreePopoverProps) {
   const { snapshot, activeWorktreePath, setActiveWorktree, addOperation } =
     useJustGitStore();
@@ -247,6 +249,35 @@ export function WorktreePopover({
                       });
                     }
                     items.push(
+                      {
+                        id: "worktree-lock",
+                        label: wt.locked
+                          ? t("menu.worktree.unlock")
+                          : t("menu.worktree.lock"),
+                        disabled: !activeWorktreePath,
+                        onSelect: () => {
+                          if (!activeWorktreePath) return;
+                          addOperation({
+                            id: crypto.randomUUID(),
+                            worktreePath: activeWorktreePath,
+                            kind: {
+                              type: "worktreeLock",
+                              path: wt.path,
+                              locked: !wt.locked,
+                            },
+                          });
+                          setOpen(false);
+                        },
+                      },
+                      {
+                        id: "worktree-move",
+                        label: t("menu.worktree.move"),
+                        disabled: !activeWorktreePath || wt.isMain,
+                        onSelect: () => {
+                          setOpen(false);
+                          onOpenWorktreeMove?.(wt.path);
+                        },
+                      },
                       {
                         id: "copy-path",
                         label: t("menu.copyPath"),

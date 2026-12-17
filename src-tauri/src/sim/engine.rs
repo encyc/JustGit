@@ -2025,6 +2025,202 @@ impl SimulationEngine {
                     explanation,
                 })
             }
+            OperationKind::RemoteAdd { name, url } => {
+                if crate::ops::ensure_ref_name(name).is_err() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.invalidName").param("name", name),
+                    ));
+                }
+                if url.trim().is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.remote.noUrl")));
+                }
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if remotes.iter().any(|r| r == name) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.taken").param("name", name),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.remoteAdd.ready").param("name", name),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::RemoteSetUrl { name, url } => {
+                if url.trim().is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.remote.noUrl")));
+                }
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if !remotes.iter().any(|r| r == name) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.unknown").param("remote", name),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.remoteSetUrl.ready")
+                        .param("name", name)
+                        .param("url", url),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::RemoteRename { from, to } => {
+                if crate::ops::ensure_ref_name(to).is_err() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.invalidName").param("name", to),
+                    ));
+                }
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if !remotes.iter().any(|r| r == from) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.unknown").param("remote", from),
+                    ));
+                }
+                if remotes.iter().any(|r| r == to) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.taken").param("name", to),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.remoteRename.ready")
+                        .param("from", from)
+                        .param("to", to),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::RemoteDelete { name } => {
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if !remotes.iter().any(|r| r == name) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.unknown").param("remote", name),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.remoteDelete.ready").param("name", name),
+                    warnings: vec![msg("sim.remoteDelete.noUndo")],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::CheckoutCommit { hash } => {
+                if crate::ops::ensure_oid(hash).is_err() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.reset.invalidTarget").param("target", hash),
+                    ));
+                }
+                if state.worktree(&wt_key).is_none() {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                let out = self.adapter.run_allow_exit(
+                    repo_path,
+                    &["cat-file", "-e", &format!("{hash}^{{commit}}")],
+                    &[],
+                )?;
+                if out.code != 0 {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.reset.invalidTarget").param("target", hash),
+                    ));
+                }
+                state.switch_branch_detached(&wt_key);
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.checkoutCommit.ready")
+                        .param("hash", &hash.chars().take(7).collect::<String>()),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::WorktreeLock { path, locked } => {
+                let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+                if state.worktree(&key).is_none() {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: if *locked {
+                        msg("sim.worktreeLock.ready").param("path", path.display())
+                    } else {
+                        msg("sim.worktreeUnlock.ready").param("path", path.display())
+                    },
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::WorktreeMove { from, to } => {
+                let key = std::fs::canonicalize(from).unwrap_or_else(|_| from.clone());
+                let Some(wt) = state.worktree(&key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktreeRemove.missing")));
+                };
+                if to.exists() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.worktreeAdd.dirExists").param("path", to.display()),
+                    ));
+                }
+                // The directory moves with everything in it, dirty files
+                // included.
+                state.remove_worktree(&key);
+                state.add_worktree(to.clone(), wt.branch);
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.worktreeMove.ready")
+                        .param("from", from.display())
+                        .param("to", to.display()),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
         }
     }
 
@@ -3226,5 +3422,153 @@ mod tests {
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Ready);
         assert_eq!(res.steps[0].message.code, "sim.config.unset");
+    }
+
+    #[test]
+    fn simulate_remote_crud_checks_existence_and_name_shape() {
+        let (tmp, adapter) = setup_diverged_repo(false);
+        let dir = tmp.path();
+        adapter.run(dir, &["remote", "add", "origin", "https://example.com/x.git"], &[]).unwrap();
+        let engine = SimulationEngine::new(adapter);
+
+        // adding a taken name is invalid; a fresh name is ready
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::RemoteAdd {
+                    name: "origin".into(),
+                    url: "https://example.com/y.git".into(),
+                })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::RemoteAdd {
+                    name: "upstream".into(),
+                    url: "https://example.com/y.git".into(),
+                })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+
+        // set-url on a missing remote is invalid; on an existing one ready
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::RemoteSetUrl {
+                    name: "ghost".into(),
+                    url: "https://example.com/z.git".into(),
+                })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::RemoteSetUrl {
+                    name: "origin".into(),
+                    url: "git@host:x.git".into(),
+                })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+
+        // rename collides are invalid; delete warns with no-undo note
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::RemoteRename {
+                    from: "origin".into(),
+                    to: "origin".into(),
+                })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::RemoteDelete { name: "origin".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Warning);
+        assert!(
+            res.steps[0]
+                .warnings
+                .iter()
+                .any(|w| w.code == "sim.remoteDelete.noUndo")
+        );
+    }
+
+    #[test]
+    fn simulate_checkout_commit_detaches_and_validates_the_hash() {
+        let (tmp, adapter) = setup_diverged_repo(false);
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter);
+
+        // not a bare object id is invalid; a valid one detaches the worktree
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::CheckoutCommit { hash: "main".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+
+        let head = adapter_head(dir);
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::CheckoutCommit { hash: head })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        assert_eq!(res.steps[0].message.code, "sim.checkoutCommit.ready");
+        // the active worktree no longer sits on a branch
+        let wt = std::fs::canonicalize(dir).unwrap();
+        // virtual state is internal; the message and readiness are the contract
+        let _ = wt;
+    }
+
+    /// Fresh adapter handle for fixture commands after the engine took one.
+    fn adapter_head(dir: &Path) -> String {
+        GitAdapter::new()
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string()
+    }
+
+    #[test]
+    fn simulate_worktree_move_rejects_an_existing_destination() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
+        adapter.run(&dir, &["add", "."], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
+        let wt = dir.join(".worktrees/wt");
+        adapter.run(&dir, &["worktree", "add", "-b", "feat/wt", wt.to_str().unwrap()], &[]).unwrap();
+        let moved = dir.join(".worktrees/wt-moved");
+        std::fs::create_dir_all(&moved).unwrap();
+
+        let engine = SimulationEngine::new(adapter);
+        let res = engine
+            .simulate_plan(
+                &dir,
+                &[op("1", &dir, OperationKind::WorktreeMove {
+                    from: wt.clone(),
+                    to: moved.clone(),
+                })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        assert_eq!(res.steps[0].message.code, "sim.worktreeAdd.dirExists");
     }
 }

@@ -613,6 +613,95 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 commands: vec![spec(&argv[0], msg("cli.configSet.summary"), flags)],
             }
         }
+        OperationKind::RemoteAdd { name, url } => OperationExplanation {
+            title: msg("cli.remoteAdd.title")
+                .param("name", name)
+                .param("url", url),
+            consequence: msg("cli.remoteAdd.consequence")
+                .param("name", name)
+                .param("url", url),
+            reversibility: Reversibility::Safe,
+            commands: vec![spec(&argv[0], msg("cli.remoteAdd.summary"), vec![])],
+        },
+        OperationKind::RemoteSetUrl { name, url } => OperationExplanation {
+            title: msg("cli.remoteSetUrl.title")
+                .param("name", name)
+                .param("url", url),
+            consequence: msg("cli.remoteSetUrl.consequence")
+                .param("name", name)
+                .param("url", url),
+            reversibility: Reversibility::Safe,
+            commands: vec![spec(&argv[0], msg("cli.remoteSetUrl.summary"), vec![])],
+        },
+        OperationKind::RemoteRename { from, to } => OperationExplanation {
+            title: msg("cli.remoteRename.title")
+                .param("from", from)
+                .param("to", to),
+            consequence: msg("cli.remoteRename.consequence")
+                .param("from", from)
+                .param("to", to),
+            reversibility: Reversibility::Safe,
+            commands: vec![spec(&argv[0], msg("cli.remoteRename.summary"), vec![])],
+        },
+        OperationKind::RemoteDelete { name } => OperationExplanation {
+            title: msg("cli.remoteDelete.title").param("name", name),
+            consequence: msg("cli.remoteDelete.consequence").param("name", name),
+            reversibility: Reversibility::Destructive,
+            commands: vec![spec(&argv[0], msg("cli.remoteDelete.summary"), vec![])],
+        },
+        OperationKind::CheckoutCommit { hash } => OperationExplanation {
+            title: msg("cli.checkoutCommit.title")
+                .param("hash", &hash.chars().take(7).collect::<String>()),
+            consequence: msg("cli.checkoutCommit.consequence")
+                .param("hash", &hash.chars().take(7).collect::<String>()),
+            reversibility: Reversibility::Safe,
+            commands: vec![spec(
+                &argv[0],
+                msg("cli.checkoutCommit.summary"),
+                vec![flag("--detach", msg("cli.checkoutCommit.flagDetach"))],
+            )],
+        },
+        OperationKind::WorktreeLock { path, locked } => {
+            let (title, consequence, summary, flag_name) = if *locked {
+                (
+                    msg("cli.worktreeLock.title").param("path", path.display()),
+                    msg("cli.worktreeLock.consequence").param("path", path.display()),
+                    msg("cli.worktreeLock.summary"),
+                    "lock",
+                )
+            } else {
+                (
+                    msg("cli.worktreeUnlock.title").param("path", path.display()),
+                    msg("cli.worktreeUnlock.consequence").param("path", path.display()),
+                    msg("cli.worktreeUnlock.summary"),
+                    "unlock",
+                )
+            };
+            OperationExplanation {
+                title,
+                consequence,
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(
+                    &argv[0],
+                    summary,
+                    vec![flag(flag_name, msg(if *locked {
+                        "cli.worktreeLock.flag"
+                    } else {
+                        "cli.worktreeUnlock.flag"
+                    }))],
+                )],
+            }
+        }
+        OperationKind::WorktreeMove { from, to } => OperationExplanation {
+            title: msg("cli.worktreeMove.title")
+                .param("from", from.display())
+                .param("to", to.display()),
+            consequence: msg("cli.worktreeMove.consequence")
+                .param("from", from.display())
+                .param("to", to.display()),
+            reversibility: Reversibility::Safe,
+            commands: vec![spec(&argv[0], msg("cli.worktreeMove.summary"), vec![])],
+        },
     }
 }
 
@@ -914,6 +1003,36 @@ mod tests {
             OperationKind::ConfigSet {
                 key: "user.name".into(),
                 value: None,
+            },
+            OperationKind::RemoteAdd {
+                name: "upstream".into(),
+                url: "https://example.com/x.git".into(),
+            },
+            OperationKind::RemoteSetUrl {
+                name: "origin".into(),
+                url: "git@host:x.git".into(),
+            },
+            OperationKind::RemoteRename {
+                from: "origin".into(),
+                to: "upstream".into(),
+            },
+            OperationKind::RemoteDelete {
+                name: "origin".into(),
+            },
+            OperationKind::CheckoutCommit {
+                hash: "aaa1111".into(),
+            },
+            OperationKind::WorktreeLock {
+                path: PathBuf::from("/repo/.worktrees/wt"),
+                locked: true,
+            },
+            OperationKind::WorktreeLock {
+                path: PathBuf::from("/repo/.worktrees/wt"),
+                locked: false,
+            },
+            OperationKind::WorktreeMove {
+                from: PathBuf::from("/repo/.worktrees/wt"),
+                to: PathBuf::from("/repo/.worktrees/wt2"),
             },
         ];
         for kind in samples {
