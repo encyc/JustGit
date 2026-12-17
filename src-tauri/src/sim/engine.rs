@@ -2,7 +2,7 @@ use crate::cherrypick::{first_parent_gap, mainline_base, resolve_commits, suppor
 use crate::cli_explain::explain_operation;
 use crate::git::{GitAdapter, GitError};
 use crate::i18n::{msg, Message};
-use crate::models::{GitOperation, MergeStrategy, OperationExplanation, OperationKind};
+use crate::models::{GitOperation, MergeStrategy, OperationExplanation, OperationKind, PullMode};
 use crate::ops::squash_commit_message;
 use super::state::{EphemeralOdb, VirtualRepoState, VirtualWorktree};
 use serde::{Deserialize, Serialize};
@@ -745,7 +745,7 @@ impl SimulationEngine {
                 })
             }
 
-            OperationKind::Pull { remote, ff_only } => {
+            OperationKind::Pull { remote, mode } => {
                 let remotes = self.adapter.list_remotes(repo_path)?;
                 if !remotes.iter().any(|r| r == remote) {
                     return Ok(invalid_step(
@@ -757,13 +757,10 @@ impl SimulationEngine {
                 let Some(wt) = state.worktree(&wt_key) else {
                     return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
                 };
-                if *ff_only {
-                    let Some(branch) = wt.branch.clone() else {
-                        return Ok(invalid_step(op, explanation, msg("sim.reset.detached")));
-                    };
+                if let Some(branch) = wt.branch.clone() {
                     let upstream = format!("{remote}/{branch}");
                     // Remote refs are not part of the virtual branch map; the
-                    // real ref decides what a pull would fast-forward to.
+                    // real ref decides what a pull would integrate.
                     let upstream_oid = self
                         .adapter
                         .run_allow_exit(
@@ -787,14 +784,23 @@ impl SimulationEngine {
                                 .param("upstream", upstream),
                         ));
                     };
-                    if local != upstream_oid && !self.is_ancestor(repo_path, &local, &upstream_oid) {
-                        return Ok(invalid_step(
-                            op,
-                            explanation,
-                            msg("sim.pull.diverged")
-                                .param("branch", branch)
-                                .param("upstream", upstream),
-                        ));
+                    match mode {
+                        // a diverged pull is exactly what rebase is for
+                        PullMode::Rebase => {}
+                        PullMode::FfOnly => {
+                            if local != upstream_oid
+                                && !self.is_ancestor(repo_path, &local, &upstream_oid)
+                            {
+                                return Ok(invalid_step(
+                                    op,
+                                    explanation,
+                                    msg("sim.pull.diverged")
+                                        .param("branch", branch)
+                                        .param("upstream", upstream),
+                                ));
+                            }
+                        }
+                        PullMode::Merge => {}
                     }
                 }
                 Ok(StepSimulation {
@@ -802,6 +808,143 @@ impl SimulationEngine {
                     status: StepStatus::Ready,
                     message: msg("sim.remote.pull").param("remote", remote),
                     warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::TagCreate {
+                name,
+                target,
+                message,
+            } => {
+                if crate::ops::ensure_ref_name(name).is_err() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.tag.invalidName").param("name", name),
+                    ));
+                }
+                if state.worktree(&wt_key).is_none() {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                let resolved = self
+                    .adapter
+                    .run_allow_exit(
+                        repo_path,
+                        &["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", target)],
+                        &[],
+                    )
+                    .map(|out| out.code == 0)
+                    .unwrap_or(false);
+                if !resolved {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.reset.invalidTarget").param("target", target),
+                    ));
+                }
+                let taken = self
+                    .adapter
+                    .run_allow_exit(
+                        repo_path,
+                        &["rev-parse", "--verify", "--quiet", &format!("refs/tags/{}", name)],
+                        &[],
+                    )
+                    .map(|out| out.code == 0)
+                    .unwrap_or(false);
+                if taken {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.tag.taken").param("name", name),
+                    ));
+                }
+                let annotated = message
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|m| !m.is_empty())
+                    .is_some();
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: if annotated {
+                        msg("sim.tag.readyAnnotated")
+                            .param("name", name)
+                            .param("target", &target.chars().take(7).collect::<String>())
+                    } else {
+                        msg("sim.tag.readyLightweight")
+                            .param("name", name)
+                            .param("target", &target.chars().take(7).collect::<String>())
+                    },
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::TagDelete { name } => {
+                let exists = self
+                    .adapter
+                    .run_allow_exit(
+                        repo_path,
+                        &["rev-parse", "--verify", "--quiet", &format!("refs/tags/{}", name)],
+                        &[],
+                    )
+                    .map(|out| out.code == 0)
+                    .unwrap_or(false);
+                if !exists {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.tag.missing").param("name", name),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.tag.deleteReady").param("name", name),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::TagPush { remote, tag } => {
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if !remotes.iter().any(|r| r == remote) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.unknown").param("remote", remote),
+                    ));
+                }
+                let exists = self
+                    .adapter
+                    .run_allow_exit(
+                        repo_path,
+                        &["rev-parse", "--verify", "--quiet", &format!("refs/tags/{}", tag)],
+                        &[],
+                    )
+                    .map(|out| out.code == 0)
+                    .unwrap_or(false);
+                if !exists {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.tag.missing").param("name", tag),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.tag.pushReady")
+                        .param("remote", remote)
+                        .param("tag", tag),
+                    warnings: vec![msg("sim.tag.pushPublishes")],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
                     created_commit_hash: None,
@@ -1766,7 +1909,7 @@ fn parse_merge_tree_conflicts(stdout: &str) -> Vec<String> {
 mod tests {
     use super::*;
     use tempfile::TempDir;
-    use crate::models::{GitOperation, MergeStrategy, OperationKind};
+    use crate::models::{GitOperation, MergeStrategy, OperationKind, PullMode};
 
     fn count_objects(objects_dir: &Path) -> usize {
         let mut count = 0;
@@ -2571,7 +2714,7 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Pull { remote: "origin".into(), ff_only: true })],
+                &[op("1", dir, OperationKind::Pull { remote: "origin".into(), mode: PullMode::Rebase })],
             )
             .unwrap();
         assert!(res.can_apply, "{:?}", res.steps[0].message);
@@ -2582,10 +2725,94 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Pull { remote: "origin".into(), ff_only: true })],
+                &[op("1", dir, OperationKind::Pull { remote: "origin".into(), mode: PullMode::FfOnly })],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
         assert!(!res.can_apply);
+
+        // the same divergence is exactly what a rebase pull is for
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::Pull { remote: "origin".into(), mode: PullMode::Rebase })],
+            )
+            .unwrap();
+        assert!(res.can_apply);
+    }
+
+    #[test]
+    fn simulate_tag_create_delete_push_cover_the_guardrails() {
+        let (tmp, adapter, init, _c2, _c3) = setup_linear_repo();
+        let dir = tmp.path();
+        let bare = tmp.path().join("origin.git");
+        adapter
+            .run(dir, &["init", "--bare", "-b", "main", bare.to_str().unwrap()], &[])
+            .unwrap();
+        adapter.run(dir, &["remote", "add", "origin", bare.to_str().unwrap()], &[]).unwrap();
+        adapter.run(dir, &["push", "origin", "main"], &[]).unwrap();
+        let engine = SimulationEngine::new(adapter.clone());
+
+        // taken name
+        adapter.run(dir, &["tag", "v1", "main"], &[]).unwrap();
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::TagCreate {
+                    name: "v1".into(),
+                    target: init.clone(),
+                    message: None,
+                })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+
+        // invalid target
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::TagCreate {
+                    name: "v2".into(),
+                    target: "zzzz9999".into(),
+                    message: None,
+                })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+
+        // delete of an existing tag warns but applies; of a missing one is invalid
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::TagDelete { name: "v1".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Warning);
+        assert!(res.can_apply);
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::TagDelete { name: "nope".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+
+        // push publishes with a note; a missing remote is invalid
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::TagPush { remote: "origin".into(), tag: "v1".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Warning);
+        assert!(res.can_apply);
+        assert!(!res.steps[0].warnings.is_empty());
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::TagPush { remote: "upstream".into(), tag: "v1".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
     }
 }

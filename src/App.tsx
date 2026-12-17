@@ -20,6 +20,7 @@ import {
   BranchCreateModal,
   BranchRenameModal,
   MergeModal,
+  TagModal,
   WorktreeAddModal,
   ResetModal,
 } from "./components/GuidedModals";
@@ -64,6 +65,7 @@ export default function App() {
   const [resetTarget, setResetTarget] = useState<string | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameFrom, setRenameFrom] = useState<string | null>(null);
+  const [tagModalOpen, setTagModalOpen] = useState(false);
   const [fileHistoryPath, setFileHistoryPath] = useState<string | null>(null);
   const [compareRefs, setCompareRefs] = useState<{
     base: string;
@@ -200,6 +202,7 @@ export default function App() {
             onOpenCompare={(base, head) =>
               setCompareRefs({ base, head })
             }
+            onOpenTagCreate={() => setTagModalOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenGithubSettings={() => {
               setSettingsTab("providers");
@@ -439,6 +442,10 @@ export default function App() {
           setWorktreeBranch(null);
         }}
         initialBranch={worktreeBranch}
+      />
+      <TagModal
+        isOpen={tagModalOpen}
+        onClose={() => setTagModalOpen(false)}
       />
       <FileHistoryModal
         isOpen={fileHistoryPath !== null}

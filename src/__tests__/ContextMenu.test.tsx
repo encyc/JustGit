@@ -6,6 +6,7 @@ import { BranchPopover } from "../components/BranchPopover";
 import { RemoteStashPanel } from "../components/RemoteStashPanel";
 import { GitGraph } from "../components/GitGraph";
 import { ChangesSection } from "../components/ChangesSection";
+import { TagsSection } from "../components/TagsSection";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
@@ -22,6 +23,7 @@ vi.mock("../api/tauri", () => ({
   fetchCommitFiles: vi.fn(),
   searchCommits: vi.fn(),
   cloneRepository: vi.fn(),
+  listTags: vi.fn(),
   fetchFileHistory: vi.fn(),
   fetchBlame: vi.fn(),
   fetchReflog: vi.fn(),
@@ -476,5 +478,43 @@ describe("Right-click context menus", () => {
     expect(onOpenBranchCreate).toHaveBeenCalledWith(
       "aaa1111aaa1111aaa1111aaa1111aaa1111aaa1111"
     );
+  });
+
+  it("renders tags and queues their push and confirmed deletion", () => {
+    const snap = makeSnapshot();
+    snap.tags = [
+      { name: "v1", oid: "ddd4444", annotated: true, targetOid: "aaa1111" },
+    ];
+    snap.remotes = ["origin"];
+    useJustGitStore.setState({ snapshot: snap });
+    render(<TagsSection />);
+
+    expect(screen.getByText("v1")).toBeInTheDocument();
+
+    // push queues against the first remote
+    fireEvent.contextMenu(screen.getByText("v1"));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "推送此 Tag（加入计划）" })
+    );
+    let queue = useJustGitStore.getState().planQueue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].kind).toEqual({
+      type: "tagPush",
+      remote: "origin",
+      tag: "v1",
+    });
+
+    // deletion asks for confirmation first
+    fireEvent.contextMenu(screen.getByText("v1"));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "删除此 Tag（加入计划）" })
+    );
+    expect(screen.getByText("删除标签 v1？")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("confirm-tag-delete"));
+    queue = useJustGitStore.getState().planQueue;
+    expect(queue[queue.length - 1].kind).toEqual({
+      type: "tagDelete",
+      name: "v1",
+    });
   });
 });

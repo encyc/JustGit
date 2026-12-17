@@ -171,21 +171,34 @@ describe("RemoteStashPanel", () => {
     });
     render(<RemoteStashPanel />);
 
-    // defaults off
+    // defaults to merge
     fireEvent.click(screen.getByRole("button", { name: "Pull" }));
     await waitFor(() =>
       expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
         "/repo",
-        [expect.objectContaining({ kind: expect.objectContaining({ type: "pull", ffOnly: false }) })]
+        [expect.objectContaining({ kind: expect.objectContaining({ type: "pull", mode: "merge" }) })]
       )
     );
 
-    fireEvent.click(screen.getByTestId("pull-ff-only"));
+    fireEvent.change(screen.getByTestId("pull-mode-select"), {
+      target: { value: "ffOnly" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Pull" }));
     await waitFor(() =>
       expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
         "/repo",
-        [expect.objectContaining({ kind: expect.objectContaining({ type: "pull", ffOnly: true }) })]
+        [expect.objectContaining({ kind: expect.objectContaining({ type: "pull", mode: "ffOnly" }) })]
+      )
+    );
+
+    fireEvent.change(screen.getByTestId("pull-mode-select"), {
+      target: { value: "rebase" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
+        "/repo",
+        [expect.objectContaining({ kind: expect.objectContaining({ type: "pull", mode: "rebase" }) })]
       )
     );
   });

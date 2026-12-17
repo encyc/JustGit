@@ -21,8 +21,10 @@ import { WorktreePopover } from "./WorktreePopover";
 import { BranchPopover, type BranchPopoverProps } from "./BranchPopover";
 import { PrListSection } from "./pr/PrListSection";
 import { RemoteStashPanel } from "./RemoteStashPanel";
+import { TagsSection } from "./TagsSection";
 
 export interface TopContextBarProps extends BranchPopoverProps {
+  onOpenTagCreate?: () => void;
   onOpenSettings?: () => void;
   onOpenGithubSettings?: () => void;
 }
@@ -34,6 +36,7 @@ export function TopContextBar({
   onOpenWorktreeAdd,
   onOpenBranchRename,
   onOpenCompare,
+  onOpenTagCreate,
   onOpenSettings,
   onOpenGithubSettings,
 }: TopContextBarProps) {
@@ -114,7 +117,7 @@ export function TopContextBar({
             ? {
                 type: "pull",
                 remote: defaultRemote,
-                ffOnly: settings.global.pullFfOnly,
+                mode: settings.global.pullMode,
               }
             : {
                 type: "push",
@@ -287,6 +290,13 @@ export function TopContextBar({
                 onOpenBranchCreate={(sp) => {
                   setOpenPanel(null);
                   onOpenBranchCreate?.(sp);
+                }}
+              />
+              <div className="my-2 border-t border-subtle" />
+              <TagsSection
+                onOpenTagCreate={() => {
+                  setOpenPanel(null);
+                  onOpenTagCreate?.();
                 }}
               />
             </div>

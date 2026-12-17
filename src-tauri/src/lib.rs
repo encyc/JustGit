@@ -40,6 +40,7 @@ pub fn run() {
             commands::get_reflog,
             commands::compare_refs,
             commands::get_compare_file_diff,
+            commands::list_tags,
             commands::get_settings,
             commands::get_settings_path,
             commands::save_settings,

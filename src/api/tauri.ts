@@ -9,6 +9,7 @@ import type {
   CompareResult,
   ConflictFileSummary,
   ReflogEntry,
+  TagEntry,
   ConflictResolution,
   ConflictStages,
   FileContentPreview,
@@ -116,6 +117,10 @@ export const fetchCommitFiles = (
   commitHash: string
 ): Promise<CommitFileEntry[]> =>
   invoke("get_commit_files", { repoPath, commitHash });
+
+/** Local tags, lightweight and annotated. */
+export const listTags = (repoPath: string): Promise<TagEntry[]> =>
+  invoke("list_tags", { repoPath });
 
 /** Per-commit history of one file, rename-aware. */
 export const fetchFileHistory = (

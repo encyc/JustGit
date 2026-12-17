@@ -62,12 +62,30 @@ pub enum OperationKind {
         remote: String,
         prune: bool,
     },
-    /// `ff_only` refuses a diverged pull instead of merging it. Old journals
-    /// without the field pull with the default merge strategy.
+    /// `mode` picks the integration strategy: merge, fast-forward-only
+    /// (a diverged pull fails), or rebase. Old journals without the field
+    /// pull with the default merge strategy.
     Pull {
         remote: String,
         #[serde(default)]
-        ff_only: bool,
+        mode: PullMode,
+    },
+    /// Create a tag on `target` (a bare object id): lightweight without a
+    /// message, annotated with one.
+    TagCreate {
+        name: String,
+        target: String,
+        #[serde(default)]
+        message: Option<String>,
+    },
+    /// Delete a local tag.
+    TagDelete {
+        name: String,
+    },
+    /// Publish one tag to a remote.
+    TagPush {
+        remote: String,
+        tag: String,
     },
     Push {
         remote: String,
@@ -152,6 +170,31 @@ impl ResetMode {
             ResetMode::Soft => "--soft",
             ResetMode::Mixed => "--mixed",
             ResetMode::Hard => "--hard",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum PullMode {
+    Merge,
+    FfOnly,
+    Rebase,
+}
+
+impl Default for PullMode {
+    fn default() -> Self {
+        PullMode::Merge
+    }
+}
+
+impl PullMode {
+    /// Lowercase word for titles and logs.
+    pub fn text(&self) -> &'static str {
+        match self {
+            PullMode::Merge => "merge",
+            PullMode::FfOnly => "ff-only",
+            PullMode::Rebase => "rebase",
         }
     }
 }

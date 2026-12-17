@@ -19,7 +19,7 @@ import {
   useContextMenu,
   type ContextMenuItem,
 } from "./ContextMenu";
-import type { OperationKind, StashEntry } from "../types/git";
+import type { OperationKind, PullMode, StashEntry } from "../types/git";
 
 export function RemoteStashPanel({
   onOpenBranchCreate,
@@ -40,7 +40,9 @@ export function RemoteStashPanel({
     () => remotes[0] ?? ""
   );
   const [prune, setPrune] = useState(settings.global.fetchPrune);
-  const [ffOnly, setFfOnly] = useState(settings.global.pullFfOnly);
+  const [pullMode, setPullMode] = useState<PullMode>(
+    settings.global.pullMode
+  );
   /** The remote branch queued for deletion, confirmed first. */
   const [confirmRemoteDelete, setConfirmRemoteDelete] = useState<{
     remote: string;
@@ -71,8 +73,8 @@ export function RemoteStashPanel({
   }, [remotes, remote]);
 
   useEffect(() => {
-    setFfOnly(settings.global.pullFfOnly);
-  }, [settings.global.pullFfOnly]);
+    setPullMode(settings.global.pullMode);
+  }, [settings.global.pullMode]);
 
   const [busyOp, setBusyOp] = useState<string | null>(null);
 
@@ -174,7 +176,7 @@ export function RemoteStashPanel({
                 disabled={!canSync || busyOp !== null}
                 aria-busy={busyOp === "pull"}
                 title={t("sidebar.pullTitle")}
-                onClick={() => void run({ type: "pull", remote, ffOnly })}
+                onClick={() => void run({ type: "pull", remote, mode: pullMode })}
                 className={btn}
               >
                 {busyOp === "pull" ? (
@@ -184,19 +186,20 @@ export function RemoteStashPanel({
                 )}
                 {t("sidebar.pull")}
               </button>
-              <label
-                className="flex items-center gap-1 text-ink-dim shrink-0 cursor-pointer"
-                title={t("settings.git.pullFfOnlyHint")}
+              <select
+                value={pullMode}
+                onChange={(e) => setPullMode(e.target.value as PullMode)}
+                title={t("settings.git.pullModeHint")}
+                data-testid="pull-mode-select"
+                aria-label={t("settings.git.pullMode")}
+                className="h-[22px] rounded-[2px] bg-canvas border border-subtle px-1 text-[11px] text-ink outline-none focus:border-lane-0 cursor-pointer shrink-0"
               >
-                <input
-                  type="checkbox"
-                  checked={ffOnly}
-                  onChange={(e) => setFfOnly(e.target.checked)}
-                  data-testid="pull-ff-only"
-                  className="accent-[var(--accent)]"
-                />
-                <span>{t("settings.git.pullFfOnly")}</span>
-              </label>
+                {(["merge", "ffOnly", "rebase"] as const).map((m) => (
+                  <option key={m} value={m}>
+                    {t(`settings.git.pullMode.${m}`)}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 disabled={!canSync || !currentBranch || busyOp !== null}

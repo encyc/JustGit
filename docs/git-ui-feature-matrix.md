@@ -93,7 +93,7 @@
 | `[x]` | Pull 当前分支 | `git pull <remote>` | `RemoteStashPanel`（固定默认策略） |
 | `[x]` | Push 当前分支（支持 `-u` 设置 upstream） | `git push [-u] <remote> <branch>` | `RemoteStashPanel` |
 | `[x]` | 查看远端分支列表 & 基于远端分支建本地分支 | `git branch -r` | `RemoteStashPanel` 右键菜单 |
-| `[-]` | Pull 策略选择（`--rebase` / `--ff-only` / merge） | `git pull --rebase` / `--ff-only` | merge（默认）与 `--ff-only` 已支持：面板临时勾选 + 设置默认值，预演会拒绝分叉的 ff-only；`--rebase` 待 Rebase 管线复用（见第三批） |
+| `[x]` | Pull 策略选择（`--rebase` / `--ff-only` / merge） | `git pull --rebase` / `--ff-only` | 三种模式齐全：面板临时选择 + 设置默认值；预演拒绝分叉的 ff-only，rebase 冲突走解决流程 |
 | `[ ]` | Fetch All / Fetch Tags | `git fetch --all` / `--tags` | 暂无选项 |
 | `[ ]` | 安全强推（`--force-with-lease`，配合 Amend/Rebase） | `git push --force-with-lease` | 当前安全规则禁止 force push，后续可评估受控开放 |
 | `[ ]` | 管理 Remote（新增 / 修改 URL / 重命名 / 删除） | `git remote add/set-url/rename/remove` | 目前仅只读列出已有 remote |
@@ -133,7 +133,7 @@
 | `[x]` | 提交图谱（Swimlane DAG）与单提交改动文件展开 | `git log --all` / `git show --name-status` | 侧栏 `GitGraph` |
 | `[x]` | Diff 查看器（Inline / Split、局部 / 全文件、Hunk 跳转、Minimap、语法高亮） | `git diff` | 主区域 `DiffViewer` |
 | `[x]` | 源码 / Markdown / 图片 / 二进制文件预览 | `git show <ref>:<path>` | `DiffViewer` 联动 `FilePreviewPane` |
-| `[ ]` | **Tag 标签管理全套**（列表、新建轻量/附注 Tag、删除、推送 Tag） | `git tag` / `git push --tags` | 暂无独立面板与操作（图谱 ref 胶囊仅被动显示） |
+| `[x]` | **Tag 标签管理全套**（列表、新建轻量/附注 Tag、删除、推送 Tag） | `git tag [-a -m]` / `tag -d` / `push refs/tags/…` | 侧栏「标签」区：列表（附注角标 + 目标提交）、点击选中提交、右键推送/删除（均走计划队列，删除带确认）；新建走弹窗（可选说明 → 附注标签） |
 | `[x]` | 提交历史搜索与筛选（按信息 / 作者 / Hash） | `git log --grep / --author` | 图谱面板搜索框：信息（大小写不敏感）/ 作者 / Hash 前缀合并检索，结果平铺可点击，支持翻页加载；历史窗口上限 200 → 1000。按路径筛选未做 |
 | `[x]` | 单文件提交历史（File History） | `git log --follow -- <file>` | 更改区文件右键「查看此文件的提交历史…」→ 弹窗逐提交列出（自动跟踪改名）；点击行即打开该提交中的此文件 |
 | `[x]` | 逐行代码追溯（Blame / Annotate） | `git blame --porcelain` | 文件预览栏 blame 开关（文本文件）：每行显示引入提交 / 作者 / 行号；wip 目标看工作区版本（未提交行标注），commit 目标看该提交版本 |

@@ -483,9 +483,12 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
     expect(vi.mocked(tauriApi.simulatePlan).mock.calls[1][1][0].kind).toEqual({
       type: "pull",
       remote: "origin",
-      ffOnly: false,
+      mode: "merge",
     });
 
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Push" })).toBeEnabled()
+    );
     fireEvent.click(screen.getByRole("button", { name: "Push" }));
     await waitFor(() =>
       expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(2)
@@ -497,6 +500,9 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       setUpstream: true,
     });
 
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Push" })).toBeEnabled()
+    );
     fireEvent.click(screen.getByRole("button", { name: "Stash 改动" }));
     await waitFor(() =>
       expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(3)
@@ -507,6 +513,9 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       includeUntracked: true,
     });
 
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Push" })).toBeEnabled()
+    );
     fireEvent.click(screen.getByLabelText("弹出 Stash #0"));
     await waitFor(() =>
       expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(4)

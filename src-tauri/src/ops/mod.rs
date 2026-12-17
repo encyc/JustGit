@@ -4,7 +4,7 @@
 //! `PlanExecutor` 真正执行的命令都从 [`invocations`] 取，因此不会各说各话。
 
 use crate::git::GitError;
-use crate::models::{GitOperation, MergeStrategy, OperationKind};
+use crate::models::{GitOperation, MergeStrategy, OperationKind, PullMode};
 
 fn s(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| item.to_string()).collect()
@@ -190,12 +190,41 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             args.push(remote.clone());
             vec![args]
         }
-        OperationKind::Pull { remote, ff_only } => {
-            if *ff_only {
-                vec![s(&["pull", "--no-rebase", "--ff-only", remote.as_str()])]
-            } else {
-                vec![s(&["pull", "--no-rebase", remote.as_str()])]
+        OperationKind::Pull { remote, mode } => {
+            let mut args = match mode {
+                PullMode::Rebase => s(&["pull", "--rebase"]),
+                PullMode::FfOnly => s(&["pull", "--no-rebase", "--ff-only"]),
+                PullMode::Merge => s(&["pull", "--no-rebase"]),
+            };
+            args.push(remote.clone());
+            vec![args]
+        }
+        OperationKind::TagCreate {
+            name,
+            target,
+            message,
+        } => {
+            let mut args = s(&["tag"]);
+            if let Some(text) = message.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
+                args.push("-a".to_string());
+                args.push("-m".to_string());
+                args.push(text.to_string());
             }
+            args.push(name.clone());
+            args.push(target.clone());
+            vec![args]
+        }
+        OperationKind::TagDelete { name } => {
+            vec![s(&["tag", "-d", name.as_str()])]
+        }
+        OperationKind::TagPush { remote, tag } => {
+            vec![s(
+                &[
+                    "push",
+                    remote.as_str(),
+                    &format!("refs/tags/{}:refs/tags/{}", tag, tag),
+                ],
+            )]
         }
         OperationKind::Push {
             remote,
@@ -437,9 +466,45 @@ mod tests {
         assert_eq!(
             invocations(&op(OperationKind::Pull {
                 remote: "origin".into(),
-                ff_only: true,
+                mode: PullMode::FfOnly,
             })),
             vec![s(&["pull", "--no-rebase", "--ff-only", "origin"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::Pull {
+                remote: "origin".into(),
+                mode: PullMode::Rebase,
+            })),
+            vec![s(&["pull", "--rebase", "origin"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::TagCreate {
+                name: "v0.1.10".into(),
+                target: "aaa1111".into(),
+                message: Some("release".into()),
+            })),
+            vec![s(&["tag", "-a", "-m", "release", "v0.1.10", "aaa1111"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::TagCreate {
+                name: "v0.1.10".into(),
+                target: "aaa1111".into(),
+                message: None,
+            })),
+            vec![s(&["tag", "v0.1.10", "aaa1111"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::TagDelete {
+                name: "v0.1.10".into(),
+            })),
+            vec![s(&["tag", "-d", "v0.1.10"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::TagPush {
+                remote: "origin".into(),
+                tag: "v0.1.10".into(),
+            })),
+            vec![s(&["push", "origin", "refs/tags/v0.1.10:refs/tags/v0.1.10"])]
         );
     }
 

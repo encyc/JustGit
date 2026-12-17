@@ -1,7 +1,7 @@
 use crate::i18n::{msg, Message};
 use crate::models::{
     CliCommandSpec, FlagExplanation, GitOperation, MergeStrategy, OperationExplanation,
-    OperationKind, ResetMode, Reversibility,
+    OperationKind, PullMode, ResetMode, Reversibility,
 };
 use crate::ops::{amend_message, invocations};
 
@@ -269,13 +269,23 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 commands: vec![spec(&argv[0], msg("cli.fetch.summary"), flags)],
             }
         }
-        OperationKind::Pull { remote, ff_only } => {
-            let mut flags = vec![flag("--no-rebase", msg("cli.pull.flagNoRebase"))];
-            let consequence = if *ff_only {
-                flags.push(flag("--ff-only", msg("cli.pull.flagFfOnly")));
-                msg("cli.pull.consequenceFfOnly").param("remote", remote)
-            } else {
-                msg("cli.pull.consequence").param("remote", remote)
+        OperationKind::Pull { remote, mode } => {
+            let (flags, consequence) = match mode {
+                PullMode::FfOnly => (
+                    vec![
+                        flag("--no-rebase", msg("cli.pull.flagNoRebase")),
+                        flag("--ff-only", msg("cli.pull.flagFfOnly")),
+                    ],
+                    msg("cli.pull.consequenceFfOnly").param("remote", remote),
+                ),
+                PullMode::Rebase => (
+                    vec![flag("--rebase", msg("cli.pull.flagRebase"))],
+                    msg("cli.pull.consequenceRebase").param("remote", remote),
+                ),
+                PullMode::Merge => (
+                    vec![flag("--no-rebase", msg("cli.pull.flagNoRebase"))],
+                    msg("cli.pull.consequence").param("remote", remote),
+                ),
             };
             OperationExplanation {
                 title: msg("cli.pull.title").param("remote", remote),
@@ -284,6 +294,61 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 commands: vec![spec(&argv[0], msg("cli.pull.summary"), flags)],
             }
         }
+        OperationKind::TagCreate {
+            name,
+            target,
+            message,
+        } => {
+            let annotated = message
+                .as_deref()
+                .map(str::trim)
+                .filter(|m| !m.is_empty())
+                .is_some();
+            let mut flags = Vec::new();
+            if annotated {
+                flags.push(flag("-a", msg("cli.tagCreate.flagAnnotated")));
+                flags.push(flag("-m", msg("cli.commit.flagM")));
+            }
+            OperationExplanation {
+                title: msg("cli.tagCreate.title").param("name", name),
+                consequence: if annotated {
+                    msg("cli.tagCreate.consequenceAnnotated")
+                        .param("name", name)
+                        .param("target", target)
+                } else {
+                    msg("cli.tagCreate.consequenceLightweight")
+                        .param("name", name)
+                        .param("target", target)
+                },
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(&argv[0], msg("cli.tagCreate.summary"), flags)],
+            }
+        }
+        OperationKind::TagDelete { name } => OperationExplanation {
+            title: msg("cli.tagDelete.title").param("name", name),
+            consequence: msg("cli.tagDelete.consequence")
+                .param("name", name),
+            reversibility: Reversibility::Destructive,
+            commands: vec![spec(
+                &argv[0],
+                msg("cli.tagDelete.summary"),
+                vec![flag("-d", msg("cli.tagDelete.flagDelete"))],
+            )],
+        },
+        OperationKind::TagPush { remote, tag } => OperationExplanation {
+            title: msg("cli.tagPush.title")
+                .param("remote", remote)
+                .param("tag", tag),
+            consequence: msg("cli.tagPush.consequence")
+                .param("remote", remote)
+                .param("tag", tag),
+            reversibility: Reversibility::Safe,
+            commands: vec![spec(
+                &argv[0],
+                msg("cli.tagPush.summary"),
+                vec![flag("refs/tags/…:refs/tags/…", msg("cli.tagPush.flagRefspec"))],
+            )],
+        },
         OperationKind::Push {
             remote,
             branch,
@@ -645,7 +710,7 @@ mod tests {
             },
             OperationKind::Pull {
                 remote: "origin".into(),
-                ff_only: false,
+                mode: PullMode::Merge,
             },
             OperationKind::Push {
                 remote: "origin".into(),
@@ -717,7 +782,24 @@ mod tests {
             },
             OperationKind::Pull {
                 remote: "origin".into(),
-                ff_only: true,
+                mode: PullMode::Rebase,
+            },
+            OperationKind::TagCreate {
+                name: "v1".into(),
+                target: "aaa1111".into(),
+                message: Some("release".into()),
+            },
+            OperationKind::TagCreate {
+                name: "v1".into(),
+                target: "aaa1111".into(),
+                message: None,
+            },
+            OperationKind::TagDelete {
+                name: "v1".into(),
+            },
+            OperationKind::TagPush {
+                remote: "origin".into(),
+                tag: "v1".into(),
             },
         ];
         for kind in samples {

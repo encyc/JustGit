@@ -4,7 +4,7 @@ use crate::conflict::{ConflictFileSummary, ConflictManager, ConflictResolution, 
 use crate::exec::{ExecutionSnapshot, PlanExecutor};
 use crate::git::{
     BranchInfo, CommitFileEntry, CommitNode, FileContentPreview, GitAdapter, GitVersion,
-    RemoteBranchInfo, RepoLockRegistry, StashEntry, WorktreeInfo, WorktreeStatus,
+    RemoteBranchInfo, RepoLockRegistry, StashEntry, TagEntry, WorktreeInfo, WorktreeStatus,
 };
 use crate::i18n::ApiError;
 use crate::log::{CliLogStore, CommandLogEntry};
@@ -102,6 +102,7 @@ pub struct RepoSnapshot {
     pub remotes: Vec<String>,
     pub remote_branches: Vec<RemoteBranchInfo>,
     pub stashes: Vec<StashEntry>,
+    pub tags: Vec<TagEntry>,
 }
 
 /// Result of a write operation: the execution snapshot plus everything the
@@ -368,6 +369,10 @@ async fn build_snapshot(
         .adapter
         .list_stashes(repo_path)
         .map_err(ApiError::from)?;
+    let tags = state
+        .adapter
+        .list_tags(repo_path)
+        .map_err(ApiError::from)?;
 
     Ok(RepoSnapshot {
         repo_path: repo_path.to_string_lossy().to_string(),
@@ -380,6 +385,7 @@ async fn build_snapshot(
         remotes,
         remote_branches,
         stashes,
+        tags,
     })
 }
 
@@ -521,6 +527,18 @@ pub fn search_commits(
             limit.unwrap_or(50).clamp(1, 200),
             offset.unwrap_or(0),
         )
+        .map_err(ApiError::from)
+}
+
+/// Local tags, lightweight and annotated.
+#[tauri::command]
+pub fn list_tags(
+    repo_path: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<TagEntry>, ApiError> {
+    state
+        .adapter
+        .list_tags(&PathBuf::from(repo_path))
         .map_err(ApiError::from)
 }
 

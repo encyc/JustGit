@@ -46,6 +46,12 @@ pub enum UndoKind {
     /// and a deleted remote ref stays gone until someone pushes it back.
     BranchDelete,
     RemoteBranchDelete,
+    /// Undone exactly: the tag ref is deleted again.
+    TagCreate,
+    /// No undo: the deleted tag's sha only survives in the command log.
+    TagDelete,
+    /// No undo: a published tag stays on the remote until deleted there.
+    TagPush,
 }
 
 /// Where a running cherry-pick stopped. `cursor` is the pick in progress (or

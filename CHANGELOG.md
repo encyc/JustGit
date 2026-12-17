@@ -24,7 +24,22 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
-_Nothing recorded yet._
+### Added
+
+- **Tag management**: a Tags section in the sidebar lists local tags
+  (annotated ones marked) with their target commits; creation runs through a
+  modal where an optional message makes the tag annotated, and push and
+  delete join the plan queue — delete behind a confirmation, with the
+  explainer noting a deleted local tag cannot be restored automatically.
+- **Pull rebase mode**: the pull strategy is now a three-way choice
+  (merge / fast-forward-only / rebase) next to the Pull button and in
+  Settings → Git. Rebase pulls replay local commits onto the remote; the
+  simulation verifies the upstream exists and conflicts open the resolver.
+
+### Changed
+
+- The `pullFfOnly` setting is replaced by `pullMode` (merge / ffOnly /
+  rebase); existing settings fall back to merge.
 
 ## [0.1.10] - 2026-12-17
 

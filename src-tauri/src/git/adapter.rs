@@ -152,6 +152,17 @@ pub struct CompareResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TagEntry {
+    pub name: String,
+    /// The tag object for annotated tags, the commit for lightweight ones.
+    pub oid: String,
+    pub annotated: bool,
+    /// The commit the tag points at (differs from `oid` only when annotated).
+    pub target_oid: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RemoteBranchInfo {
     pub name: String,
     pub remote: String,
@@ -1122,6 +1133,50 @@ impl GitAdapter {
             .collect())
     }
 
+    /// Local tags, lightweight and annotated, in git's natural order.
+    pub fn list_tags(&self, repo_path: &Path) -> Result<Vec<TagEntry>, GitError> {
+        // for-each-ref's --format does not expand %xNN escapes; tabs are safe
+        // because ref names cannot contain control characters.
+        let out = self.run_allow_exit(
+            repo_path,
+            &[
+                "for-each-ref",
+                "--format=%(refname:short)\t%(objectname)\t%(objecttype)\t%(*objectname)",
+                "refs/tags",
+            ],
+            &[],
+        )?;
+        if out.code != 0 {
+            return Ok(Vec::new());
+        }
+        let mut tags = Vec::new();
+        for line in out.stdout.lines() {
+            let cols: Vec<&str> = line.split('\t').collect();
+            if cols.len() < 3 {
+                continue;
+            }
+            let name = cols[0].to_string();
+            if name.is_empty() {
+                continue;
+            }
+            let annotated = cols[2] == "tag";
+            let oid = cols[1].to_string();
+            let deref = cols.get(3).copied().unwrap_or("");
+            let target_oid = if annotated && !deref.is_empty() {
+                deref.to_string()
+            } else {
+                oid.clone()
+            };
+            tags.push(TagEntry {
+                name,
+                oid,
+                annotated,
+                target_oid,
+            });
+        }
+        Ok(tags)
+    }
+
     pub fn list_remote_branches(
         &self,
         repo_path: &Path,
@@ -1636,5 +1691,34 @@ mod tests {
             .run(dir, &["diff", "main...feat", "--", "feat.txt"], &[])
             .unwrap();
         assert!(diff.stdout.contains("+f"));
+    }
+
+    #[test]
+    fn list_tags_distinguishes_lightweight_and_annotated() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "1\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
+        let head = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+
+        adapter.run(dir, &["tag", "light"], &[]).unwrap();
+        adapter.run(dir, &["tag", "-a", "heavy", "-m", "release"], &[]).unwrap();
+
+        let tags = adapter.list_tags(dir).unwrap();
+        assert_eq!(tags.len(), 2);
+        let light = tags.iter().find(|t| t.name == "light").unwrap();
+        let heavy = tags.iter().find(|t| t.name == "heavy").unwrap();
+        assert!(!light.annotated);
+        assert_eq!(light.oid, head);
+        assert_eq!(light.target_oid, head);
+        assert!(heavy.annotated);
+        // the annotated tag's oid is a tag object; the target is the commit
+        assert_ne!(heavy.oid, head);
+        assert_eq!(heavy.target_oid, head);
     }
 }
