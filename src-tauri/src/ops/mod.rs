@@ -41,6 +41,20 @@ pub fn squash_commit_message(source_branch: &str, squash_message: Option<&str>) 
         .unwrap_or_else(|| format!("merge: squash {}", source_branch))
 }
 
+/// Branch and remote names travel as git arguments, so nothing git could read
+/// as an option or a range may pass through.
+pub fn ensure_ref_name(name: &str) -> Result<(), GitError> {
+    let ok = !name.is_empty()
+        && !name.starts_with('-')
+        && !name.contains("..")
+        && !name.chars().any(|c| c.is_whitespace() || c.is_control());
+    if ok {
+        Ok(())
+    } else {
+        Err(GitError::ParseError(format!("invalid ref name: {name}")))
+    }
+}
+
 fn discard_restore_args(files: &[String]) -> Vec<String> {
     with_paths(
         s(&["restore", "--source=HEAD", "--staged", "--worktree"]),
@@ -111,8 +125,14 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             vec![s(&["branch", name.as_str(), start_point.as_str()])]
         }
         OperationKind::BranchSwitch { branch } => vec![s(&["switch", branch.as_str()])],
+        OperationKind::BranchRename { from, to } => {
+            vec![s(&["branch", "-m", from.as_str(), to.as_str()])]
+        }
         OperationKind::BranchDelete { branch, force } => {
             vec![s(&["branch", if *force { "-D" } else { "-d" }, branch.as_str()])]
+        }
+        OperationKind::RemoteBranchDelete { remote, branch } => {
+            vec![s(&["push", remote.as_str(), "--delete", branch.as_str()])]
         }
         OperationKind::Merge {
             source_branch,
@@ -170,7 +190,13 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             args.push(remote.clone());
             vec![args]
         }
-        OperationKind::Pull { remote } => vec![s(&["pull", "--no-rebase", remote.as_str()])],
+        OperationKind::Pull { remote, ff_only } => {
+            if *ff_only {
+                vec![s(&["pull", "--no-rebase", "--ff-only", remote.as_str()])]
+            } else {
+                vec![s(&["pull", "--no-rebase", remote.as_str()])]
+            }
+        }
         OperationKind::Push {
             remote,
             branch,
@@ -394,6 +420,36 @@ mod tests {
             })),
             vec![s(&["rebase", "--empty=drop", "main"])]
         );
+        assert_eq!(
+            invocations(&op(OperationKind::BranchRename {
+                from: "feat/a".into(),
+                to: "feat/b".into(),
+            })),
+            vec![s(&["branch", "-m", "feat/a", "feat/b"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::RemoteBranchDelete {
+                remote: "origin".into(),
+                branch: "feat/a".into(),
+            })),
+            vec![s(&["push", "origin", "--delete", "feat/a"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::Pull {
+                remote: "origin".into(),
+                ff_only: true,
+            })),
+            vec![s(&["pull", "--no-rebase", "--ff-only", "origin"])]
+        );
+    }
+
+    #[test]
+    fn ref_names_cannot_pose_as_options() {
+        for sneaky in ["-m", "--delete", "a..b", "with space", ""] {
+            assert!(ensure_ref_name(sneaky).is_err(), "{sneaky} should be rejected");
+        }
+        assert!(ensure_ref_name("feat/a").is_ok());
+        assert!(ensure_ref_name("main.v2").is_ok());
     }
 
     #[test]

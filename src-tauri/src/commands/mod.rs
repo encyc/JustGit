@@ -232,6 +232,71 @@ pub async fn open_repository(
     build_snapshot(&state, &path, None).await
 }
 
+/// `git clone <url>` into a folder under `parent_dir`, then open it. The
+/// URL must be http(s) or ssh; git runs with the terminal prompt disabled so
+/// a missing credential fails fast instead of hanging.
+#[tauri::command]
+pub async fn clone_repository(
+    url: String,
+    parent_dir: String,
+    app_handle: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RepoSnapshot, ApiError> {
+    let url_trimmed = url.trim().to_string();
+    let allowed = url_trimmed.starts_with("https://")
+        || url_trimmed.starts_with("http://")
+        || url_trimmed.starts_with("ssh://")
+        || url_trimmed.starts_with("git@");
+    if !allowed {
+        return Err(ApiError::new("clone_invalid_url"));
+    }
+    // The folder name comes from the URL's last path segment, `git@host:path`
+    // included, with `.git` stripped and junk replaced.
+    let raw_name = url_trimmed
+        .trim_end_matches('/')
+        .rsplit(&['/', ':'][..])
+        .next()
+        .unwrap_or("")
+        .to_string();
+    let name: String = raw_name
+        .trim_end_matches(".git")
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '-' })
+        .collect();
+    let name = name.trim_matches(|c| c == '-' || c == '.').to_string();
+    if name.is_empty() {
+        return Err(ApiError::new("clone_invalid_url"));
+    }
+    let parent = PathBuf::from(parent_dir.trim());
+    let target = parent.join(&name);
+    if target.exists() {
+        return Err(ApiError::new("clone_target_exists").param("path", target.display().to_string()));
+    }
+    std::fs::create_dir_all(&parent).map_err(ApiError::from)?;
+    let adapter = state.adapter.clone();
+    let url_for_git = url_trimmed.clone();
+    let target_for_git = target.clone();
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        adapter.run_allow_exit(
+            &parent,
+            &["clone", &url_for_git, &target_for_git.to_string_lossy()],
+            &[("GIT_TERMINAL_PROMPT", "0")],
+        )
+    })
+    .await
+    .map_err(|e| ApiError::new("io_error").with_detail(e.to_string()))?
+    .map_err(ApiError::from)?;
+    if out.code != 0 {
+        let detail = if !out.stderr.trim().is_empty() {
+            out.stderr.trim().to_string()
+        } else {
+            out.stdout.trim().to_string()
+        };
+        return Err(ApiError::new("clone_failed").with_detail(detail));
+    }
+    open_repository(target.to_string_lossy().to_string(), app_handle, state).await
+}
+
 /// `git init -b main` in the picked folder, then open it like any repository.
 #[tauri::command]
 pub async fn init_repository(
@@ -276,7 +341,7 @@ async fn build_snapshot(
         .map_err(ApiError::from)?;
     let commits = state
         .adapter
-        .list_commits(repo_path, 200)
+        .list_commits(repo_path, 1000)
         .map_err(ApiError::from)?;
     let status_wt = active_wt.unwrap_or_else(|| repo_path.clone());
     let active_status = state
@@ -343,6 +408,27 @@ pub fn get_file_diff(
             &file_path,
             staged,
             full_context.unwrap_or(false),
+        )
+        .map_err(ApiError::from)
+}
+
+/// History-wide commit search for the graph panel: message, author and
+/// hash-prefix matches, paged.
+#[tauri::command]
+pub fn search_commits(
+    repo_path: String,
+    query: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<Vec<CommitNode>, ApiError> {
+    state
+        .adapter
+        .search_commits(
+            &PathBuf::from(repo_path),
+            query.as_deref().unwrap_or(""),
+            limit.unwrap_or(50).clamp(1, 200),
+            offset.unwrap_or(0),
         )
         .map_err(ApiError::from)
 }

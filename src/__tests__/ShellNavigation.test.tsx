@@ -12,6 +12,8 @@ import { planOutcome } from "./helpers";
 vi.mock("../api/tauri", () => ({
   pickRepositoryFolder: vi.fn(),
   initRepository: vi.fn(),
+  cloneRepository: vi.fn(),
+  searchCommits: vi.fn(),
   checkGitVersion: vi.fn(),
   openRepository: vi.fn(),
   getRepoSnapshot: vi.fn(),
@@ -229,6 +231,36 @@ describe("ProjectHub", () => {
     expect(useJustGitStore.getState().activeView).toBe("workspace");
   });
 
+  it("clones a repository from a URL into the picked folder", async () => {
+    vi.mocked(tauriApi.cloneRepository).mockResolvedValue(makeSnapshot("/cloned/repo"));
+    render(<ProjectHub />);
+
+    fireEvent.click(screen.getByRole("button", { name: /克隆仓库/ }));
+    fireEvent.change(screen.getByTestId("clone-url"), {
+      target: { value: "https://github.com/user/repo.git" },
+    });
+    // no location yet: the submit stays disabled
+    expect(screen.getByTestId("clone-submit")).toBeDisabled();
+
+    vi.mocked(tauriApi.pickRepositoryFolder).mockResolvedValue("/cloned");
+    fireEvent.click(screen.getByRole("button", { name: /选择位置/ }));
+    await waitFor(() =>
+      expect(screen.getByTestId("clone-submit")).toBeEnabled()
+    );
+    fireEvent.click(screen.getByTestId("clone-submit"));
+
+    await waitFor(() =>
+      expect(tauriApi.cloneRepository).toHaveBeenCalledWith(
+        "https://github.com/user/repo.git",
+        "/cloned"
+      )
+    );
+    // the cloned snapshot is opened like any repository
+    await waitFor(() =>
+      expect(useJustGitStore.getState().activeView).toBe("workspace")
+    );
+  });
+
   it("shows an error banner when initializing fails", async () => {
     vi.mocked(tauriApi.pickRepositoryFolder).mockResolvedValue("/fresh");
     vi.mocked(tauriApi.initRepository).mockRejectedValue({
@@ -443,6 +475,7 @@ describe("Sidebar (Source Control)", () => {
     expect(vi.mocked(tauriApi.simulatePlan).mock.calls[1][1][0].kind).toEqual({
       type: "pull",
       remote: "origin",
+      ffOnly: false,
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Push" }));

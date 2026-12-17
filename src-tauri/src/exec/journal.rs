@@ -25,6 +25,9 @@ pub enum UndoKind {
     Commit,
     BranchCreate,
     BranchSwitch,
+    /// Renamed back with `branch -m to from`: both names ride on the record's
+    /// `created_branch` (new) and `previous_branch` (old).
+    BranchRename,
     Merge,
     WorktreeAdd,
     /// Rewound like a merge: the worktree was clean, so `reset --hard` loses
@@ -39,6 +42,10 @@ pub enum UndoKind {
     /// Rewound like a merge: rebasing requires a clean worktree, so
     /// `reset --hard` on the pre-rebase head restores exactly it.
     Rebase,
+    /// No undo: a deleted local branch cannot be brought back generically,
+    /// and a deleted remote ref stays gone until someone pushes it back.
+    BranchDelete,
+    RemoteBranchDelete,
 }
 
 /// Where a running cherry-pick stopped. `cursor` is the pick in progress (or

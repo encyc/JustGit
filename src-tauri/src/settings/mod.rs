@@ -58,6 +58,8 @@ pub struct GlobalSettings {
     pub cli_log_limit: u32,
     #[serde(default)]
     pub open_log_on_apply: bool,
+    #[serde(default)]
+    pub pull_ff_only: bool,
 }
 
 impl Default for GlobalSettings {
@@ -72,6 +74,7 @@ impl Default for GlobalSettings {
             stash_include_untracked: default_true(),
             cli_log_limit: default_log_limit(),
             open_log_on_apply: false,
+            pull_ff_only: false,
         }
     }
 }

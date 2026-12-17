@@ -9,7 +9,7 @@ use crate::git::paths::ensure_relative;
 use crate::git::{GitAdapter, GitError, GitOutput, OperationInProgress, RepoLockRegistry};
 use crate::i18n::{msg, ApiError, Message};
 use crate::models::{GitOperation, MergeStrategy, OperationKind, ResetMode};
-use crate::ops::{amend_message, args_of, cherry_pick_args, discard_restore_file, ensure_oid, invocations};
+use crate::ops::{amend_message, args_of, cherry_pick_args, discard_restore_file, ensure_oid, ensure_ref_name, invocations};
 use crate::sim::{RepoFingerprint, SimulationEngine};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -430,6 +430,24 @@ impl PlanExecutor {
                     }
                     Ok(())
                 }
+                UndoKind::BranchRename => {
+                    if let (Some(to), Some(from)) = (&rec.created_branch, &rec.previous_branch) {
+                        self.run_logged(
+                            repo_path,
+                            "rollback",
+                            msg("exec.log.rollbackRenameBranch"),
+                            &["branch", "-m", to, from],
+                            &[],
+                            false,
+                        )?;
+                    }
+                    Ok(())
+                }
+                // Neither deletion has a generic undo: the branch is gone, and
+                // the remote ref stays gone until someone pushes it back.
+                UndoKind::BranchDelete | UndoKind::RemoteBranchDelete => {
+                    Ok(())
+                }
                 UndoKind::WorktreeAdd => {
                     if let Some(ref wt_path) = rec.created_worktree {
                         if wt_path.exists() {
@@ -696,6 +714,45 @@ impl PlanExecutor {
                 self.run_logged(repo_path, "branchDelete", msg("exec.log.deleteBranch"), &args_of(&argv, 0), &[], false)?;
                 Ok(StepOutcome::Done)
             }
+            OperationKind::BranchRename { from, to } => {
+                ensure_ref_name(from).map_err(ExecError::Git)?;
+                ensure_ref_name(to).map_err(ExecError::Git)?;
+                // Renaming is exact and reversible: the rollback renames back.
+                self.run_logged(repo_path, "branchRename", msg("exec.log.renameBranch"), &args_of(&argv, 0), &[], false)?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::BranchRename,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: Some(from.clone()),
+                    created_branch: Some(to.clone()),
+                    created_worktree: None,
+                    reset_mode: None,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::RemoteBranchDelete { remote, branch } => {
+                ensure_ref_name(remote).map_err(ExecError::Git)?;
+                ensure_ref_name(branch).map_err(ExecError::Git)?;
+                // Deleting a remote ref cannot be undone generically, so the
+                // record exists only to keep the undo switch exhaustive — no
+                // record is pushed.
+                let out = self.run_logged(
+                    &op.worktree_path,
+                    "remoteBranchDelete",
+                    msg("exec.log.deleteRemoteBranch")
+                        .param("remote", remote)
+                        .param("branch", branch),
+                    &args_of(&argv, 0),
+                    &[],
+                    true,
+                )?;
+                if out.code != 0 {
+                    return Err(command_failed(out));
+                }
+                Ok(StepOutcome::Done)
+            }
             OperationKind::Merge {
                 target_branch,
                 strategy,
@@ -815,7 +872,7 @@ impl PlanExecutor {
                 )?;
                 Ok(StepOutcome::Done)
             }
-            OperationKind::Pull { remote } => {
+            OperationKind::Pull { remote, .. } => {
                 let pre_head = self.current_head(&op.worktree_path);
                 journal.active_worktree = Some(op.worktree_path.clone());
                 journal.active_pre_head = pre_head.clone();
@@ -2794,6 +2851,7 @@ mod tests {
                     worktree_path: dir.clone(),
                     kind: OperationKind::Pull {
                         remote: "origin".into(),
+                        ff_only: false,
                     },
                 }],
             )
@@ -3100,5 +3158,94 @@ mod tests {
         assert_eq!(rev(&dir, &adapter, "HEAD"), feat_before);
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "a-feat\n");
         assert_eq!(adapter.status(&dir).unwrap().files.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn branch_rename_runs_and_rollback_restores_the_name() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let rename_op = || GitOperation {
+            id: "br".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::BranchRename {
+                from: "feat".into(),
+                to: "feat/renamed".into(),
+            },
+        };
+        let res = sim.simulate_plan(&dir, &[rename_op()]).unwrap();
+        assert!(res.can_apply, "{:?}", res.steps[0].message);
+
+        let fp = res.fingerprint;
+        let snap = executor.apply_plan(&dir, &fp, vec![rename_op()]).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        let branches: Vec<String> = adapter
+            .list_branches(&dir)
+            .unwrap()
+            .into_iter()
+            .map(|b| b.name)
+            .collect();
+        assert!(branches.contains(&"feat/renamed".to_string()));
+        assert!(!branches.contains(&"feat".to_string()));
+
+        let snap = executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Aborted);
+        let branches: Vec<String> = adapter
+            .list_branches(&dir)
+            .unwrap()
+            .into_iter()
+            .map(|b| b.name)
+            .collect();
+        assert!(branches.contains(&"feat".to_string()));
+        assert!(!branches.contains(&"feat/renamed".to_string()));
+    }
+
+    #[tokio::test]
+    async fn remote_branch_delete_removes_only_the_remote_ref() {
+        let (_tmp, dir, journal_dir, adapter) = init_cherry_repo();
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        let bare = _tmp.path().join("origin.git");
+        adapter
+            .run(&dir, &["init", "--bare", "-b", "main", bare.to_str().unwrap()], &[])
+            .unwrap();
+        adapter.run(&dir, &["remote", "add", "origin", bare.to_str().unwrap()], &[]).unwrap();
+        adapter.run(&dir, &["push", "-u", "origin", "feat"], &[]).unwrap();
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+
+        let sim = SimulationEngine::new(adapter.clone());
+        let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
+        let delete_op = || GitOperation {
+            id: "rbd".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::RemoteBranchDelete {
+                remote: "origin".into(),
+                branch: "feat".into(),
+            },
+        };
+        let res = sim.simulate_plan(&dir, &[delete_op()]).unwrap();
+        assert!(res.can_apply);
+        assert_eq!(res.steps[0].status, StepStatus::Warning);
+
+        let fp = res.fingerprint;
+        let snap = executor.apply_plan(&dir, &fp, vec![delete_op()]).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        // the remote ref is gone; the local branch survives
+        let remote_names: Vec<String> = adapter
+            .list_remote_branches(&dir)
+            .unwrap()
+            .into_iter()
+            .map(|b| b.name)
+            .collect();
+        assert!(!remote_names.iter().any(|n| n == "origin/feat"));
+        let local: Vec<String> = adapter
+            .list_branches(&dir)
+            .unwrap()
+            .into_iter()
+            .map(|b| b.name)
+            .collect();
+        assert!(local.contains(&"feat".to_string()));
     }
 }

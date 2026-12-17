@@ -18,6 +18,8 @@ vi.mock("../api/tauri", () => ({
   fetchDiff: vi.fn(),
   fetchFileContent: vi.fn(),
   fetchCommitFiles: vi.fn(),
+  searchCommits: vi.fn(),
+  cloneRepository: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -254,6 +256,47 @@ describe("Right-click context menus", () => {
     fireEvent.contextMenu(screen.getByText("init repo"));
     fireEvent.click(screen.getByRole("menuitem", { name: "把分支重置到此提交…" }));
     expect(onOpenReset).toHaveBeenCalledWith("aaa1111");
+  });
+
+  it("opens the branch menu rename action", () => {
+    const onOpenBranchRename = vi.fn();
+    render(<Sidebar onOpenBranchRename={onOpenBranchRename} />);
+
+    fireEvent.contextMenu(screen.getByText("feat/a"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "重命名分支…" }));
+    expect(onOpenBranchRename).toHaveBeenCalledWith("feat/a");
+  });
+
+  it("lists search results and selects one like a graph row", async () => {
+    vi.mocked(tauriApi.searchCommits).mockResolvedValue([
+      {
+        hash: "ccc3333",
+        shortHash: "ccc3333",
+        parents: ["aaa1111"],
+        message: "login flow",
+        author: "dev",
+        date: "2026-12-17T00:00:00Z",
+        refs: [],
+      },
+    ]);
+    render(<GitGraph />);
+
+    fireEvent.change(screen.getByTestId("graph-search"), {
+      target: { value: "login" },
+    });
+
+    const row = await screen.findByText("login flow");
+    fireEvent.click(row);
+    expect(useJustGitStore.getState().selectedTarget).toEqual({
+      type: "commit",
+      hash: "ccc3333",
+    });
+    expect(tauriApi.searchCommits).toHaveBeenCalledWith(
+      "/repo",
+      "login",
+      50,
+      0
+    );
   });
 
   it("queues a rebase from the branch menu onto the clicked branch", () => {

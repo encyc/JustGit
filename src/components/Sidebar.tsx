@@ -85,6 +85,7 @@ interface SidebarProps {
   onOpenCherryPick?: (commits?: string[], sourceBranch?: string) => void;
   onOpenWorktreeAdd?: (branch?: string) => void;
   onOpenReset?: (hash: string) => void;
+  onOpenBranchRename?: (branch: string) => void;
   onOpenSettings?: () => void;
   onOpenGithubSettings?: () => void;
 }
@@ -95,6 +96,7 @@ export function Sidebar({
   onOpenCherryPick,
   onOpenWorktreeAdd,
   onOpenReset,
+  onOpenBranchRename,
   onOpenSettings,
   onOpenGithubSettings,
 }: SidebarProps = {}) {
@@ -529,6 +531,11 @@ export function Sidebar({
                           id: "cherry-pick",
                           label: t("menu.branch.cherryPick"),
                           onSelect: () => onOpenCherryPick?.(undefined, b.name),
+                        },
+                        {
+                          id: "rename",
+                          label: t("menu.branch.rename"),
+                          onSelect: () => onOpenBranchRename?.(b.name),
                         },
                         {
                           id: "rebase",

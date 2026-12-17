@@ -381,6 +381,79 @@ impl SimulationEngine {
                     explanation,
                 })
             }
+            OperationKind::BranchRename { from, to } => {
+                if crate::ops::ensure_ref_name(to).is_err() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.branchRename.invalidName").param("name", to),
+                    ));
+                }
+                let Some(oid) = state.head_of(from).cloned() else {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.branch.missing").param("branch", from),
+                    ));
+                };
+                if state.has_branch(to) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.branchRename.taken").param("branch", to),
+                    ));
+                }
+                state.rename_branch(from, to, oid);
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.branchRename.ready").param("from", from).param("to", to),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::RemoteBranchDelete { remote, branch } => {
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if !remotes.iter().any(|r| r == remote) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.unknown").param("remote", remote),
+                    ));
+                }
+                let full = format!("{remote}/{branch}");
+                let remote_branches = self.adapter.list_remote_branches(repo_path)?;
+                if !remote_branches.iter().any(|rb| rb.name == full) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remoteBranchDelete.missing")
+                            .param("remote", remote)
+                            .param("branch", branch),
+                    ));
+                }
+                let mut warnings = Vec::new();
+                if state.has_branch(branch) {
+                    warnings.push(
+                        msg("sim.remoteBranchDelete.localExists").param("branch", branch),
+                    );
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.remoteBranchDelete.ready")
+                        .param("remote", remote)
+                        .param("branch", branch),
+                    warnings,
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
 
             OperationKind::BranchDelete { branch, force } => {
                 if !state.has_branch(branch) {
@@ -672,7 +745,7 @@ impl SimulationEngine {
                 })
             }
 
-            OperationKind::Pull { remote } => {
+            OperationKind::Pull { remote, ff_only } => {
                 let remotes = self.adapter.list_remotes(repo_path)?;
                 if !remotes.iter().any(|r| r == remote) {
                     return Ok(invalid_step(
@@ -681,8 +754,48 @@ impl SimulationEngine {
                         msg("sim.remote.unknown").param("remote", remote),
                     ));
                 }
-                if !state.has_worktree(&wt_key) {
+                let Some(wt) = state.worktree(&wt_key) else {
                     return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                if *ff_only {
+                    let Some(branch) = wt.branch.clone() else {
+                        return Ok(invalid_step(op, explanation, msg("sim.reset.detached")));
+                    };
+                    let upstream = format!("{remote}/{branch}");
+                    // Remote refs are not part of the virtual branch map; the
+                    // real ref decides what a pull would fast-forward to.
+                    let upstream_oid = self
+                        .adapter
+                        .run_allow_exit(
+                            repo_path,
+                            &["rev-parse", "--verify", "--quiet", &upstream],
+                            &[],
+                        )
+                        .ok()
+                        .filter(|out| out.code == 0)
+                        .map(|out| out.stdout.trim().to_string())
+                        .filter(|oid| !oid.is_empty());
+                    let Some(local) = state.head_of(&branch).cloned() else {
+                        return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                    };
+                    let Some(upstream_oid) = upstream_oid else {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.pull.noUpstream")
+                                .param("branch", branch)
+                                .param("upstream", upstream),
+                        ));
+                    };
+                    if local != upstream_oid && !self.is_ancestor(repo_path, &local, &upstream_oid) {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.pull.diverged")
+                                .param("branch", branch)
+                                .param("upstream", upstream),
+                        ));
+                    }
                 }
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
@@ -1584,6 +1697,19 @@ impl SimulationEngine {
             .to_string())
     }
 
+    /// `git merge-base --is-ancestor`: whether `ancestor` is reachable from
+    /// `descendant`.
+    fn is_ancestor(&self, repo_path: &Path, ancestor: &str, descendant: &str) -> bool {
+        self.adapter
+            .run_allow_exit(
+                repo_path,
+                &["merge-base", "--is-ancestor", ancestor, descendant],
+                &[],
+            )
+            .map(|out| out.code == 0)
+            .unwrap_or(false)
+    }
+
     fn diff_trees(
         &self,
         repo_path: &Path,
@@ -2350,5 +2476,116 @@ mod tests {
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Warning);
         assert!(res.can_apply);
+    }
+
+    #[test]
+    fn simulate_branch_rename_moves_the_ref_and_rejects_taken_names() {
+        let (tmp, adapter, _init, _c2, _c3) = setup_linear_repo();
+        let dir = tmp.path();
+        adapter.run(dir, &["switch", "-c", "feat"], &[]).unwrap();
+        let engine = SimulationEngine::new(adapter);
+
+        // taken name
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::BranchRename { from: "feat".into(), to: "main".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+
+        // invalid name
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::BranchRename { from: "feat".into(), to: "-rf".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+
+        // a good rename moves the ref and the checked-out worktree follows
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::BranchRename { from: "feat".into(), to: "feat/renamed".into() })],
+            )
+            .unwrap();
+        assert!(res.can_apply, "{:?}", res.steps[0].message);
+        assert_eq!(res.steps[0].status, StepStatus::Ready);
+        assert!(res.virtual_refs.contains_key("feat/renamed"));
+        assert!(!res.virtual_refs.contains_key("feat"));
+    }
+
+    #[test]
+    fn simulate_remote_branch_delete_checks_existence_and_warns_about_locals() {
+        let (tmp, adapter) = setup_branch_repo(false);
+        let dir = tmp.path();
+        let engine = SimulationEngine::new(adapter.clone());
+
+        // missing remote branch
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::RemoteBranchDelete { remote: "origin".into(), branch: "feat".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+
+        // create a real remote with a pushed branch
+        let bare = tmp.path().join("origin.git");
+        adapter
+            .run(dir, &["init", "--bare", "-b", "main", bare.to_str().unwrap()], &[])
+            .unwrap();
+        adapter.run(dir, &["remote", "add", "origin", bare.to_str().unwrap()], &[]).unwrap();
+        adapter.run(dir, &["push", "-u", "origin", "feat"], &[]).unwrap();
+
+        // the local `feat` still exists -> warning, but applicable
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::RemoteBranchDelete { remote: "origin".into(), branch: "feat".into() })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Warning);
+        assert!(res.can_apply);
+        assert!(!res.steps[0].warnings.is_empty());
+    }
+
+    #[test]
+    fn simulate_pull_ff_only_refuses_a_diverged_branch() {
+        let (tmp, adapter) = setup_branch_repo(false);
+        let dir = tmp.path();
+        let bare = tmp.path().join("origin.git");
+        adapter
+            .run(dir, &["init", "--bare", "-b", "main", bare.to_str().unwrap()], &[])
+            .unwrap();
+        adapter.run(dir, &["remote", "add", "origin", bare.to_str().unwrap()], &[]).unwrap();
+        adapter.run(dir, &["push", "-u", "origin", "feat"], &[]).unwrap();
+        // fetch main from main's own checkout
+        adapter.run(dir, &["push", "origin", "main:main"], &[]).unwrap();
+
+        let engine = SimulationEngine::new(adapter.clone());
+        // rewind local feat behind the pushed tip: still an ancestor, ff ok
+        adapter.run(dir, &["reset", "--hard", "HEAD~1"], &[]).unwrap();
+
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::Pull { remote: "origin".into(), ff_only: true })],
+            )
+            .unwrap();
+        assert!(res.can_apply, "{:?}", res.steps[0].message);
+
+        // a local commit the upstream lacks makes the histories diverge
+        adapter.run(dir, &["commit", "--allow-empty", "-m", "local work"], &[]).unwrap();
+
+        let res = engine
+            .simulate_plan(
+                dir,
+                &[op("1", dir, OperationKind::Pull { remote: "origin".into(), ff_only: true })],
+            )
+            .unwrap();
+        assert_eq!(res.steps[0].status, StepStatus::Invalid);
+        assert!(!res.can_apply);
     }
 }

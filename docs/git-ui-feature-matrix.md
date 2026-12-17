@@ -18,7 +18,7 @@
 | `[x]` | 打开本地仓库 / 最近项目列表 | — | 启动页 `ProjectHub` / 左上角 `ProjectSwitcher` |
 | `[x]` | Git 版本检查（≥ 2.38） | `git --version` | 启动时自动检测 |
 | `[x]` | 文件监听与手动刷新仓库快照 | `git status` 等 | 顶栏刷新按钮 + 后台 watcher |
-| `[ ]` | 克隆远端仓库 | `git clone` | `ProjectHub` 暂无 Clone 入口 |
+| `[x]` | 克隆远端仓库 | `git clone` | `ProjectHub` 「克隆仓库」：https/ssh 地址 + 选择父目录，完成后直接打开；凭据缺失时快速失败（不挂起） |
 | `[x]` | 初始化新本地仓库 | `git init` | `ProjectHub` 「初始化新仓库」按钮（选文件夹 → `git init -b main` → 直接打开） |
 | `[ ]` | 仓库级配置编辑（姓名/邮箱等） | `git config --local` | 设置页 `GitTab` 目前仅存 JustGit 自身行为偏好 |
 
@@ -50,8 +50,8 @@
 | `[x]` | 切换分支（带二次确认） | `git switch <branch>` | 分支悬停按钮、右键菜单；Merge/Cherry-pick 弹窗可一键前置切换 |
 | `[x]` | 安全删除本地分支 | `git branch -d <branch>` | 分支悬停删除按钮、右键菜单（走计划队列） |
 | `[x]` | 强制删除未合并的本地分支（带确认弹窗 + 勾选） | `git branch -D <branch>` | 分支悬停删除按钮、右键菜单先弹确认框，勾选「强制删除」传 `force: true`，仍走计划队列 |
-| `[ ]` | 重命名分支 | `git branch -m <old> <new>` | 暂无入口 |
-| `[ ]` | 删除远端分支 | `git push <remote> --delete <branch>` | 仅 PR 合并后可删，纯 Git 远端分支列表暂不支持 |
+| `[x]` | 重命名分支 | `git branch -m <old> <new>` | 分支右键菜单「重命名分支…」→ 弹窗输入新名 → 加入计划队列；回滚自动改回原名 |
+| `[x]` | 删除远端分支 | `git push <remote> --delete <branch>` | 远端分支右键菜单 → 确认框 → 加入计划队列（不可自动回滚，预演中标注）；本地同名分支不受影响 |
 | `[ ]` | 设置 / 修改 Upstream 跟踪分支 | `git branch --set-upstream-to` | 暂无入口 |
 | `[ ]` | 检出指定提交（Detached HEAD） | `git switch --detach <hash>` | 图谱提交右键菜单暂无 Checkout |
 
@@ -93,7 +93,7 @@
 | `[x]` | Pull 当前分支 | `git pull <remote>` | `RemoteStashPanel`（固定默认策略） |
 | `[x]` | Push 当前分支（支持 `-u` 设置 upstream） | `git push [-u] <remote> <branch>` | `RemoteStashPanel` |
 | `[x]` | 查看远端分支列表 & 基于远端分支建本地分支 | `git branch -r` | `RemoteStashPanel` 右键菜单 |
-| `[ ]` | Pull 策略选择（`--rebase` / `--ff-only` / merge） | `git pull --rebase` / `--ff-only` | 目前无法在 UI 切换拉取策略 |
+| `[-]` | Pull 策略选择（`--rebase` / `--ff-only` / merge） | `git pull --rebase` / `--ff-only` | merge（默认）与 `--ff-only` 已支持：面板临时勾选 + 设置默认值，预演会拒绝分叉的 ff-only；`--rebase` 待 Rebase 管线复用（见第三批） |
 | `[ ]` | Fetch All / Fetch Tags | `git fetch --all` / `--tags` | 暂无选项 |
 | `[ ]` | 安全强推（`--force-with-lease`，配合 Amend/Rebase） | `git push --force-with-lease` | 当前安全规则禁止 force push，后续可评估受控开放 |
 | `[ ]` | 管理 Remote（新增 / 修改 URL / 重命名 / 删除） | `git remote add/set-url/rename/remove` | 目前仅只读列出已有 remote |
@@ -134,7 +134,7 @@
 | `[x]` | Diff 查看器（Inline / Split、局部 / 全文件、Hunk 跳转、Minimap、语法高亮） | `git diff` | 主区域 `DiffViewer` |
 | `[x]` | 源码 / Markdown / 图片 / 二进制文件预览 | `git show <ref>:<path>` | `DiffViewer` 联动 `FilePreviewPane` |
 | `[ ]` | **Tag 标签管理全套**（列表、新建轻量/附注 Tag、删除、推送 Tag） | `git tag` / `git push --tags` | 暂无独立面板与操作（图谱 ref 胶囊仅被动显示） |
-| `[ ]` | 提交历史搜索与筛选（按信息 / 作者 / Hash / 路径） | `git log --grep / --author / -- <path>` | 当前搜索框仅过滤 Worktree 和 Branch；图谱只加载最近 200 个提交（`list_commits` 写死上限），更早的提交不可见 |
+| `[x]` | 提交历史搜索与筛选（按信息 / 作者 / Hash） | `git log --grep / --author` | 图谱面板搜索框：信息（大小写不敏感）/ 作者 / Hash 前缀合并检索，结果平铺可点击，支持翻页加载；历史窗口上限 200 → 1000。按路径筛选未做 |
 | `[ ]` | 单文件提交历史（File History） | `git log --follow -- <file>` | 暂无入口 |
 | `[ ]` | 逐行代码追溯（Blame / Annotate） | `git blame` | 暂无入口 |
 | `[ ]` | 任意两个 Commit / Branch 对比 Diff | `git diff <refA>..<refB>` | 当前仅支持单 Commit 或 WIP Diff |
@@ -170,10 +170,10 @@
 
 ### 第二批 — 补上日常流程里"只能离开应用"的缺口
 - [x] **Revert + Reset（soft / mixed / hard）**（进计划队列，走完整预演/冲突/回滚管线）
-- [ ] **Commit 搜索与翻页**（注意：`list_commits` 目前写死 200 条上限）
-- [ ] **Clone** 仓库入口
-- [ ] **Branch 重命名** & **删除远端分支**
-- [ ] **Pull `--ff-only`**（Pull 策略里便宜的一半）
+- [x] **Commit 搜索与翻页**（图谱窗口同时扩到 1000 条）
+- [x] **Clone** 仓库入口
+- [x] **Branch 重命名** & **删除远端分支**
+- [x] **Pull `--ff-only`**（面板勾选 + 设置默认值；预演拒绝分叉）
 
 ### 第三批 — Rebase 一组（一起做才闭环）
 - [x] **Rebase**（普通 Rebase + 冲突接入现有 `ConflictResolver`）

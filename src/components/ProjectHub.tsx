@@ -2,13 +2,19 @@ import { useState } from "react";
 import {
   ArrowRight,
   Clock,
+  Download,
   FolderGit2,
   FolderOpen,
   FolderPlus,
   Settings,
   Trash2,
 } from "lucide-react";
-import { initRepository, pickRepositoryFolder } from "../api/tauri";
+import {
+  cloneRepository,
+  initRepository,
+  pickRepositoryFolder,
+} from "../api/tauri";
+import type { RepoSnapshot } from "../types/git";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 
@@ -21,6 +27,10 @@ export function ProjectHub({
   const { t } = useI18n();
   const [manualPath, setManualPath] = useState("");
   const [initializing, setInitializing] = useState(false);
+  const [cloneOpen, setCloneOpen] = useState(false);
+  const [cloneUrl, setCloneUrl] = useState("");
+  const [cloneDir, setCloneDir] = useState("");
+  const [cloning, setCloning] = useState(false);
 
   const handleBrowse = async () => {
     try {
@@ -32,6 +42,36 @@ export function ProjectHub({
       useJustGitStore.setState({
         errorBanner: t("hub.pickerError", { detail: String(e) }),
       });
+    }
+  };
+
+  const handlePickCloneDir = async () => {
+    try {
+      const picked = await pickRepositoryFolder(t("hub.cloneFolderPrompt"));
+      if (picked) setCloneDir(picked);
+    } catch {
+      // the picker was cancelled or failed; the dialog stays as is
+    }
+  };
+
+  const handleClone = async () => {
+    if (!cloneUrl.trim() || !cloneDir.trim() || cloning) return;
+    setCloning(true);
+    try {
+      const snapshot: RepoSnapshot = await cloneRepository(
+        cloneUrl.trim(),
+        cloneDir.trim()
+      );
+      setCloneOpen(false);
+      setCloneUrl("");
+      setCloneDir("");
+      await openRepo(snapshot.repoPath);
+    } catch (e) {
+      useJustGitStore.setState({
+        errorBanner: t("hub.pickerError", { detail: String(e) }),
+      });
+    } finally {
+      setCloning(false);
     }
   };
 
@@ -97,6 +137,15 @@ export function ProjectHub({
             >
               <FolderPlus className="w-4 h-4" />
               <span>{t("hub.init")}</span>
+            </button>
+
+            <button
+              onClick={() => setCloneOpen(true)}
+              title={t("hub.cloneTitle")}
+              className="h-10 px-4 rounded-lg bg-surface border border-subtle hover:border-lane-0/60 hover:bg-elevated text-ink font-semibold text-xs flex items-center gap-2 transition cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>{t("hub.clone")}</span>
             </button>
 
             <div className="flex-1 min-w-[260px] flex items-center bg-surface border border-subtle rounded-lg overflow-hidden focus-within:border-lane-0">
@@ -172,6 +221,67 @@ export function ProjectHub({
           </div>
         </div>
       </div>
+          {cloneOpen && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-surface border border-subtle rounded-md max-w-lg w-full p-5 space-y-3 shadow-2xl">
+            <h3 className="text-sm font-semibold text-ink">
+              {t("hub.cloneTitle")}
+            </h3>
+            <input
+              value={cloneUrl}
+              onChange={(e) => setCloneUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void handleClone();
+              }}
+              placeholder={t("hub.cloneUrlPlaceholder")}
+              data-testid="clone-url"
+              autoFocus
+              className="w-full h-9 bg-canvas border border-subtle focus:border-lane-0 rounded-md px-2.5 text-xs text-ink font-mono placeholder:text-ink-dim outline-none"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => void handlePickCloneDir()}
+                className="h-8 px-3 rounded-md bg-elevated hover:bg-subtle border border-subtle text-xs text-ink flex items-center gap-1.5 cursor-pointer"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>{t("hub.clonePickFolder")}</span>
+              </button>
+              {cloneDir && (
+                <span
+                  data-testid="clone-target"
+                  className="text-[11px] font-mono text-ink-dim truncate"
+                  title={cloneDir}
+                >
+                  {t("hub.cloneTargetNote", {
+                    path: `${cloneDir}/${cloneUrl
+                      .trim()
+                      .replace(/\/+$/, "")
+                      .split(/[/:]/)
+                      .pop()
+                      ?.replace(/\.git$/, "") ?? ""}`,
+                  })}
+                </span>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setCloneOpen(false)}
+                className="px-3 h-7 rounded-[2px] text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                onClick={() => void handleClone()}
+                disabled={!cloneUrl.trim() || !cloneDir.trim() || cloning}
+                data-testid="clone-submit"
+                className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
+              >
+                {cloning ? t("hub.cloning") : t("hub.cloneSubmit")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
