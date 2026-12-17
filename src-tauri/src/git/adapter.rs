@@ -905,6 +905,35 @@ impl GitAdapter {
         Ok(parse_commit_log(&out.stdout))
     }
 
+    /// The non-merge commits between `upstream` and `head`, oldest first —
+    /// the pool an interactive rebase reorders, rewrites or drops.
+    pub fn list_commits_between(
+        &self,
+        repo_path: &Path,
+        upstream: &str,
+        head: &str,
+    ) -> Result<Vec<CommitNode>, GitError> {
+        ensure_ref_arg(upstream)?;
+        ensure_ref_arg(head)?;
+        let range = format!("{upstream}..{head}");
+        let out = self.run_allow_exit(
+            repo_path,
+            &[
+                "log",
+                "--reverse",
+                "--topo-order",
+                "--no-merges",
+                COMMIT_LOG_FORMAT,
+                &range,
+            ],
+            &[],
+        )?;
+        if out.code != 0 {
+            return Ok(Vec::new());
+        }
+        Ok(parse_commit_log(&out.stdout))
+    }
+
     /// History-wide commit search: message and author matches plus an exact
     /// hash (a unique prefix resolves too), newest first, one page at a time.
     pub fn search_commits(

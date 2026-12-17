@@ -206,6 +206,14 @@ export const fetchLocalConfig = (
   repoPath: string
 ): Promise<ConfigEntry[]> => invoke("get_local_config", { repoPath });
 
+/** The non-merge commits `upstream..head`, oldest first. */
+export const fetchRebaseSteps = (
+  repoPath: string,
+  upstream: string,
+  head: string
+): Promise<CommitNode[]> =>
+  invoke("get_rebase_steps", { repoPath, upstream, head });
+
 /** Each remote's fetch URL, for the remote management dialog. */
 export const fetchRemoteUrls = (
   repoPath: string

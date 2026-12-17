@@ -9,7 +9,7 @@
 - `[-]` **部分实现**：后端已有字段/能力，但 UI 尚未暴露完整入口或选项
 - `[ ]` **未实现**：后端与 UI 均未实现
 
-**当前进度**：已完成 65 · 部分实现 0 · 未实现 7（共 72 项）
+**当前进度**：已完成 66 · 部分实现 0 · 未实现 6（共 72 项）
 
 ---
 
@@ -69,7 +69,7 @@
 | `[x]` | 安全回滚提交（Revert） | `git revert --no-edit <hash>` | 图谱提交右键菜单「回滚此提交」→ 加入计划队列；冲突走 `revert --continue/--abort`，整计划可回滚 |
 | `[x]` | 重置分支指针（Reset：`--soft` / `--mixed` / `--hard`） | `git reset --soft/--mixed/--hard` | 图谱提交右键菜单 → `ResetModal` 三模式卡片；`--hard` 要求工作区干净；回滚按模式镜像恢复 |
 | `[x]` | 变基（Rebase 到目标分支） | `git rebase --empty=drop <branch>` | 分支右键菜单「把当前分支变基到此分支」→ 计划队列；冲突走 `rebase --continue/--abort`；合并提交会被丢弃并在预演中提示 |
-| `[ ]` | 交互式变基（Interactive Rebase：squash / fixup / reword / drop / reorder） | `git rebase -i` | 暂无入口 |
+| `[x]` | 交互式变基（Interactive Rebase：squash / fixup / reword / drop / reorder） | cherry-pick（-n）+ `commit --amend` 序列（等价于 `git rebase -i`） | 分支右键「交互式变基…」→ todo 编辑器（逐提交选动作、上下移动排序、reword/squash 填写最终信息，合并提交自动排除）；执行器把分支移到 upstream 后逐提交重放，冲突走解决器、空提交自动跳过；回滚恢复整个分支到重放前 |
 | `[x]` | Reflog 查看与误操作恢复 | `git log -g HEAD` | 图谱标题栏时钟按钮 → Reflog 弹窗（selector / 动作 / hash）；每条可「在此处新建分支…」（复用新建分支计划）或复制 |
 
 ---
@@ -210,7 +210,9 @@
 - [x] **Worktree lock / unlock / move**
 - [x] **提交信息历史复用**（最近 10 条去重回填）
 
-### 剩余（第八批候选）
-- [ ] **交互式 Rebase（Interactive Rebase）**（最后一个大件）
+### 第八批 — 交互式 Rebase（已完成）
+- [x] **交互式 Rebase**（todo 编辑器：pick / squash / fixup / reword / drop / 排序；执行器以 cherry-pick+amend 序列驱动，冲突接入解决器，回滚恢复分支）
+
+### 剩余（收尾批候选）
 - [ ] Patch 导入导出 / Bisect / Submodule / LFS / 签名与空提交
 - [ ] `--force-with-lease`（待定：需先修订「不 force push」安全规则）

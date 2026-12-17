@@ -642,6 +642,21 @@ pub fn get_local_config(
         .map_err(ApiError::from)
 }
 
+/// The non-merge commits `upstream..head`, oldest first, for the interactive
+/// rebase editor.
+#[tauri::command]
+pub fn get_rebase_steps(
+    repo_path: String,
+    upstream: String,
+    head: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<CommitNode>, ApiError> {
+    state
+        .adapter
+        .list_commits_between(&PathBuf::from(repo_path), &upstream, &head)
+        .map_err(ApiError::from)
+}
+
 /// Each remote's fetch URL, for the remote management dialog.
 #[tauri::command]
 pub fn get_remote_urls(

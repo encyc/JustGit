@@ -4,7 +4,7 @@
 //! `PlanExecutor` 真正执行的命令都从 [`invocations`] 取，因此不会各说各话。
 
 use crate::git::GitError;
-use crate::models::{GitOperation, MergeStrategy, OperationKind, PullMode};
+use crate::models::{GitOperation, MergeStrategy, OperationKind, PullMode, RebaseStep};
 
 fn s(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| item.to_string()).collect()
@@ -318,6 +318,39 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
         }
         OperationKind::Rebase { upstream } => {
             vec![s(&["rebase", "--empty=drop", upstream.as_str()])]
+        }
+        OperationKind::RebaseInteractive { upstream, steps } => {
+            // The executor moves the branch onto upstream first, then replays
+            // kept commits with cherry-pick and folds squash/fixup/reword in
+            // with commit --amend; the commands below are that happy path.
+            let mut out = vec![s(&["reset", "--hard", upstream.as_str()])];
+            for step in steps {
+                match step {
+                    RebaseStep::Drop { .. } => {}
+                    // Folding steps replay without committing: the resolved
+                    // change sits staged and the amend stacks it onto the
+                    // previous kept commit.
+                    RebaseStep::Squash { hash, .. } | RebaseStep::Fixup { hash } => {
+                        out.push(s(&["cherry-pick", "--no-commit", hash.as_str()]));
+                        out.push(s(&["cherry-pick", "--quit"]));
+                    }
+                    RebaseStep::Pick { hash } | RebaseStep::Reword { hash, .. } => {
+                        out.push(s(&["cherry-pick", hash.as_str()]));
+                    }
+                }
+                match step {
+                    RebaseStep::Reword { message, .. } | RebaseStep::Squash { message, .. } => {
+                        let mut amend = s(&["commit", "--amend", "-m"]);
+                        amend.push(message.clone());
+                        out.push(amend);
+                    }
+                    RebaseStep::Fixup { .. } => {
+                        out.push(s(&["commit", "--amend", "--no-edit"]));
+                    }
+                    _ => {}
+                }
+            }
+            out
         }
         OperationKind::SetUpstream { branch, upstream } => match upstream {
             Some(u) => vec![s(&["branch", "-u", u.as_str(), branch.as_str()])],
@@ -659,6 +692,36 @@ mod tests {
                 hash: "aaa1111".into(),
             })),
             vec![s(&["switch", "--detach", "aaa1111"])]
+        );
+        assert_eq!(
+            invocations(&op(OperationKind::RebaseInteractive {
+                upstream: "main".into(),
+                steps: vec![
+                    RebaseStep::Pick { hash: "aaa1111".into() },
+                    RebaseStep::Drop { hash: "bbb2222".into() },
+                    RebaseStep::Fixup { hash: "ccc3333".into() },
+                    RebaseStep::Reword {
+                        hash: "ddd4444".into(),
+                        message: "feat: reworded".into(),
+                    },
+                    RebaseStep::Squash {
+                        hash: "eee5555".into(),
+                        message: "combined subject".into(),
+                    },
+                ],
+            })),
+            vec![
+                s(&["reset", "--hard", "main"]),
+                s(&["cherry-pick", "aaa1111"]),
+                s(&["cherry-pick", "--no-commit", "ccc3333"]),
+                s(&["cherry-pick", "--quit"]),
+                s(&["commit", "--amend", "--no-edit"]),
+                s(&["cherry-pick", "ddd4444"]),
+                s(&["commit", "--amend", "-m", "feat: reworded"]),
+                s(&["cherry-pick", "--no-commit", "eee5555"]),
+                s(&["cherry-pick", "--quit"]),
+                s(&["commit", "--amend", "-m", "combined subject"]),
+            ]
         );
         assert_eq!(
             invocations(&op(OperationKind::WorktreeLock {

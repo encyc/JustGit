@@ -1,7 +1,7 @@
 use crate::i18n::{msg, Message};
 use crate::models::{
     CliCommandSpec, FlagExplanation, GitOperation, MergeStrategy, OperationExplanation,
-    OperationKind, PullMode, ResetMode, Reversibility,
+    OperationKind, PullMode, RebaseStep, ResetMode, Reversibility,
 };
 use crate::ops::{amend_message, invocations};
 
@@ -613,6 +613,86 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 commands: vec![spec(&argv[0], msg("cli.configSet.summary"), flags)],
             }
         }
+        OperationKind::RebaseInteractive { upstream, steps } => {
+            let kept = steps
+                .iter()
+                .filter(|st| !matches!(st, RebaseStep::Drop { .. }))
+                .count();
+            let dropped = steps.len() - kept;
+            let mut commands = vec![spec(
+                &argv[0],
+                msg("cli.rebaseI.resetSummary"),
+                vec![flag("--hard", msg("cli.reset.flagHard"))],
+            )];
+            let argv: &[Vec<String>] = &argv;
+            let mut ai = 1usize;
+            for step in steps {
+                match step {
+                    RebaseStep::Drop { .. } => {}
+                    RebaseStep::Pick { .. } | RebaseStep::Squash { .. } | RebaseStep::Fixup { .. } | RebaseStep::Reword { .. } => {
+                        commands.push(spec(
+                            &argv[ai],
+                            msg("cli.rebaseI.pickSummary"),
+                            vec![],
+                        ));
+                        ai += 1;
+                    }
+                }
+                match step {
+                    RebaseStep::Squash { .. } | RebaseStep::Fixup { .. } => {
+                        // --no-commit pick, then the marker cleanup.
+                        commands.push(spec(
+                            &argv[ai],
+                            msg("cli.rebaseI.quitSummary"),
+                            vec![],
+                        ));
+                        ai += 1;
+                    }
+                    _ => {}
+                }
+                match step {
+                    RebaseStep::Reword { .. } => {
+                        commands.push(spec(
+                            &argv[ai],
+                            msg("cli.rebaseI.rewordSummary"),
+                            vec![flag("--amend", msg("cli.cherryPick.flagAmend"))],
+                        ));
+                        ai += 1;
+                    }
+                    RebaseStep::Squash { .. } => {
+                        commands.push(spec(
+                            &argv[ai],
+                            msg("cli.rebaseI.squashSummary"),
+                            vec![flag("--amend", msg("cli.cherryPick.flagAmend"))],
+                        ));
+                        ai += 1;
+                    }
+                    RebaseStep::Fixup { .. } => {
+                        commands.push(spec(
+                            &argv[ai],
+                            msg("cli.rebaseI.fixupSummary"),
+                            vec![flag("--no-edit", msg("cli.rebaseI.flagNoEdit"))],
+                        ));
+                        ai += 1;
+                    }
+                    _ => {}
+                }
+            }
+            OperationExplanation {
+                title: msg("cli.rebaseI.title")
+                    .param("count", kept)
+                    .param("upstream", upstream),
+                consequence: if dropped > 0 {
+                    msg("cli.rebaseI.consequenceDrop")
+                        .param("upstream", upstream)
+                        .param("dropped", dropped)
+                } else {
+                    msg("cli.rebaseI.consequence").param("upstream", upstream)
+                },
+                reversibility: Reversibility::RecoverableViaReflog,
+                commands,
+            }
+        }
         OperationKind::RemoteAdd { name, url } => OperationExplanation {
             title: msg("cli.remoteAdd.title")
                 .param("name", name)
@@ -1033,6 +1113,26 @@ mod tests {
             OperationKind::WorktreeMove {
                 from: PathBuf::from("/repo/.worktrees/wt"),
                 to: PathBuf::from("/repo/.worktrees/wt2"),
+            },
+            OperationKind::RebaseInteractive {
+                upstream: "main".into(),
+                steps: vec![
+                    RebaseStep::Pick { hash: "aaa1111".into() },
+                    RebaseStep::Drop { hash: "bbb2222".into() },
+                    RebaseStep::Fixup { hash: "ccc3333".into() },
+                    RebaseStep::Reword {
+                        hash: "ddd4444".into(),
+                        message: "feat: reworded".into(),
+                    },
+                    RebaseStep::Squash {
+                        hash: "eee5555".into(),
+                        message: "combined".into(),
+                    },
+                ],
+            },
+            OperationKind::RebaseInteractive {
+                upstream: "main".into(),
+                steps: vec![RebaseStep::Pick { hash: "aaa1111".into() }],
             },
         ];
         for kind in samples {

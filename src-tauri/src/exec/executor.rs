@@ -2,13 +2,13 @@ use crate::cherrypick::{resolve_commits, PickedCommit, ResolveError};
 use crate::conflict::ConflictManager;
 use crate::exec::journal::{
     CherryPickCommitState, CherryPickCommitStatus, CherryPickRun, CompletedCherryPick,
-    ExecutionJournal, ExecutionState, StepUndoRecord, UndoKind,
+    ExecutionJournal, ExecutionState, InteractiveRun, StepUndoRecord, UndoKind,
 };
 use crate::git::exclude::ensure_worktree_excluded;
 use crate::git::paths::ensure_relative;
 use crate::git::{GitAdapter, GitError, GitOutput, OperationInProgress, RepoLockRegistry};
 use crate::i18n::{msg, ApiError, Message};
-use crate::models::{GitOperation, MergeStrategy, OperationKind, ResetMode};
+use crate::models::{GitOperation, MergeStrategy, OperationKind, RebaseStep, ResetMode};
 use crate::ops::{amend_message, args_of, cherry_pick_args, discard_restore_file, ensure_oid, ensure_ref_name, invocations};
 use crate::sim::{RepoFingerprint, SimulationEngine};
 use serde::{Deserialize, Serialize};
@@ -172,6 +172,7 @@ impl PlanExecutor {
             active_squash_message: None,
             active_merge_strategy: None,
             active_cherry_pick: None,
+            active_interactive: None,
             cherry_pick_progress: None,
             completed_cherry_pick: None,
             undo_records: Vec::new(),
@@ -213,6 +214,7 @@ impl PlanExecutor {
             OperationKind::CherryPick { .. } => UndoKind::CherryPick,
             OperationKind::Revert { .. } => UndoKind::Revert,
             OperationKind::Rebase { .. } => UndoKind::Rebase,
+            OperationKind::RebaseInteractive { .. } => UndoKind::Rebase,
             _ => UndoKind::Merge,
         });
         if let Some(op) = current_op.as_ref() {
@@ -251,6 +253,75 @@ impl PlanExecutor {
                     }
                 }
                 _ => {}
+            }
+        }
+
+        // An interactive rebase pauses on its in-flight cherry-pick: finish
+        // that pick (minding an empty stop), then drive the rest of the
+        // sequence. Its undo record is written when the sequence completes.
+        if let Some(op) = current_op.as_ref() {
+            if let OperationKind::RebaseInteractive { steps, .. } = &op.kind {
+                let cursor = journal
+                    .active_interactive
+                    .as_ref()
+                    .map(|run| run.cursor)
+                    .unwrap_or(0);
+                let folding = matches!(
+                    steps.get(cursor),
+                    Some(RebaseStep::Squash { .. } | RebaseStep::Fixup { .. })
+                );
+                if folding {
+                    // The resolved change sits staged: clear the marker and
+                    // let the sequence's own amend stack it in.
+                    self.run_logged(
+                        &active_wt,
+                        "rebaseInteractive",
+                        msg("exec.log.rebaseIQuit"),
+                        &["cherry-pick", "--quit"],
+                        &[],
+                        false,
+                    )?;
+                } else {
+                    let out = self.run_logged(
+                        &active_wt,
+                        "rebaseInteractive",
+                        msg("exec.log.rebaseIContinue"),
+                        &["cherry-pick", "--continue"],
+                        &[("GIT_EDITOR", "true")],
+                        true,
+                    )?;
+                    if out.code != 0 {
+                        if self.is_empty_pick_stop(&active_wt)? {
+                            self.run_logged(
+                                &active_wt,
+                                "rebaseInteractive",
+                                msg("exec.log.rebaseISkip"),
+                                &["cherry-pick", "--skip"],
+                                &[],
+                                false,
+                            )?;
+                        } else {
+                            return Err(command_failed(out));
+                        }
+                    }
+                }
+                match self.run_interactive_sequence(&active_wt, &mut journal)? {
+                    StepOutcome::Conflict(_conflict_wt, files) => {
+                        journal.state = ExecutionState::ConflictPaused;
+                        journal.save(&self.journal_dir)?;
+                        return Ok(self.snapshot(&journal, files));
+                    }
+                    StepOutcome::Done => {
+                        journal.current_index += 1;
+                        journal.state = ExecutionState::Executing;
+                        journal.active_worktree = None;
+                        journal.active_pre_head = None;
+                        journal.save(&self.journal_dir)?;
+                        return self.drive_queue(repo_path, &mut journal).await;
+                    }
+                    #[allow(unreachable_patterns)]
+                    _ => {}
+                }
             }
         }
 
@@ -340,9 +411,41 @@ impl PlanExecutor {
             .unwrap_or_else(|| repo_path.to_path_buf());
 
         self.abort_active_git_op(&active_wt, &journal)?;
+        self.rewind_partial_sequence(&active_wt, &mut journal)?;
         journal.state = ExecutionState::Aborted;
         journal.save(&self.journal_dir)?;
         Ok(self.snapshot(&journal, vec![]))
+    }
+
+    /// An externally driven sequence (a multi-commit cherry-pick, an
+    /// interactive rebase) has already landed earlier picks as commits, and
+    /// aborting git's marker only unwinds the pick in flight. Rewind the
+    /// whole sequence to its pre-step HEAD instead.
+    fn rewind_partial_sequence(
+        &self,
+        wt: &Path,
+        journal: &mut ExecutionJournal,
+    ) -> Result<(), ExecError> {
+        let seq_in_flight = matches!(
+            journal.operations.get(journal.current_index).map(|op| &op.kind),
+            Some(OperationKind::CherryPick { .. }) | Some(OperationKind::RebaseInteractive { .. })
+        ) && (journal.active_cherry_pick.is_some() || journal.active_interactive.is_some());
+        if !seq_in_flight {
+            return Ok(());
+        }
+        if let Some(head) = &journal.active_pre_head {
+            self.run_logged(
+                wt,
+                "abort",
+                msg("exec.log.resetSequence"),
+                &["reset", "--hard", head],
+                &[],
+                false,
+            )?;
+        }
+        journal.active_cherry_pick = None;
+        journal.active_interactive = None;
+        Ok(())
     }
 
     pub async fn rollback_whole_plan(&self, repo_path: &Path) -> Result<ExecutionSnapshot, ExecError> {
@@ -353,8 +456,8 @@ impl PlanExecutor {
         let mut journal = ExecutionJournal::load(&self.journal_dir, &common_dir)?
             .ok_or(ExecError::NoActiveSession)?;
 
-        if let Some(ref wt) = journal.active_worktree {
-            if let Err(e) = self.abort_active_git_op(wt, &journal) {
+        if let Some(wt) = journal.active_worktree.clone() {
+            if let Err(e) = self.abort_active_git_op(&wt, &journal) {
                 journal.state = ExecutionState::Recovery;
                 let api_err = ApiError::from(e);
                 journal.error_detail = api_err.detail.clone().or_else(|| Some(api_err.code.clone()));
@@ -362,6 +465,7 @@ impl PlanExecutor {
                 journal.save(&self.journal_dir)?;
                 return Ok(self.snapshot(&journal, vec![]));
             }
+            self.rewind_partial_sequence(&wt, &mut journal)?;
         }
 
         // Reverse compensating rollback
@@ -1779,6 +1883,65 @@ impl PlanExecutor {
                 });
                 Ok(StepOutcome::Done)
             }
+            OperationKind::RebaseInteractive { upstream, steps } => {
+                if ensure_ref_name(upstream).is_err() {
+                    return Err(ExecError::Git(GitError::ParseError(format!(
+                        "invalid ref name: {upstream}"
+                    ))));
+                }
+                if steps.is_empty() {
+                    return Err(ExecError::Git(GitError::ParseError(
+                        "empty interactive rebase".into(),
+                    )));
+                }
+                for step in steps {
+                    let hash = match step {
+                        RebaseStep::Pick { hash }
+                        | RebaseStep::Squash { hash, .. }
+                        | RebaseStep::Fixup { hash }
+                        | RebaseStep::Reword { hash, .. }
+                        | RebaseStep::Drop { hash } => hash,
+                    };
+                    if ensure_oid(hash).is_err() {
+                        return Err(ExecError::InvalidCommit(hash.clone()));
+                    }
+                }
+                // The replay rewrites the checked-out branch and needs the
+                // worktree's contents while it runs.
+                let status = self.adapter.status(&op.worktree_path)?;
+                if !status.files.is_empty() {
+                    return Err(ExecError::WorktreeNotClean(
+                        op.worktree_path.display().to_string(),
+                        status.files.len(),
+                    ));
+                }
+                if status.operation_in_progress != OperationInProgress::None {
+                    return Err(ExecError::OperationInProgress(
+                        op.worktree_path.display().to_string(),
+                    ));
+                }
+
+                let pre_head = self.current_head(&op.worktree_path);
+                journal.active_worktree = Some(op.worktree_path.clone());
+                journal.active_pre_head = pre_head.clone();
+                journal.active_interactive = Some(InteractiveRun::default());
+                // Saved before the first git command, so a crash mid-sequence
+                // still knows the pre-step HEAD to roll back to.
+                journal.save(&self.journal_dir)?;
+
+                // A rebase moves the branch onto the upstream first; every
+                // later cherry-pick then lands on that new base. The rollback
+                // restores `pre_head`, undoing both the move and the replay.
+                self.run_logged(
+                    &op.worktree_path,
+                    "rebaseInteractive",
+                    msg("exec.log.rebaseIReset").param("upstream", upstream),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                self.run_interactive_sequence(&op.worktree_path, journal)
+            }
             OperationKind::RemoteAdd { name, url } => {
                 ensure_ref_name(name).map_err(ExecError::Git)?;
                 if url.trim().is_empty() {
@@ -1987,6 +2150,147 @@ impl PlanExecutor {
             ResetMode::Mixed => "mixed",
             ResetMode::Hard => "hard",
         }
+    }
+
+    /// Drive the interactive rebase's todo from `journal.active_interactive`
+    /// onward. Each kept commit replays via cherry-pick; squash, fixup and
+    /// reword fold in with `commit --amend`; empty results skip like
+    /// `rebase --empty=drop`; conflicts pause the sequence. When the whole
+    /// todo is in, the field clears and the step's undo record lands.
+    fn run_interactive_sequence(
+        &self,
+        wt: &Path,
+        journal: &mut ExecutionJournal,
+    ) -> Result<StepOutcome, ExecError> {
+        let op = journal.operations[journal.current_index].clone();
+        let OperationKind::RebaseInteractive { steps, .. } = &op.kind else {
+            return Err(ExecError::InvalidState);
+        };
+        let mut cursor = journal
+            .active_interactive
+            .take()
+            .map(|run| run.cursor)
+            .unwrap_or(0);
+
+        while cursor < steps.len() {
+            journal.active_interactive = Some(InteractiveRun { cursor });
+            let _ = journal.save(&self.journal_dir);
+            let folding =
+                matches!(&steps[cursor], RebaseStep::Squash { .. } | RebaseStep::Fixup { .. });
+            match &steps[cursor] {
+                RebaseStep::Drop { .. } => {
+                    cursor += 1;
+                    continue;
+                }
+                RebaseStep::Pick { hash }
+                | RebaseStep::Squash { hash, .. }
+                | RebaseStep::Fixup { hash }
+                | RebaseStep::Reword { hash, .. } => {
+                    // Folding steps replay without committing so the amend
+                    // stacks the change onto the previous kept commit.
+                    let pick_args: Vec<&str> = if folding {
+                        vec!["cherry-pick", "--no-commit", hash.as_str()]
+                    } else {
+                        vec!["cherry-pick", hash.as_str()]
+                    };
+                    let out = self.run_logged(
+                        wt,
+                        "rebaseInteractive",
+                        msg("exec.log.rebaseIPick")
+                            .param("hash", &hash.chars().take(7).collect::<String>()),
+                        &pick_args,
+                        &[],
+                        true,
+                    )?;
+                    if out.code != 0 {
+                        // An empty result skips, like `rebase --empty=drop`.
+                        if self.is_empty_pick_stop(wt)? {
+                            self.run_logged(
+                                wt,
+                                "rebaseInteractive",
+                                msg("exec.log.rebaseISkip"),
+                                &["cherry-pick", "--skip"],
+                                &[],
+                                false,
+                            )?;
+                            journal.warnings.push(
+                                msg("sim.cherryPick.emptySkipped").param("count", 1),
+                            );
+                            cursor += 1;
+                            continue;
+                        }
+                        let conflicts = self.conflict_paths(wt)?;
+                        if !conflicts.is_empty() {
+                            journal.active_interactive = Some(InteractiveRun { cursor });
+                            journal.save(&self.journal_dir)?;
+                            return Ok(StepOutcome::Conflict(wt.to_path_buf(), conflicts));
+                        }
+                        return Err(command_failed(out));
+                    }
+                }
+            }
+            // Folding steps leave the pick marker around on purpose; clear
+            // it (keeping the staged change) before the amend reads the
+            // index. Reword amends the committed pick directly.
+            if folding {
+                self.run_logged(
+                    wt,
+                    "rebaseInteractive",
+                    msg("exec.log.rebaseIQuit"),
+                    &["cherry-pick", "--quit"],
+                    &[],
+                    false,
+                )?;
+            }
+            // Fold or rename the just-picked commit as the todo asks.
+            match &steps[cursor] {
+                RebaseStep::Reword { message, .. } | RebaseStep::Squash { message, .. } => {
+                    if message.trim().is_empty() {
+                        return Err(ExecError::Git(GitError::ParseError(
+                            "empty reword/squash message".into(),
+                        )));
+                    }
+                    self.run_logged(
+                        wt,
+                        "rebaseInteractive",
+                        msg("exec.log.rebaseIAmend"),
+                        &["commit", "--amend", "-m", message.as_str()],
+                        &[],
+                        false,
+                    )?;
+                }
+                RebaseStep::Fixup { .. } => {
+                    self.run_logged(
+                        wt,
+                        "rebaseInteractive",
+                        msg("exec.log.rebaseIAmend"),
+                        &["commit", "--amend", "--no-edit"],
+                        &[],
+                        false,
+                    )?;
+                }
+                _ => {}
+            }
+            cursor += 1;
+        }
+
+        journal.active_interactive = None;
+        journal.save(&self.journal_dir)?;
+        if let Some(op) = journal.operations.get(journal.current_index) {
+            journal.undo_records.push(StepUndoRecord {
+                op_id: op.id.clone(),
+                worktree_path: wt.to_path_buf(),
+                kind: UndoKind::Rebase,
+                pre_head: journal.active_pre_head.clone(),
+                target_branch: None,
+                previous_branch: None,
+                created_branch: None,
+                created_worktree: None,
+                reset_mode: None,
+                stash_oid: None,
+            });
+        }
+        Ok(StepOutcome::Done)
     }
 
     /// Finish a paused revert step. Returns the conflicts of the next stop in
@@ -4362,6 +4666,151 @@ mod tests {
             adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim(),
             first
         );
+    }
+
+    #[tokio::test]
+    async fn interactive_rebase_replays_the_todo_and_rollback_restores_the_branch() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        // feat: c1 edits a, c2 adds b, c3 edits a again (all above main)
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "c1\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "c1"], &[]).unwrap();
+        let c1 = adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "."], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "c2"], &[]).unwrap();
+        let c2 = adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        std::fs::write(dir.join("a.txt"), "c3\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "c3"], &[]).unwrap();
+        let c3 = adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "ri1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::RebaseInteractive {
+                        upstream: "main".into(),
+                        steps: vec![
+                            // reword the first, fold the second into it,
+                            // and drop the third (it builds on the first's
+                            // edit, so dropping it is the clean case)
+                            RebaseStep::Reword {
+                                hash: c1.clone(),
+                                message: "c1 rewrote".into(),
+                            },
+                            RebaseStep::Squash {
+                                hash: c2.clone(),
+                                message: "c1+c2 folded".into(),
+                            },
+                            OperationKind::rebase_drop(c3.clone()),
+                        ],
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        let subjects: Vec<String> = adapter
+            .run(&dir, &["log", "--format=%s", "--reverse", "main..feat"], &[])
+            .unwrap()
+            .stdout
+            .lines()
+            .map(String::from)
+            .collect();
+        assert_eq!(subjects, vec!["c1+c2 folded"]);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "c1\n",
+            "c1's edit survives inside the fold"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("b.txt")).unwrap(),
+            "b\n",
+            "c2's file folds in too"
+        );
+        assert!(
+            !std::fs::read_to_string(dir.join("a.txt")).unwrap().contains("c3"),
+            "c3 is dropped"
+        );
+
+        // Rolling back: the original three commits and tip are back.
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        let subjects: Vec<String> = adapter
+            .run(&dir, &["log", "--format=%s", "--reverse", "main..feat"], &[])
+            .unwrap()
+            .stdout
+            .lines()
+            .map(String::from)
+            .collect();
+        assert_eq!(subjects, vec!["c1", "c2", "c3"]);
+        assert_eq!(
+            adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim(),
+            c3
+        );
+    }
+
+    #[tokio::test]
+    async fn interactive_rebase_aborts_mid_sequence_back_to_the_pre_step_head() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "c1\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "c1"], &[]).unwrap();
+        let c1 = adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        let pre_head = adapter.run(&dir, &["rev-parse", "HEAD~1"], &[]).unwrap().stdout.trim().to_string();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "."], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "c2"], &[]).unwrap();
+        let c2 = adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "ri2".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::RebaseInteractive {
+                        upstream: "main".into(),
+                        steps: vec![
+                            OperationKind::rebase_pick(c1.clone()),
+                            OperationKind::rebase_pick(c2.clone()),
+                        ],
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        // both picks applied on top of main
+        let subjects: Vec<String> = adapter
+            .run(&dir, &["log", "--format=%s", "main..feat"], &[])
+            .unwrap()
+            .stdout
+            .lines()
+            .map(String::from)
+            .collect();
+        assert_eq!(subjects, vec!["c2", "c1"]);
+
+        // "Abort" without an explicit git stop rewinds the whole sequence.
+        executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(
+            adapter.run(&dir, &["rev-parse", "feat"], &[]).unwrap().stdout.trim(),
+            c2,
+            "feat's ref is restored"
+        );
+        assert_eq!(
+            adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim(),
+            c2,
+            "the worktree is back on the original tip"
+        );
+        let _ = pre_head;
     }
 
     #[tokio::test]

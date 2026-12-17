@@ -158,6 +158,16 @@ pub enum OperationKind {
     Rebase {
         upstream: String,
     },
+    /// An interactive rebase of `steps` (in application order, oldest first)
+    /// onto `upstream`. Execution replays each kept commit with cherry-pick
+    /// and folds squash/fixup/reword in with `commit --amend`, so conflicts
+    /// pause in the same resolver a cherry-pick uses. A `reword` or `squash`
+    /// step carries its final message.
+    RebaseInteractive {
+        upstream: String,
+        #[serde(default)]
+        steps: Vec<RebaseStep>,
+    },
     /// Point a local branch at an upstream ref (`git branch -u <upstream>
     /// <branch>`), or detach it from tracking with `upstream: null`
     /// (`git branch --unset-upstream <branch>`).
@@ -227,12 +237,41 @@ pub enum OperationKind {
     },
 }
 
+/// One line of an interactive rebase todo, in application order.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "action", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum RebaseStep {
+    /// Replay the commit as-is.
+    Pick { hash: String },
+    /// Replay and fold the result into the previous kept commit, appending
+    /// `message` as the combined commit message.
+    Squash { hash: String, message: String },
+    /// Replay and fold into the previous kept commit, keeping its message.
+    Fixup { hash: String },
+    /// Replay with `message` replacing the commit message.
+    Reword { hash: String, message: String },
+    /// Leave the commit out of the replay.
+    Drop { hash: String },
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum ResetMode {
     Soft,
     Mixed,
     Hard,
+}
+
+impl OperationKind {
+    /// Test and UI helper: a plain pick step.
+    pub fn rebase_pick(hash: String) -> RebaseStep {
+        RebaseStep::Pick { hash }
+    }
+
+    /// Test and UI helper: a dropped step.
+    pub fn rebase_drop(hash: String) -> RebaseStep {
+        RebaseStep::Drop { hash }
+    }
 }
 
 impl ResetMode {
