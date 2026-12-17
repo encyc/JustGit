@@ -196,6 +196,43 @@ pub fn validate_min_version(ver: (u32, u32, u32)) -> Result<(), GitError> {
     Ok(())
 }
 
+const COMMIT_LOG_FORMAT: &str = "--format=%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%aI%x1f%D%x1e";
+
+fn parse_commit_log(stdout: &str) -> Vec<CommitNode> {
+    let mut commits = Vec::new();
+    for rec in stdout.split('\x1e') {
+        let rec = rec.trim();
+        if rec.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = rec.split('\x1f').collect();
+        if fields.len() < 7 {
+            continue;
+        }
+        let parents = fields[2]
+            .split_whitespace()
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .collect();
+        let refs = fields[6]
+            .split(", ")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .collect();
+        commits.push(CommitNode {
+            hash: fields[0].to_string(),
+            short_hash: fields[1].to_string(),
+            parents,
+            message: fields[3].to_string(),
+            author: fields[4].to_string(),
+            date: fields[5].to_string(),
+            refs,
+        });
+    }
+    commits
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct GitAdapter;
 
@@ -578,45 +615,76 @@ impl GitAdapter {
                 "--all",
                 &max_arg,
                 "--topo-order",
-                "--format=%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%aI%x1f%D%x1e",
+                COMMIT_LOG_FORMAT,
             ],
             &[],
         )?;
         if out.code != 0 {
             return Ok(Vec::new());
         }
-        let mut commits = Vec::new();
-        for rec in out.stdout.split('\x1e') {
-            let rec = rec.trim();
-            if rec.is_empty() {
-                continue;
-            }
-            let fields: Vec<&str> = rec.split('\x1f').collect();
-            if fields.len() < 7 {
-                continue;
-            }
-            let parents = fields[2]
-                .split_whitespace()
-                .filter(|s| !s.is_empty())
-                .map(ToString::to_string)
-                .collect();
-            let refs = fields[6]
-                .split(", ")
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToString::to_string)
-                .collect();
-            commits.push(CommitNode {
-                hash: fields[0].to_string(),
-                short_hash: fields[1].to_string(),
-                parents,
-                message: fields[3].to_string(),
-                author: fields[4].to_string(),
-                date: fields[5].to_string(),
-                refs,
-            });
+        Ok(parse_commit_log(&out.stdout))
+    }
+
+    /// History-wide commit search: message and author matches plus an exact
+    /// hash (a unique prefix resolves too), newest first, one page at a time.
+    pub fn search_commits(
+        &self,
+        repo_path: &Path,
+        query: &str,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<CommitNode>, GitError> {
+        let q = query.trim();
+        if q.is_empty() {
+            let all = self.list_commits(repo_path, offset.saturating_add(limit))?;
+            return Ok(all.into_iter().skip(offset).collect());
         }
-        Ok(commits)
+        let max_arg = format!("-n{}", offset.saturating_add(limit).max(1));
+        let mut hits: Vec<CommitNode> = Vec::new();
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut push_all = |stdout: &str, hits: &mut Vec<CommitNode>, seen: &mut std::collections::HashSet<String>| {
+            for node in parse_commit_log(stdout) {
+                if seen.insert(node.hash.clone()) {
+                    hits.push(node);
+                }
+            }
+        };
+        for selector in [
+            format!("--grep={q}"),
+            format!("--author={q}"),
+        ] {
+            let out = self.run_allow_exit(
+                repo_path,
+                &["log", "--all", "-i", &selector, &max_arg, COMMIT_LOG_FORMAT],
+                &[],
+            )?;
+            if out.code == 0 {
+                push_all(&out.stdout, &mut hits, &mut seen);
+            }
+        }
+        // An exact or unique hash prefix lands as its own hit, newest-first
+        // position determined after the merge by sorting below.
+        let is_hex = (4..=64).contains(&q.len()) && q.chars().all(|c| c.is_ascii_hexdigit());
+        if is_hex {
+            let resolved = self.run_allow_exit(
+                repo_path,
+                &["rev-parse", "--verify", "--quiet", q],
+                &[],
+            )?;
+            if resolved.code == 0 {
+                let oid = resolved.stdout.trim().to_string();
+                if !oid.is_empty() {
+                    let out = self.run_allow_exit(
+                        repo_path,
+                        &["log", "-1", &format!("--format=%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%aI%x1f%D%x1e"), &oid],
+                        &[],
+                    )?;
+                    push_all(&out.stdout, &mut hits, &mut seen);
+                }
+            }
+        }
+        hits.sort_by(|a, b| b.date.cmp(&a.date));
+        Ok(hits.into_iter().skip(offset).take(limit).collect())
     }
 
     pub fn get_file_diff(&self, worktree_path: &Path, file_path: &str, staged: bool) -> Result<String, GitError> {
@@ -1157,5 +1225,51 @@ mod tests {
         let status = adapter.status(&dir).unwrap();
         assert_eq!(status.branch.as_deref(), Some("main"));
         assert_eq!(status.files.len(), 1);
+    }
+
+    #[test]
+    fn search_commits_finds_messages_authors_and_hash_prefixes() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "1\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "login flow"], &[]).unwrap();
+        let login = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        std::fs::write(dir.join("b.txt"), "2\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "signup flow"], &[]).unwrap();
+        adapter.run(dir, &["config", "user.name", "Other Dev"], &[]).unwrap();
+        std::fs::write(dir.join("c.txt"), "3\n").unwrap();
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "unrelated"], &[]).unwrap();
+
+        // message match, newest first
+        let hits = adapter.search_commits(dir, "flow", 10, 0).unwrap();
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].message, "signup flow");
+        assert_eq!(hits[1].message, "login flow");
+
+        // author match
+        let hits = adapter.search_commits(dir, "Other", 10, 0).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].message, "unrelated");
+
+        // hash prefix resolves the exact commit
+        let hits = adapter.search_commits(dir, &login[..8], 10, 0).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].hash, login);
+
+        // paging: offset skips the newest
+        let hits = adapter.search_commits(dir, "flow", 10, 1).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].message, "login flow");
+
+        // empty query lists history like the graph does
+        let hits = adapter.search_commits(dir, "", 2, 0).unwrap();
+        assert_eq!(hits.len(), 2);
     }
 }

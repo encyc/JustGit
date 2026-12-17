@@ -6,8 +6,11 @@ import {
   Folder,
   FolderOpen,
   GitCommitHorizontal,
+  Search,
+  X,
 } from "lucide-react";
-import { fetchCommitFiles } from "../api/tauri";
+import { fetchCommitFiles, searchCommits } from "../api/tauri";
+import type { CommitNode } from "../types/git";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import { buildFileTree, flattenTree } from "../utils/fileTree";
@@ -314,6 +317,7 @@ export function GitGraph({
 } = {}) {
   const {
     snapshot,
+    repoPath,
     simulation,
     selectedTarget,
     selectTarget,
@@ -337,6 +341,66 @@ export function GitGraph({
   // the last anchor. It only feeds "Cherry-pick selected commits".
   const [selectedCommits, setSelectedCommits] = useState<string[]>([]);
   const selectionAnchor = useRef<string | null>(null);
+
+  // History-wide commit search. While a query is active the flat result list
+  // takes the graph's place; paging appends on demand.
+  const SEARCH_PAGE = 50;
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [searchResults, setSearchResults] = useState<CommitNode[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const searchActive = searchTerm.trim().length > 0;
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchTerm(searchQuery), 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const q = searchTerm.trim();
+    if (!repoPath || q === "") {
+      setSearchResults([]);
+      setHasMore(false);
+      setSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setSearching(true);
+    searchCommits(repoPath, q, SEARCH_PAGE, 0)
+      .then((nodes) => {
+        if (cancelled) return;
+        setSearchResults(nodes);
+        setHasMore(nodes.length === SEARCH_PAGE);
+        setSearching(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSearchResults([]);
+        setHasMore(false);
+        setSearching(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm, repoPath]);
+
+  const loadMoreResults = async () => {
+    const q = searchTerm.trim();
+    if (!repoPath || q === "" || searching) return;
+    setSearching(true);
+    try {
+      const next = await searchCommits(repoPath, q, SEARCH_PAGE, searchResults.length);
+      setSearchResults((prev) => [
+        ...prev,
+        ...next.filter((n) => !prev.some((p) => p.hash === n.hash)),
+      ]);
+      setHasMore(next.length === SEARCH_PAGE);
+    } finally {
+      setSearching(false);
+    }
+  };
 
   useEffect(() => {
     setExpandedKey(
@@ -518,7 +582,30 @@ export function GitGraph({
           )}
         </button>
         {!collapsed && (
-          <div className="flex items-center gap-0.5 bg-canvas px-0.5 rounded-[2px] border border-subtle text-[10px] shrink-0 normal-case font-normal">
+          <div className="flex items-center gap-1 min-w-0 shrink-0 normal-case font-normal">
+            <div className="flex items-center gap-1 h-[20px] px-1.5 rounded-[2px] bg-canvas border border-subtle focus-within:border-lane-0 min-w-0 w-[150px]">
+              <Search className="w-3 h-3 text-ink-dim shrink-0" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setSearchQuery("");
+                }}
+                placeholder={t("graph.searchPlaceholder")}
+                aria-label={t("graph.searchAria")}
+                data-testid="graph-search"
+                className="min-w-0 flex-1 bg-transparent text-[10px] text-ink placeholder:text-ink-dim outline-none"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery("")}
+                  aria-label={t("sidebar.clearSearch")}
+                  className="p-0.5 text-ink-dim hover:text-ink cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
             <button
               onClick={() => setShowPreview(false)}
               className={`px-1.5 h-[16px] rounded-[1px] transition cursor-pointer ${
@@ -543,7 +630,7 @@ export function GitGraph({
         )}
       </div>
 
-      {!collapsed && orderedSelected.length > 0 && (
+      {!collapsed && !searchActive && orderedSelected.length > 0 && (
         <div
           data-testid="graph-selection-bar"
           className="px-2 py-1.5 border-t border-subtle bg-lane-0/[0.08] flex flex-wrap items-center gap-2 text-[11px]"
@@ -570,7 +657,70 @@ export function GitGraph({
         </div>
       )}
 
-      {collapsed ? null : rows.length === 0 ? (
+      {!collapsed && searchActive ? (
+        <div data-testid="graph-search-results" className="border-t border-subtle">
+          {searching && searchResults.length === 0 && (
+            <div className="text-[11px] text-ink-dim px-3 py-2">
+              {t("graph.searching")}
+            </div>
+          )}
+          {!searching && searchResults.length === 0 && (
+            <div className="text-[11px] text-ink-dim px-3 py-2">
+              {t("graph.searchEmpty")}
+            </div>
+          )}
+          {searchResults.map((node) => {
+            const active =
+              selectedTarget.type === "commit" && selectedTarget.hash === node.hash;
+            return (
+              <div
+                key={node.hash}
+                onClick={() => selectTarget({ type: "commit", hash: node.hash })}
+                onContextMenu={(e) => {
+                  openContextMenu(e, [
+                    {
+                      id: "copy-hash",
+                      label: t("menu.copyCommitHash"),
+                      onSelect: () => copyText(node.hash),
+                    },
+                    {
+                      id: "copy-message",
+                      label: t("menu.copyCommitMessage"),
+                      onSelect: () => copyText(node.message),
+                    },
+                  ]);
+                }}
+                title={`${node.message}\n${node.shortHash} · ${node.author} · ${node.date}`}
+                className={`group h-[26px] px-2 flex items-center gap-1.5 text-[12px] cursor-pointer select-none ${
+                  active
+                    ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]"
+                    : "text-ink hover:bg-elevated"
+                }`}
+              >
+                <GitCommitHorizontal className="w-3.5 h-3.5 text-lane-0 shrink-0" />
+                <span className="truncate flex-1">{node.message}</span>
+                {node.refs.length > 0 && (
+                  <span className="text-[10px] text-wip shrink-0 truncate max-w-[120px]">
+                    {node.refs.join(" ")}
+                  </span>
+                )}
+                <span className="font-mono text-[10px] text-ink-dim shrink-0">
+                  {node.shortHash}
+                </span>
+              </div>
+            );
+          })}
+          {hasMore && (
+            <button
+              onClick={() => void loadMoreResults()}
+              disabled={searching}
+              className="w-full h-[26px] text-[11px] text-ink-muted hover:text-ink hover:bg-elevated cursor-pointer disabled:opacity-40"
+            >
+              {searching ? t("graph.searching") : t("graph.searchMore")}
+            </button>
+          )}
+        </div>
+      ) : collapsed ? null : rows.length === 0 ? (
         <div className="text-[11px] text-ink-dim px-3 py-3">
           {t("graph.empty")}
         </div>

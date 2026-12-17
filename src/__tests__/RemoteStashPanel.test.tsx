@@ -20,6 +20,8 @@ vi.mock("../api/tauri", () => ({
   fetchCommitFiles: vi.fn(),
   fetchCommitMessage: vi.fn(),
   fetchStashDiff: vi.fn(),
+  searchCommits: vi.fn(),
+  cloneRepository: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -157,5 +159,64 @@ describe("RemoteStashPanel", () => {
     await waitFor(() =>
       expect(screen.getByText("这个 Stash 没有可显示的差异。")).toBeInTheDocument()
     );
+  });
+
+  it("sends the ff-only flag on pull and toggles it locally", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
+      fingerprint: { branchHeads: {}, worktreeStatuses: {} },
+      steps: [],
+      virtualCommits: [],
+      virtualRefs: {},
+      canApply: true,
+    });
+    render(<RemoteStashPanel />);
+
+    // defaults off
+    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
+        "/repo",
+        [expect.objectContaining({ kind: expect.objectContaining({ type: "pull", ffOnly: false }) })]
+      )
+    );
+
+    fireEvent.click(screen.getByTestId("pull-ff-only"));
+    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
+        "/repo",
+        [expect.objectContaining({ kind: expect.objectContaining({ type: "pull", ffOnly: true }) })]
+      )
+    );
+  });
+
+  it("confirms before queueing a remote branch deletion", async () => {
+    const base = snapshotWithRemote();
+    useJustGitStore.setState({
+      snapshot: {
+        ...base,
+        remoteBranches: [
+          { name: "origin/feat", remote: "origin", branch: "feat", headOid: "aaa1111" },
+        ],
+      },
+    });
+    render(<RemoteStashPanel />);
+
+    // right-click the remote branch row and pick the delete entry
+    fireEvent.contextMenu(screen.getByText("origin/feat"));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "删除远端分支（加入计划）" })
+    );
+    expect(screen.getByText("删除远端分支 feat？")).toBeInTheDocument();
+    expect(useJustGitStore.getState().planQueue).toHaveLength(0);
+
+    fireEvent.click(screen.getByTestId("confirm-remote-delete"));
+    const queue = useJustGitStore.getState().planQueue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].kind).toEqual({
+      type: "remoteBranchDelete",
+      remote: "origin",
+      branch: "feat",
+    });
   });
 });

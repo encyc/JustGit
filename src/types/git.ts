@@ -16,6 +16,7 @@ export type DiffViewMode = "inline" | "split";
 export type DiffScope = "diff" | "full";
 
 export interface GlobalSettings {
+  pullFfOnly: boolean;
   theme: ThemeMode;
   locale: Locale;
   diffViewMode: DiffViewMode;
@@ -49,7 +50,9 @@ export type OperationKind =
   | { type: "commit"; files: string[]; message: string; amend?: boolean }
   | { type: "branchCreate"; name: string; startPoint: string }
   | { type: "branchSwitch"; branch: string }
+  | { type: "branchRename"; from: string; to: string }
   | { type: "branchDelete"; branch: string; force: boolean }
+  | { type: "remoteBranchDelete"; remote: string; branch: string }
   | {
       type: "merge";
       sourceBranch: string;
@@ -66,7 +69,7 @@ export type OperationKind =
     }
   | { type: "worktreeRemove"; path: string; force: boolean }
   | { type: "fetch"; remote: string; prune: boolean }
-  | { type: "pull"; remote: string }
+  | { type: "pull"; remote: string; ffOnly?: boolean }
   | { type: "push"; remote: string; branch: string; setUpstream: boolean }
   | {
       type: "stashPush";

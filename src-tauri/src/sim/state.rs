@@ -89,6 +89,19 @@ impl VirtualRepoState {
         self.refs.insert(branch.to_string(), oid);
     }
 
+    /// Rename a branch everywhere it lives: the ref key and every worktree
+    /// that was on it, as `git branch -m` does.
+    pub fn rename_branch(&mut self, from: &str, to: &str, oid: String) {
+        if self.refs.remove(from).is_some() {
+            self.refs.insert(to.to_string(), oid);
+        }
+        for wt in self.worktrees.values_mut() {
+            if wt.branch.as_deref() == Some(from) {
+                wt.branch = Some(to.to_string());
+            }
+        }
+    }
+
     pub fn delete_branch(&mut self, branch: &str) {
         self.refs.remove(branch);
     }

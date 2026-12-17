@@ -688,3 +688,72 @@ export function ResetModal({
     </ModalShell>
   );
 }
+
+export function BranchRenameModal({
+  isOpen,
+  onClose,
+  initialFrom,
+}: ModalProps & { initialFrom?: string | null }) {
+  const { activeWorktreePath, addOperation } = useJustGitStore();
+  const { t } = useI18n();
+  const [to, setTo] = useState(initialFrom ?? "");
+
+  useEffect(() => {
+    if (isOpen) setTo(initialFrom ?? "");
+  }, [isOpen, initialFrom]);
+
+  if (!isOpen) return null;
+
+  const valid =
+    !!activeWorktreePath &&
+    !!initialFrom &&
+    to.trim().length > 0 &&
+    to.trim() !== initialFrom &&
+    !to.trim().startsWith("-") &&
+    !to.trim().includes("..") &&
+    !/\s/.test(to.trim());
+
+  const queue = () => {
+    if (!valid || !activeWorktreePath || !initialFrom) return;
+    addOperation({
+      id: crypto.randomUUID(),
+      worktreePath: activeWorktreePath,
+      kind: { type: "branchRename", from: initialFrom, to: to.trim() },
+    });
+    onClose();
+  };
+
+  return (
+    <ModalShell title={t("modal.rename.title")} onClose={onClose}>
+      <p className="text-xs text-ink-muted leading-relaxed">
+        {t("modal.rename.body", { from: initialFrom ?? "" })}
+      </p>
+      <input
+        value={to}
+        onChange={(e) => setTo(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && valid) queue();
+        }}
+        placeholder={t("modal.rename.placeholder")}
+        data-testid="rename-input"
+        className="w-full bg-canvas border border-subtle focus:border-accent rounded-md px-2.5 py-1.5 text-xs text-ink font-mono placeholder:text-ink-dim outline-none"
+      />
+      <div className="flex justify-end gap-2">
+        <button
+          onClick={onClose}
+          className="px-3 h-7 rounded-[2px] text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
+        >
+          {t("common.cancel")}
+        </button>
+        <button
+          onClick={queue}
+          disabled={!valid}
+          data-testid="rename-submit"
+          className="px-3 h-7 rounded-[2px] text-xs bg-accent hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white font-medium cursor-pointer"
+        >
+          {t("common.addToPlan")}
+        </button>
+      </div>
+    </ModalShell>
+  );
+}

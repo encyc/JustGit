@@ -144,6 +144,32 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 )],
             }
         }
+        OperationKind::BranchRename { from, to } => OperationExplanation {
+            title: msg("cli.branchRename.title").param("from", from),
+            consequence: msg("cli.branchRename.consequence")
+                .param("from", from)
+                .param("to", to),
+            reversibility: Reversibility::Safe,
+            commands: vec![spec(
+                &argv[0],
+                msg("cli.branchRename.summary"),
+                vec![flag("-m", msg("cli.branchRename.flagM"))],
+            )],
+        },
+        OperationKind::RemoteBranchDelete { remote, branch } => OperationExplanation {
+            title: msg("cli.remoteBranchDelete.title")
+                .param("remote", remote)
+                .param("branch", branch),
+            consequence: msg("cli.remoteBranchDelete.consequence")
+                .param("remote", remote)
+                .param("branch", branch),
+            reversibility: Reversibility::Destructive,
+            commands: vec![spec(
+                &argv[0],
+                msg("cli.remoteBranchDelete.summary"),
+                vec![flag("--delete", msg("cli.remoteBranchDelete.flagDelete"))],
+            )],
+        },
         OperationKind::Merge {
             source_branch,
             target_branch,
@@ -243,16 +269,21 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 commands: vec![spec(&argv[0], msg("cli.fetch.summary"), flags)],
             }
         }
-        OperationKind::Pull { remote } => OperationExplanation {
-            title: msg("cli.pull.title").param("remote", remote),
-            consequence: msg("cli.pull.consequence").param("remote", remote),
-            reversibility: Reversibility::Safe,
-            commands: vec![spec(
-                &argv[0],
-                msg("cli.pull.summary"),
-                vec![flag("--no-rebase", msg("cli.pull.flagNoRebase"))],
-            )],
-        },
+        OperationKind::Pull { remote, ff_only } => {
+            let mut flags = vec![flag("--no-rebase", msg("cli.pull.flagNoRebase"))];
+            let consequence = if *ff_only {
+                flags.push(flag("--ff-only", msg("cli.pull.flagFfOnly")));
+                msg("cli.pull.consequenceFfOnly").param("remote", remote)
+            } else {
+                msg("cli.pull.consequence").param("remote", remote)
+            };
+            OperationExplanation {
+                title: msg("cli.pull.title").param("remote", remote),
+                consequence,
+                reversibility: Reversibility::Safe,
+                commands: vec![spec(&argv[0], msg("cli.pull.summary"), flags)],
+            }
+        }
         OperationKind::Push {
             remote,
             branch,
@@ -614,6 +645,7 @@ mod tests {
             },
             OperationKind::Pull {
                 remote: "origin".into(),
+                ff_only: false,
             },
             OperationKind::Push {
                 remote: "origin".into(),
@@ -674,6 +706,18 @@ mod tests {
             },
             OperationKind::Rebase {
                 upstream: "main".into(),
+            },
+            OperationKind::BranchRename {
+                from: "feat/a".into(),
+                to: "feat/b".into(),
+            },
+            OperationKind::RemoteBranchDelete {
+                remote: "origin".into(),
+                branch: "feat/a".into(),
+            },
+            OperationKind::Pull {
+                remote: "origin".into(),
+                ff_only: true,
             },
         ];
         for kind in samples {

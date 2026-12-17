@@ -24,7 +24,23 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
-_Nothing recorded yet._
+### Added
+
+- **Clone**: the project hub can clone https / ssh URLs into a picked folder
+  and open the result right away. Git runs with the terminal prompt disabled,
+  so a missing credential fails fast instead of hanging the window.
+- **Commit search**: the graph header gains a search box that merges message
+  (case-insensitive), author and hash-prefix matches into one flat, paged
+  result list; clicking a result selects it like a graph row. The graph's
+  history window also widens from 200 to 1000 commits.
+- **Branch rename**: the branch menu can rename a local branch through the
+  plan queue; the built-in rollback renames it back.
+- **Delete remote branch**: remote branches get a confirmed delete that joins
+  the plan queue. The preview notes that a remote ref cannot be restored
+  automatically and that the local branch is untouched.
+- **Fast-forward-only pull**: a checkbox next to Pull (and a default in
+  Settings → Git) sends `--ff-only`; the simulation refuses a diverged pull
+  before anything runs.
 
 ## [0.1.8] - 2026-12-17
 

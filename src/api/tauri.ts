@@ -4,6 +4,7 @@ import type {
   CherryPickSource,
   CommandLogEntry,
   CommitFileEntry,
+  CommitNode,
   ConflictFileSummary,
   ConflictResolution,
   ConflictStages,
@@ -112,6 +113,21 @@ export const fetchCommitFiles = (
   commitHash: string
 ): Promise<CommitFileEntry[]> =>
   invoke("get_commit_files", { repoPath, commitHash });
+
+/** History-wide commit search: message, author and hash-prefix matches. */
+export const searchCommits = (
+  repoPath: string,
+  query: string,
+  limit = 50,
+  offset = 0
+): Promise<CommitNode[]> =>
+  invoke("search_commits", { repoPath, query, limit, offset });
+
+/** `git clone <url>` into `parentDir`; resolves to the cloned repository path. */
+export const cloneRepository = (
+  url: string,
+  parentDir: string
+): Promise<RepoSnapshot> => invoke("clone_repository", { url, parentDir });
 
 /** Subject and body of one commit; the amend form starts from it. */
 export const fetchCommitMessage = (

@@ -18,6 +18,7 @@ import { useJustGitStore } from "./store/useJustGitStore";
 import { SettingsModal, type SettingsTab } from "./components/settings/SettingsModal";
 import {
   BranchCreateModal,
+  BranchRenameModal,
   MergeModal,
   WorktreeAddModal,
   ResetModal,
@@ -110,6 +111,8 @@ export default function App() {
   const [worktreeBranch, setWorktreeBranch] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState<string | null>(null);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameFrom, setRenameFrom] = useState<string | null>(null);
   const [cherryPickOpen, setCherryPickOpen] = useState(false);
   const [cherryPickCommits, setCherryPickCommits] = useState<string[] | null>(null);
   const [cherryPickSource, setCherryPickSource] = useState<string | null>(null);
@@ -282,6 +285,10 @@ export default function App() {
                       setResetTarget(hash);
                       setResetOpen(true);
                     }}
+                    onOpenBranchRename={(branch) => {
+                      setRenameFrom(branch);
+                      setRenameOpen(true);
+                    }}
                     onOpenSettings={() => setSettingsOpen(true)}
                     onOpenGithubSettings={() => {
                       setSettingsTab("providers");
@@ -363,6 +370,14 @@ export default function App() {
           setWorktreeBranch(null);
         }}
         initialBranch={worktreeBranch}
+      />
+      <BranchRenameModal
+        isOpen={renameOpen}
+        onClose={() => {
+          setRenameOpen(false);
+          setRenameFrom(null);
+        }}
+        initialFrom={renameFrom}
       />
       <ResetModal
         isOpen={resetOpen}

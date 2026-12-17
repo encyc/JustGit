@@ -26,9 +26,21 @@ pub enum OperationKind {
     BranchSwitch {
         branch: String,
     },
+    /// Rename a local branch in place (`git branch -m`).
+    BranchRename {
+        from: String,
+        to: String,
+    },
     BranchDelete {
         branch: String,
         force: bool,
+    },
+    /// Delete a branch on a remote (`git push <remote> --delete <branch>`).
+    /// There is no generic undo: the remote ref is gone until someone pushes
+    /// it back.
+    RemoteBranchDelete {
+        remote: String,
+        branch: String,
     },
     Merge {
         source_branch: String,
@@ -50,8 +62,12 @@ pub enum OperationKind {
         remote: String,
         prune: bool,
     },
+    /// `ff_only` refuses a diverged pull instead of merging it. Old journals
+    /// without the field pull with the default merge strategy.
     Pull {
         remote: String,
+        #[serde(default)]
+        ff_only: bool,
     },
     Push {
         remote: String,

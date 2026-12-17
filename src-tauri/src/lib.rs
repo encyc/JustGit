@@ -32,6 +32,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::pick_repository_folder,
             commands::init_repository,
+            commands::clone_repository,
+            commands::search_commits,
             commands::get_settings,
             commands::get_settings_path,
             commands::save_settings,

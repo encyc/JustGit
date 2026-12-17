@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Archive, Download, Eye, RefreshCw, Trash2, Upload } from "lucide-react";
+import {
+  Archive,
+  Download,
+  Eye,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import { fetchStashDiff } from "../api/tauri";
@@ -18,7 +25,7 @@ export function RemoteStashPanel({
 }: {
   onOpenBranchCreate?: (startPoint?: string) => void;
 } = {}) {
-  const { snapshot, repoPath, activeWorktreePath, executeNow, settings } =
+  const { snapshot, repoPath, activeWorktreePath, executeNow, addOperation, settings } =
     useJustGitStore();
   const { t } = useI18n();
   const remotes = snapshot?.remotes ?? [];
@@ -32,6 +39,12 @@ export function RemoteStashPanel({
     () => remotes[0] ?? ""
   );
   const [prune, setPrune] = useState(settings.global.fetchPrune);
+  const [ffOnly, setFfOnly] = useState(settings.global.pullFfOnly);
+  /** The remote branch queued for deletion, confirmed first. */
+  const [confirmRemoteDelete, setConfirmRemoteDelete] = useState<{
+    remote: string;
+    branch: string;
+  } | null>(null);
   const [stashMessage, setStashMessage] = useState("");
   const [includeUntracked, setIncludeUntracked] = useState(
     settings.global.stashIncludeUntracked
@@ -55,6 +68,10 @@ export function RemoteStashPanel({
       setRemote(remotes[0]);
     }
   }, [remotes, remote]);
+
+  useEffect(() => {
+    setFfOnly(settings.global.pullFfOnly);
+  }, [settings.global.pullFfOnly]);
 
   const run = async (kind: OperationKind) => {
     if (!worktreePath) return;
@@ -143,12 +160,25 @@ export function RemoteStashPanel({
                 type="button"
                 disabled={!canSync}
                 title={t("sidebar.pullTitle")}
-                onClick={() => void run({ type: "pull", remote })}
+                onClick={() => void run({ type: "pull", remote, ffOnly })}
                 className={btn}
               >
                 <Download className="w-3 h-3" />
                 {t("sidebar.pull")}
               </button>
+              <label
+                className="flex items-center gap-1 text-ink-dim shrink-0 cursor-pointer"
+                title={t("settings.git.pullFfOnlyHint")}
+              >
+                <input
+                  type="checkbox"
+                  checked={ffOnly}
+                  onChange={(e) => setFfOnly(e.target.checked)}
+                  data-testid="pull-ff-only"
+                  className="accent-[var(--accent)]"
+                />
+                <span>{t("settings.git.pullFfOnly")}</span>
+              </label>
               <button
                 type="button"
                 disabled={!canSync || !currentBranch}
@@ -192,9 +222,20 @@ export function RemoteStashPanel({
                       onSelect: () => onOpenBranchCreate?.(rb.name),
                     },
                     {
+                      id: "delete-remote",
+                      label: t("menu.remoteBranch.deleteRemote"),
+                      danger: true,
+                      disabled: !worktreePath,
+                      onSelect: () =>
+                        setConfirmRemoteDelete({
+                          remote: rb.remote,
+                          branch: rb.branch,
+                        }),
+                      separatorBefore: true,
+                    },
+                    {
                       id: "copy-name",
                       label: t("menu.copyRemoteBranchName"),
-                      separatorBefore: true,
                       onSelect: () => copyText(rb.name),
                     },
                     {
@@ -395,6 +436,54 @@ export function RemoteStashPanel({
         )}
       </div>
       <ContextMenuHost menu={contextMenu} onClose={closeContextMenu} />
+
+      {confirmRemoteDelete && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-surface border border-subtle rounded-md max-w-md w-full p-5 space-y-3 shadow-2xl">
+            <h3 className="text-sm font-semibold text-ink">
+              {t("sidebar.remoteBranchDeleteConfirmTitle", {
+                branch: confirmRemoteDelete.branch,
+              })}
+            </h3>
+            <p className="text-xs text-ink-muted leading-relaxed break-all">
+              {t("sidebar.remoteBranchDeleteConfirmBody", {
+                remote: confirmRemoteDelete.remote,
+                branch: confirmRemoteDelete.branch,
+              })}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setConfirmRemoteDelete(null)}
+                className="px-3 h-7 rounded-[2px] text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                onClick={() => {
+                  const target = confirmRemoteDelete;
+                  setConfirmRemoteDelete(null);
+                  if (!worktreePath) return;
+                  // A remote write joins the plan queue for preview first,
+                  // like every other remote mutation.
+                  addOperation({
+                    id: crypto.randomUUID(),
+                    worktreePath,
+                    kind: {
+                      type: "remoteBranchDelete",
+                      remote: target.remote,
+                      branch: target.branch,
+                    },
+                  });
+                }}
+                data-testid="confirm-remote-delete"
+                className="px-3 h-7 rounded-[2px] text-xs bg-danger hover:brightness-110 text-white font-medium cursor-pointer"
+              >
+                {t("sidebar.remoteBranchDeleteConfirmAction")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

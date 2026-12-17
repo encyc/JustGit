@@ -21,6 +21,17 @@ export function GitTab() {
       </SettingRow>
 
       <SettingRow
+        label={t("settings.git.pullFfOnly")}
+        hint={t("settings.git.pullFfOnlyHint")}
+      >
+        <Switch
+          checked={global.pullFfOnly}
+          onChange={(pullFfOnly) => void updateGlobalSettings({ pullFfOnly })}
+          label={t("settings.git.pullFfOnly")}
+        />
+      </SettingRow>
+
+      <SettingRow
         label={t("settings.git.pushSetUpstream")}
         hint={t("settings.git.pushSetUpstreamHint")}
       >
