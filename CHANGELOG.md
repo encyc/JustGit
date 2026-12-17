@@ -24,6 +24,10 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+_Nothing recorded yet._
+
+## [0.1.10] - 2026-12-17
+
 ### Added
 
 - **Compare two commits or branches**: select two commits in the graph and a
@@ -237,7 +241,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.10...HEAD
+[0.1.10]: https://github.com/encyc/JustGit/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/encyc/JustGit/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/encyc/JustGit/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/encyc/JustGit/compare/v0.1.6...v0.1.7

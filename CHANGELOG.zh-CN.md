@@ -21,6 +21,10 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+_暂无记录。_
+
+## [0.1.10] - 2026-12-17
+
 ### 新增
 
 - **对比两个提交 / 分支**：在图谱中双选两个提交即出现「对比」按钮，或右键
@@ -191,7 +195,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.10...HEAD
+[0.1.10]: https://github.com/encyc/JustGit/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/encyc/JustGit/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/encyc/JustGit/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/encyc/JustGit/compare/v0.1.6...v0.1.7
