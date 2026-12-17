@@ -122,7 +122,7 @@ export function TopContextBar({
             : {
                 type: "push",
                 remote: defaultRemote,
-                branch: branch ?? undefined,
+                branch: branch ?? "",
                 setUpstream: settings.global.pushSetUpstream,
               },
       });

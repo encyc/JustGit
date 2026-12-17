@@ -124,7 +124,7 @@
 | `[x]` | 持久化 CLI 命令日志抽屉（搜索、退出码、耗时） | `query_cli_logs` | 底部 `CliLogDrawer` |
 | `[x]` | 三方冲突解决器（Base / Current / Incoming / Result + 删除冲突处理） | `git ls-files -u` / `git show :1/:2/:3` / `git add` | 冲突时自动切换 `ConflictResolver` |
 | `[x]` | 冲突态恢复：Continue / Abort 当前步 / 回滚整个计划 | `git merge/cherry-pick --continue/--abort` + Journal 回滚 | `ConflictResolver` 顶部操作栏 |
-| `[ ]` | 逐冲突块（Hunk 级）选择 Ours / Theirs / Both | — | 当前为整文件级别替换 + 手动编辑 textarea |
+| `[x]` | 逐冲突块（Hunk 级）选择 Ours / Theirs / Both | — | `ConflictResolver` 三视图（hunks / compare / editor）：逐冲突块卡片选择当前 / 传入 / 两者 / 自定义，也支持整文件一键采纳 |
 
 ---
 
@@ -190,9 +190,8 @@
 - [x] **Reflog 浏览器**（+ 在该点新建分支）
 
 ### 第五批 — 长尾
-> 注：Hunk 级暂存与交互式 Rebase 深度涉及 `DiffViewer` / 图谱交互，建议待样式重构落地后再动工。
 - [ ] **Hunk / 行级 Stage & Discard**
 - [ ] **Remote 增删改** / **设置 Upstream** / **Worktree prune · lock**
 - [ ] **交互式 Rebase（Interactive Rebase）**
-- [ ] 冲突解决器升级为 **Hunk 级冲突块选择**
+- [x] 冲突解决器升级为 **Hunk 级冲突块选择**
 - [ ] Patch 导入导出 / Bisect / Submodule / LFS / 仓库级 config / 签名提交 / Detached HEAD / stash branch · clear
