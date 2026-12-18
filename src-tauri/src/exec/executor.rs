@@ -1024,8 +1024,26 @@ impl PlanExecutor {
                     return Ok(self.snapshot(journal, files));
                 }
                 Err(e) => {
-                    journal.state = ExecutionState::Failed;
+                    // A failed fetch/push/pull leaves no local state behind:
+                    // aborting the session instead of failing it keeps the
+                    // user free to retry, where a Failed journal would demand
+                    // a pointless rollback first.
+                    let leaves_no_state = matches!(
+                        journal.operations.get(journal.current_index).map(|op| &op.kind),
+                        Some(OperationKind::Fetch { .. })
+                            | Some(OperationKind::Push { .. })
+                            | Some(OperationKind::Pull { .. })
+                    );
                     let (message, detail) = ApiError::from(e).into_message();
+                    if leaves_no_state {
+                        journal.state = ExecutionState::Aborted;
+                        journal.error_message = Some(message);
+                        journal.error_detail = detail;
+                        journal.active_worktree = None;
+                        journal.save(&self.journal_dir)?;
+                        return Ok(self.snapshot(journal, vec![]));
+                    }
+                    journal.state = ExecutionState::Failed;
                     journal.error_message = Some(message);
                     journal.error_detail = detail;
                     journal.save(&self.journal_dir)?;
@@ -4994,6 +5012,52 @@ mod tests {
             "a1\n",
             "the rollback removes the imported commit"
         );
+    }
+
+    #[tokio::test]
+    async fn a_failed_fetch_aborts_instead_of_blocking_the_session() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, _adapter, executor, sim) = fixture_repo(&tmp);
+        // No remotes configured: the fetch fails at the network/name level.
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "f1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Fetch {
+                        remote: Some("origin".into()),
+                        prune: false,
+                        tags: false,
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        // Aborted, not Failed: the error shows but nothing is blocked.
+        assert_eq!(snap.state, ExecutionState::Aborted);
+        assert!(snap.error_message.is_some());
+
+        // A follow-up plan is accepted without any rollback dance.
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "c1".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::ConfigSet {
+                        key: "user.name".into(),
+                        value: Some("retry works".into()),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
     }
 
     #[tokio::test]

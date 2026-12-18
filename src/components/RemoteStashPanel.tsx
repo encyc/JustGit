@@ -196,14 +196,14 @@ export function RemoteStashPanel({
                 onClick={() =>
                   void run({ type: "fetch", remote: null, prune, tags: fetchTags })
                 }
-                className={btn}
+                className={`${btn} shrink-0`}
               >
                 {busyOp === "fetch" ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
                 ) : (
                   <RefreshCw className="w-3.5 h-3.5" />
                 )}
-                {t("remote.fetchAll")}
+                {t("remote.fetchAllShort")}
               </button>
               <button
                 type="button"
