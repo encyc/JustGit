@@ -51,19 +51,27 @@ export function PrFilesPane({
     (thread) => thread.line == null
   );
 
-  const renderAfterLine = (line: DiffLine) => {
+  const commentTarget = (line: DiffLine) => {
     if (!canInlineComments || !detail || !currentPath) return null;
     if (line.type !== "add" && line.type !== "del") return null;
     const side: "RIGHT" | "LEFT" = line.type === "add" ? "RIGHT" : "LEFT";
     const lineNo = line.type === "add" ? line.newLine : line.oldLine;
     if (lineNo == null) return null;
-    const key = `${currentPath}:${side}:${lineNo}`;
+    return { side, lineNo, key: `${currentPath}:${side}:${lineNo}` };
+  };
+
+  const renderAfterLine = (line: DiffLine) => {
+    const target = commentTarget(line);
+    if (!target || !detail) return null;
     const threads = detail.threads.filter(
       (thread) =>
-        thread.path === currentPath && thread.side === side && thread.line === lineNo
+        thread.path === currentPath &&
+        thread.side === target.side &&
+        thread.line === target.lineNo
     );
+    if (threads.length === 0 && openTarget !== target.key) return null;
     return (
-      <Fragment key={key}>
+      <Fragment key={target.key}>
         {threads.map((thread) => (
           <PrThreadBlock
             key={thread.id}
@@ -72,35 +80,41 @@ export function PrFilesPane({
             prNumber={detail.number}
           />
         ))}
-        {openTarget === key ? (
+        {openTarget === target.key && (
           <InlineCommentBox
             worktreePath={worktreePath}
             prNumber={detail.number}
             commitId={detail.headRefOid}
-            path={currentPath}
-            line={lineNo}
-            side={side}
+            path={currentPath!}
+            line={target.lineNo}
+            side={target.side}
             onDone={() => setOpenTarget(null)}
           />
-        ) : (
-          <div className="px-3">
-            <button
-              type="button"
-              data-testid="pr-add-comment"
-              aria-label={t(
-                side === "RIGHT"
-                  ? "github.comment.addRight"
-                  : "github.comment.addLeft",
-                { line: lineNo }
-              )}
-              onClick={() => setOpenTarget(key)}
-              className="h-[16px] px-1.5 rounded-[2px] text-[10px] leading-none bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle cursor-pointer"
-            >
-              +
-            </button>
-          </div>
         )}
       </Fragment>
+    );
+  };
+
+  // The composer trigger lives in the row's left gutter and only shows on
+  // hover, so the diff keeps one row per code line.
+  const renderLineAction = (line: DiffLine) => {
+    const target = commentTarget(line);
+    if (!target || openTarget === target.key) return null;
+    return (
+      <button
+        type="button"
+        data-testid="pr-add-comment"
+        aria-label={t(
+          target.side === "RIGHT"
+            ? "github.comment.addRight"
+            : "github.comment.addLeft",
+          { line: target.lineNo }
+        )}
+        onClick={() => setOpenTarget(target.key)}
+        className="h-[15px] w-[15px] rounded-[3px] flex items-center justify-center text-[11px] leading-none text-ink-dim hover:text-ink hover:bg-accent/25 transition-colors cursor-pointer"
+      >
+        +
+      </button>
     );
   };
 
@@ -166,6 +180,7 @@ export function PrFilesPane({
               parsed={parsed}
               viewMode={viewMode}
               renderAfterLine={renderAfterLine}
+              renderLineAction={renderLineAction}
               contentRef={contentRef}
               language={languageForPath(currentPath)}
             />
