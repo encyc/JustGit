@@ -120,6 +120,23 @@ pub fn write_worktree_entry_no_follow(
     Ok(())
 }
 
+/// Remove a worktree file (or a final symlink) without traversing a symlinked
+/// parent directory. Missing entries are already in the desired state.
+pub fn remove_worktree_entry_no_follow(root: &Path, rel: &str) -> Result<(), GitError> {
+    let path = resolve_without_symlinked_parents(root, rel)?;
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if meta.file_type().is_file() || meta.file_type().is_symlink() => {
+            std::fs::remove_file(path)?;
+            Ok(())
+        }
+        Ok(_) => Err(GitError::ParseError(format!(
+            "refusing to remove non-file worktree entry: {rel}"
+        ))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

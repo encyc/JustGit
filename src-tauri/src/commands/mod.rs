@@ -2,6 +2,7 @@ use crate::cherrypick::{CherryPickAnalysis, CherryPickSource};
 use crate::cli_explain::explain_operation;
 use crate::conflict::{ConflictFileSummary, ConflictManager, ConflictResolution, ConflictStages};
 use crate::exec::{ExecutionSnapshot, PlanExecutor};
+use crate::git::paths::{ensure_relative, remove_worktree_entry_no_follow};
 use crate::git::{
     BranchInfo, CommitFileEntry, CommitNode, ConfigEntry, FileContentPreview, GitAdapter,
     GitError, GitVersion, RemoteBranchInfo, RemoteUrlEntry, RepoLockRegistry, StashEntry,
@@ -16,7 +17,7 @@ use crate::terminal::PtyManager;
 use crate::watcher::RepoWatcher;
 use chrono::Utc;
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tauri::State;
@@ -603,6 +604,93 @@ pub fn get_commit_to_worktree_diff(
     Ok(output.stdout)
 }
 
+fn verify_commit_for_file_action(
+    adapter: &GitAdapter,
+    worktree: &Path,
+    commit_hash: &str,
+) -> Result<(), GitError> {
+    crate::ops::ensure_oid(commit_hash)?;
+    let spec = format!("{commit_hash}^{{commit}}");
+    let exists = adapter.run_allow_exit(worktree, &["cat-file", "-e", &spec], &[])?;
+    if exists.code != 0 {
+        return Err(GitError::ParseError(format!("invalid commit id: {commit_hash}")));
+    }
+    Ok(())
+}
+
+fn file_exists_in_commit(
+    adapter: &GitAdapter,
+    worktree: &Path,
+    commit: &str,
+    file_path: &str,
+) -> Result<bool, GitError> {
+    let spec = format!("{commit}:{file_path}");
+    let output = adapter.run_allow_exit(worktree, &["cat-file", "-e", &spec], &[])?;
+    Ok(output.code == 0)
+}
+
+fn restore_file_from_ref(
+    adapter: &GitAdapter,
+    worktree: &Path,
+    source: &str,
+    file_path: &str,
+) -> Result<(), GitError> {
+    adapter.run(
+        worktree,
+        &["restore", "--source", source, "--worktree", "--", file_path],
+        &[],
+    )?;
+    Ok(())
+}
+
+fn restore_worktree_file_from_commit(
+    adapter: &GitAdapter,
+    worktree: &Path,
+    commit_hash: &str,
+    file_path: &str,
+) -> Result<(), GitError> {
+    ensure_relative(file_path)?;
+    verify_commit_for_file_action(adapter, worktree, commit_hash)?;
+    if file_exists_in_commit(adapter, worktree, commit_hash, file_path)? {
+        restore_file_from_ref(adapter, worktree, commit_hash, file_path)
+    } else {
+        remove_worktree_entry_no_follow(worktree, file_path)?;
+        Ok(())
+    }
+}
+
+fn revert_worktree_file_in_commit(
+    adapter: &GitAdapter,
+    worktree: &Path,
+    commit_hash: &str,
+    file_path: &str,
+) -> Result<(), GitError> {
+    ensure_relative(file_path)?;
+    verify_commit_for_file_action(adapter, worktree, commit_hash)?;
+    let parents = adapter.run(
+        worktree,
+        &["rev-list", "--parents", "-n", "1", commit_hash],
+        &[],
+    )?;
+    let parent = parents
+        .stdout
+        .split_whitespace()
+        .nth(1)
+        .map(str::to_string);
+    match parent {
+        Some(parent) if file_exists_in_commit(adapter, worktree, &parent, file_path)? => {
+            restore_file_from_ref(adapter, worktree, &parent, file_path)
+        }
+        _ => {
+            // Root commit: there is no parent, so reverting its file change
+            // means removing the added entry; otherwise the path is absent in
+            // the parent for the same reason.
+            remove_worktree_entry_no_follow(worktree, file_path)?;
+            Ok(())
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn restore_file_from_commit(
     worktree_path: String,
@@ -610,42 +698,14 @@ pub async fn restore_file_from_commit(
     file_path: String,
     state: State<'_, AppState>,
 ) -> Result<(), ApiError> {
-    if commit_hash.starts_with('-') || commit_hash.trim().is_empty() {
-        return Err(ApiError::new("git_command_failed").with_detail("invalid commit hash"));
-    }
     let wt = PathBuf::from(&worktree_path);
     let _guard = state
         .executor
         .lock_direct_write(&wt)
         .await
         .map_err(ApiError::from)?;
-    let spec = format!("{commit_hash}:{file_path}");
-    let exists = state
-        .adapter
-        .run(&wt, &["cat-file", "-e", &spec], &[])
-        .map_err(ApiError::from)?;
-    if exists.code == 0 {
-        let output = state
-            .adapter
-            .run(
-                &wt,
-                &["restore", "--source", &commit_hash, "--worktree", "--", &file_path],
-                &[],
-            )
-            .map_err(ApiError::from)?;
-        if output.code != 0 {
-            return Err(ApiError::new("git_command_failed")
-                .with_detail(output.stderr.trim().to_string()));
-        }
-    } else {
-        let target = wt.join(&file_path);
-        if target.exists() {
-            std::fs::remove_file(&target).map_err(|e| {
-                ApiError::new("git_command_failed").with_detail(e.to_string())
-            })?;
-        }
-    }
-    Ok(())
+    restore_worktree_file_from_commit(&state.adapter, &wt, &commit_hash, &file_path)
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
@@ -655,43 +715,14 @@ pub async fn revert_file_in_commit(
     file_path: String,
     state: State<'_, AppState>,
 ) -> Result<(), ApiError> {
-    if commit_hash.starts_with('-') || commit_hash.trim().is_empty() {
-        return Err(ApiError::new("git_command_failed").with_detail("invalid commit hash"));
-    }
     let wt = PathBuf::from(&worktree_path);
     let _guard = state
         .executor
         .lock_direct_write(&wt)
         .await
         .map_err(ApiError::from)?;
-    let parent_ref = format!("{commit_hash}^");
-    let spec = format!("{parent_ref}:{file_path}");
-    let exists = state
-        .adapter
-        .run(&wt, &["cat-file", "-e", &spec], &[])
-        .map_err(ApiError::from)?;
-    if exists.code == 0 {
-        let output = state
-            .adapter
-            .run(
-                &wt,
-                &["restore", "--source", &parent_ref, "--worktree", "--", &file_path],
-                &[],
-            )
-            .map_err(ApiError::from)?;
-        if output.code != 0 {
-            return Err(ApiError::new("git_command_failed")
-                .with_detail(output.stderr.trim().to_string()));
-        }
-    } else {
-        let target = wt.join(&file_path);
-        if target.exists() {
-            std::fs::remove_file(&target).map_err(|e| {
-                ApiError::new("git_command_failed").with_detail(e.to_string())
-            })?;
-        }
-    }
-    Ok(())
+    revert_worktree_file_in_commit(&state.adapter, &wt, &commit_hash, &file_path)
+        .map_err(ApiError::from)
 }
 
 #[tauri::command]
@@ -799,6 +830,37 @@ pub fn get_local_config(
 
 /// Export commits as mail-formatted patch files into `dir` (`git format-patch
 /// -o`). A pure file write: no repository state changes, so no plan needed.
+fn export_patch_files(
+    adapter: &GitAdapter,
+    repo_path: &Path,
+    hashes: &[String],
+    dir: &Path,
+) -> Result<Vec<String>, GitError> {
+    let dir = dir.to_str().ok_or_else(|| {
+        GitError::ParseError("patch export directory is not valid UTF-8".into())
+    })?;
+    let mut files = Vec::new();
+    for (index, hash) in hashes.iter().enumerate() {
+        crate::ops::ensure_oid(hash)?;
+        let start = (index + 1).to_string();
+        let out = adapter.run(
+            repo_path,
+            &[
+                "format-patch",
+                "-1",
+                "--start-number",
+                &start,
+                "-o",
+                dir,
+                hash,
+            ],
+            &[],
+        )?;
+        files.extend(out.stdout.lines().filter(|line| !line.is_empty()).map(String::from));
+    }
+    Ok(files)
+}
+
 #[tauri::command]
 pub fn export_patch(
     repo_path: String,
@@ -809,32 +871,13 @@ pub fn export_patch(
     if hashes.is_empty() {
         return Ok(Vec::new());
     }
-    let mut args: Vec<&str> = vec!["format-patch", "-o", dir.as_str()];
-    let refs: Vec<String> = hashes
-        .iter()
-        .filter(|h| !crate::ops::ensure_oid(h).is_err())
-        .cloned()
-        .collect();
-    if refs.len() != hashes.len() {
-        return Err(ApiError::from(GitError::ParseError(
-            "patch export needs bare commit ids".into(),
-        )));
-    }
-    for r in &refs {
-        args.push(r.as_str());
-    }
-    let out = state
-        .adapter
-        .run(&PathBuf::from(repo_path), &args, &[])
-        .map_err(ApiError::from)?;
-    if out.code != 0 {
-        return Err(ApiError::from(GitError::CommandFailed {
-            code: out.code,
-            stderr: out.stderr,
-            stdout: out.stdout,
-        }));
-    }
-    Ok(out.stdout.lines().map(String::from).collect())
+    export_patch_files(
+        &state.adapter,
+        &PathBuf::from(repo_path),
+        &hashes,
+        &PathBuf::from(dir),
+    )
+    .map_err(ApiError::from)
 }
 
 /// Pick one or more patch files (macOS file dialog; other platforms return
@@ -1179,8 +1222,106 @@ pub fn terminal_kill(
 
 #[cfg(test)]
 mod tests {
+    use crate::git::GitAdapter;
+    use std::path::{Path, PathBuf};
+    use tempfile::TempDir;
+
+    fn init_repo() -> (TempDir, PathBuf, GitAdapter) {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        std::fs::create_dir_all(&dir).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        (tmp, dir, adapter)
+    }
+
+    fn commit_all(dir: &Path, adapter: &GitAdapter, message: &str) -> String {
+        adapter.run(dir, &["add", "-A"], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", message], &[]).unwrap();
+        adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string()
+    }
+
     #[test]
     fn settings_path_is_under_home_dot_justgit() {
         assert!(super::get_settings_path().ends_with(".justgit/settings.json"));
+    }
+
+    #[test]
+    fn restore_worktree_file_from_commit_restores_or_removes_safely() {
+        let (_tmp, dir, adapter) = init_repo();
+        std::fs::write(dir.join("gone.txt"), "old\n").unwrap();
+        std::fs::write(dir.join("keep.txt"), "one\n").unwrap();
+        let first = commit_all(&dir, &adapter, "first");
+        std::fs::remove_file(dir.join("gone.txt")).unwrap();
+        std::fs::write(dir.join("keep.txt"), "two\n").unwrap();
+        let _second = commit_all(&dir, &adapter, "second");
+        std::fs::write(dir.join("later.txt"), "untracked\n").unwrap();
+
+        super::restore_worktree_file_from_commit(&adapter, &dir, &first, "gone.txt").unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("gone.txt")).unwrap(), "old\n");
+        super::restore_worktree_file_from_commit(&adapter, &dir, &first, "later.txt").unwrap();
+        assert!(!dir.join("later.txt").exists());
+
+        std::fs::write(dir.join("later.txt"), "untracked\n").unwrap();
+        assert!(super::restore_worktree_file_from_commit(
+            &adapter,
+            &dir,
+            "deadbeefdeadbeef",
+            "later.txt",
+        )
+        .is_err());
+        assert_eq!(std::fs::read_to_string(dir.join("later.txt")).unwrap(), "untracked\n");
+    }
+
+    #[test]
+    fn revert_worktree_file_in_commit_handles_added_and_deleted_files() {
+        let (_tmp, dir, adapter) = init_repo();
+        std::fs::write(dir.join("base.txt"), "base\n").unwrap();
+        commit_all(&dir, &adapter, "base");
+        std::fs::write(dir.join("added.txt"), "new\n").unwrap();
+        let adds = commit_all(&dir, &adapter, "adds");
+        adapter.run(&dir, &["rm", "base.txt"], &[]).unwrap();
+        let deletes = commit_all(&dir, &adapter, "deletes");
+
+        super::revert_worktree_file_in_commit(&adapter, &dir, &adds, "added.txt").unwrap();
+        assert!(!dir.join("added.txt").exists());
+        super::revert_worktree_file_in_commit(&adapter, &dir, &deletes, "base.txt").unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("base.txt")).unwrap(), "base\n");
+    }
+
+    #[test]
+    fn export_patch_files_exports_only_each_selected_commit() {
+        let (tmp, dir, adapter) = init_repo();
+        std::fs::write(dir.join("a.txt"), "1\n").unwrap();
+        let one = commit_all(&dir, &adapter, "one");
+        std::fs::write(dir.join("a.txt"), "2\n").unwrap();
+        let two = commit_all(&dir, &adapter, "two");
+        std::fs::write(dir.join("a.txt"), "3\n").unwrap();
+        let three = commit_all(&dir, &adapter, "three");
+
+        let out = tmp.path().join("patches");
+        std::fs::create_dir_all(&out).unwrap();
+        let files =
+            super::export_patch_files(&adapter, &dir, &[two.clone()], &out).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(std::fs::read_to_string(&files[0]).unwrap().matches("Subject:").count(), 1);
+        assert!(std::fs::read_to_string(&files[0]).unwrap().contains("two"));
+
+        let out2 = tmp.path().join("patches-multi");
+        std::fs::create_dir_all(&out2).unwrap();
+        let files =
+            super::export_patch_files(&adapter, &dir, &[one.clone(), three.clone()], &out2)
+                .unwrap();
+        assert_eq!(files.len(), 2);
+        assert_ne!(files[0], files[1]);
+        assert!(std::fs::read_to_string(&files[0]).unwrap().contains("one"));
+        assert!(std::fs::read_to_string(&files[1]).unwrap().contains("three"));
     }
 }
