@@ -358,14 +358,6 @@ export const queryCliLogs = (
     limit,
   });
 
-export interface TerminalCommandResult {
-  stdout: string;
-  stderr: string;
-  exitCode: number;
-  cwd: string;
-  durationMs: number;
-}
-
 export type HunkPatchMode = "stage" | "unstage" | "discard";
 
 export const applyHunkPatch = (
@@ -374,12 +366,6 @@ export const applyHunkPatch = (
   mode: HunkPatchMode
 ): Promise<void> =>
   invoke("apply_hunk_patch", { worktreePath, patch, mode });
-
-export const runTerminalCommand = (
-  cwd: string,
-  command: string
-): Promise<TerminalCommandResult> =>
-  invoke("run_terminal_command", { cwd, command });
 
 export const terminalSpawn = (
   cwd: string | null,

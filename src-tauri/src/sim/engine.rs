@@ -163,6 +163,16 @@ impl SimulationEngine {
                 });
                 continue;
             }
+            // Cherry-pick already checks each commit id with its own detailed
+            // message inside simulate_step; let it own that diagnostic.
+            if !matches!(op.kind, OperationKind::CherryPick { .. })
+                && crate::ops::validate_for_simulation(op).is_err()
+            {
+                let step = invalid_step(op, explanation, msg("sim.invalidOperation"));
+                state.record_step_status(step.status);
+                steps.push(step);
+                continue;
+            }
 
             let step = self.simulate_step(idx, op, explanation, repo_path, &odb, &mut state, &mut virtual_commits)?;
             state.record_step_status(step.status);

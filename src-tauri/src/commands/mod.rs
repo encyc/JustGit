@@ -604,7 +604,7 @@ pub fn get_commit_to_worktree_diff(
 }
 
 #[tauri::command]
-pub fn restore_file_from_commit(
+pub async fn restore_file_from_commit(
     worktree_path: String,
     commit_hash: String,
     file_path: String,
@@ -614,6 +614,11 @@ pub fn restore_file_from_commit(
         return Err(ApiError::new("git_command_failed").with_detail("invalid commit hash"));
     }
     let wt = PathBuf::from(&worktree_path);
+    let _guard = state
+        .executor
+        .lock_direct_write(&wt)
+        .await
+        .map_err(ApiError::from)?;
     let spec = format!("{commit_hash}:{file_path}");
     let exists = state
         .adapter
@@ -644,7 +649,7 @@ pub fn restore_file_from_commit(
 }
 
 #[tauri::command]
-pub fn revert_file_in_commit(
+pub async fn revert_file_in_commit(
     worktree_path: String,
     commit_hash: String,
     file_path: String,
@@ -654,6 +659,11 @@ pub fn revert_file_in_commit(
         return Err(ApiError::new("git_command_failed").with_detail("invalid commit hash"));
     }
     let wt = PathBuf::from(&worktree_path);
+    let _guard = state
+        .executor
+        .lock_direct_write(&wt)
+        .await
+        .map_err(ApiError::from)?;
     let parent_ref = format!("{commit_hash}^");
     let spec = format!("{parent_ref}:{file_path}");
     let exists = state
@@ -908,7 +918,7 @@ pub fn get_recent_commit_messages(
 /// `.git/info/exclude` when `local_only`. An app-side file edit, not a git
 /// operation: it takes effect immediately, no plan needed.
 #[tauri::command]
-pub fn add_ignore_entry(
+pub async fn add_ignore_entry(
     repo_path: String,
     pattern: String,
     local_only: bool,
@@ -920,9 +930,15 @@ pub fn add_ignore_entry(
             "invalid ignore pattern: {pattern}"
         ))));
     }
+    let root = PathBuf::from(&repo_path);
+    let _guard = state
+        .executor
+        .lock_direct_write(&root)
+        .await
+        .map_err(ApiError::from)?;
     crate::git::exclude::append_ignore_entry(
         &state.adapter,
-        &PathBuf::from(repo_path),
+        &root,
         pattern,
         local_only,
     )
@@ -980,14 +996,20 @@ pub fn get_conflict_stages(
 }
 
 #[tauri::command]
-pub fn resolve_conflict_file(
+pub async fn resolve_conflict_file(
     worktree_path: String,
     file_path: String,
     resolution: ConflictResolution,
     state: State<'_, AppState>,
 ) -> Result<(), ApiError> {
+    let root = PathBuf::from(&worktree_path);
+    let _guard = state
+        .executor
+        .lock_conflict_write(&root)
+        .await
+        .map_err(ApiError::from)?;
     let cm = ConflictManager::new(state.adapter.clone());
-    cm.resolve_file(&PathBuf::from(worktree_path), &file_path, resolution)
+    cm.resolve_file(&root, &file_path, resolution)
         .map_err(ApiError::from)
 }
 
@@ -1083,95 +1105,8 @@ pub fn query_cli_logs(
         .map_err(ApiError::from)
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TerminalCommandResult {
-    pub stdout: String,
-    pub stderr: String,
-    pub exit_code: i32,
-    pub cwd: String,
-    pub duration_ms: u64,
-}
-
 #[tauri::command]
-pub async fn run_terminal_command(
-    cwd: String,
-    command: String,
-) -> Result<TerminalCommandResult, ApiError> {
-    let started = std::time::Instant::now();
-    let trimmed = command.trim();
-    let base_dir = PathBuf::from(&cwd);
-
-    // Handle standalone `cd` commands so directory changes persist in the terminal panel.
-    if trimmed == "cd" || trimmed.starts_with("cd ") {
-        let arg = trimmed.strip_prefix("cd").unwrap_or("").trim();
-        let target = if arg.is_empty() || arg == "~" {
-            std::env::var("HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|_| base_dir.clone())
-        } else if let Some(rest) = arg.strip_prefix("~/") {
-            std::env::var("HOME")
-                .map(|h| PathBuf::from(h).join(rest))
-                .unwrap_or_else(|_| base_dir.join(arg))
-        } else {
-            let unquoted = arg.trim_matches(|c| c == '"' || c == '\'');
-            let p = PathBuf::from(unquoted);
-            if p.is_absolute() { p } else { base_dir.join(p) }
-        };
-
-        return match std::fs::canonicalize(&target) {
-            Ok(resolved) if resolved.is_dir() => Ok(TerminalCommandResult {
-                stdout: String::new(),
-                stderr: String::new(),
-                exit_code: 0,
-                cwd: resolved.to_string_lossy().to_string(),
-                duration_ms: started.elapsed().as_millis() as u64,
-            }),
-            _ => Ok(TerminalCommandResult {
-                stdout: String::new(),
-                stderr: format!("cd: no such directory: {}", arg),
-                exit_code: 1,
-                cwd,
-                duration_ms: started.elapsed().as_millis() as u64,
-            }),
-        };
-    }
-
-    #[cfg(target_os = "windows")]
-    let mut cmd = {
-        let mut c = tokio::process::Command::new("cmd");
-        c.args(["/C", trimmed]);
-        c
-    };
-
-    #[cfg(not(target_os = "windows"))]
-    let mut cmd = {
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-        let mut c = tokio::process::Command::new(shell);
-        c.args(["-c", trimmed]);
-        c
-    };
-
-    if base_dir.is_dir() {
-        cmd.current_dir(&base_dir);
-    }
-
-    let output = cmd
-        .output()
-        .await
-        .map_err(|e| ApiError::new("io_error").with_detail(e.to_string()))?;
-
-    Ok(TerminalCommandResult {
-        stdout: String::from_utf8_lossy(&output.stdout).to_string(),
-        stderr: String::from_utf8_lossy(&output.stderr).to_string(),
-        exit_code: output.status.code().unwrap_or(-1),
-        cwd,
-        duration_ms: started.elapsed().as_millis() as u64,
-    })
-}
-
-#[tauri::command]
-pub fn apply_hunk_patch(
+pub async fn apply_hunk_patch(
     worktree_path: String,
     patch: String,
     mode: String,
@@ -1187,9 +1122,15 @@ pub fn apply_hunk_patch(
             );
         }
     };
+    let root = PathBuf::from(&worktree_path);
+    let _guard = state
+        .executor
+        .lock_direct_write(&root)
+        .await
+        .map_err(ApiError::from)?;
     let output = state
         .adapter
-        .run_with_stdin(&PathBuf::from(&worktree_path), args, &[], patch.as_bytes())
+        .run_with_stdin(&root, args, &[], patch.as_bytes())
         .map_err(ApiError::from)?;
     if output.code != 0 {
         return Err(ApiError::new("git_command_failed")

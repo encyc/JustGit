@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 use thiserror::Error;
+use tokio::sync::OwnedMutexGuard;
 use uuid::Uuid;
 
 #[derive(Debug, Error)]
@@ -40,6 +41,8 @@ pub enum ExecError {
     OperationInProgress(String),
     #[error("invalid commit id `{0}`")]
     InvalidCommit(String),
+    #[error("plan did not pass backend preflight")]
+    InvalidPlan,
     #[error("git operation failed: {0}")]
     Git(#[from] GitError),
     #[error("failed to read/write persistent data: {0}")]
@@ -100,6 +103,44 @@ impl PlanExecutor {
         self
     }
 
+    /// Serialize a direct mutation with plan execution and refuse to run while
+    /// a prior plan still owns the repository.
+    pub async fn lock_direct_write(
+        &self,
+        repo_path: &Path,
+    ) -> Result<OwnedMutexGuard<()>, ExecError> {
+        let common_dir = self.adapter.get_common_dir(repo_path)?;
+        let guard = self.locks.acquire(&common_dir).lock_owned().await;
+        if let Some(journal) = ExecutionJournal::load(&self.journal_dir, &common_dir)? {
+            if matches!(
+                journal.state,
+                ExecutionState::ConflictPaused
+                    | ExecutionState::Executing
+                    | ExecutionState::Failed
+                    | ExecutionState::Recovery
+            ) {
+                return Err(ExecError::PendingRecoverySession);
+            }
+        }
+        Ok(guard)
+    }
+
+    /// Resolve a conflicted file only while the active journal is paused at a
+    /// conflict. Holds the same repo lock as a plan apply throughout.
+    pub async fn lock_conflict_write(
+        &self,
+        worktree_path: &Path,
+    ) -> Result<OwnedMutexGuard<()>, ExecError> {
+        let common_dir = self.adapter.get_common_dir(worktree_path)?;
+        let guard = self.locks.acquire(&common_dir).lock_owned().await;
+        let journal = ExecutionJournal::load(&self.journal_dir, &common_dir)?
+            .ok_or(ExecError::NoActiveSession)?;
+        if journal.state != ExecutionState::ConflictPaused {
+            return Err(ExecError::InvalidState);
+        }
+        Ok(guard)
+    }
+
     fn run_logged(
         &self,
         cwd: &Path,
@@ -158,6 +199,10 @@ impl PlanExecutor {
         let actual_fp = sim.compute_fingerprint(repo_path)?;
         if &actual_fp != expected_fingerprint {
             return Err(ExecError::FingerprintMismatch);
+        }
+        let preflight = SimulationEngine::new(self.adapter.clone()).simulate_plan(repo_path, &ops)?;
+        if !preflight.can_apply {
+            return Err(ExecError::InvalidPlan);
         }
 
         let mut journal = ExecutionJournal {
@@ -1063,6 +1108,7 @@ impl PlanExecutor {
         op: &GitOperation,
         journal: &mut ExecutionJournal,
     ) -> Result<StepOutcome, ExecError> {
+        crate::ops::validate(op)?;
         let argv = invocations(op);
         match &op.kind {
             OperationKind::Commit {
@@ -3871,13 +3917,11 @@ mod tests {
         let sim = SimulationEngine::new(adapter.clone());
         let fp = sim.compute_fingerprint(&dir).unwrap();
         let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
-        let snap = executor
+        let error = executor
             .apply_plan(&dir, &fp, vec![cherry_op(&dir, vec![pick], "main")])
             .await
-            .unwrap();
-        assert_eq!(snap.state, ExecutionState::Failed);
-        let err = snap.error_message.expect("error message");
-        assert_eq!(err.code, "worktree_not_clean");
+            .unwrap_err();
+        assert!(matches!(error, ExecError::InvalidPlan));
         assert_eq!(std::fs::read_to_string(dir.join("dirty.txt")).unwrap(), "dirty\n");
     }
 
@@ -4201,7 +4245,7 @@ mod tests {
 
         let executor = PlanExecutor::new(adapter.clone(), RepoLockRegistry::new(), journal_dir);
         let fp = SimulationEngine::new(adapter.clone()).compute_fingerprint(&dir).unwrap();
-        let snap = executor
+        let error = executor
             .apply_plan(
                 &dir,
                 &fp,
@@ -4215,9 +4259,8 @@ mod tests {
                 }],
             )
             .await
-            .unwrap();
-        assert_eq!(snap.state, ExecutionState::Failed);
-        assert_eq!(snap.error_message.as_ref().unwrap().code, "worktree_not_clean");
+            .unwrap_err();
+        assert!(matches!(error, ExecError::InvalidPlan));
         // nothing was touched
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "precious\n");
         assert_eq!(rev(&dir, &adapter, "HEAD"), rev(&dir, &adapter, "HEAD~0"));
@@ -4437,22 +4480,16 @@ mod tests {
         assert_eq!(tags.len(), 1);
         assert!(tags[0].annotated);
 
-        // a duplicate creation is refused by the executor's own pre-check;
-        // the failed run then blocks the session until a rollback
-        let snap = executor
+        // A duplicate creation is now refused by the backend preflight before
+        // a new session is written; the completed tag is left untouched.
+        let error = executor
             .apply_plan(&dir, &fp, vec![create_op()])
             .await
-            .unwrap();
-        assert_eq!(snap.state, ExecutionState::Failed);
-        assert!(snap.error_message.as_ref().unwrap().code.contains("git_command_failed"));
-
-        // the rollback replays only the FAILED plan's undo records — it made
-        // no changes, so this is a no-op and the original tag survives (each
-        // plan's journal owns its own undo records by design)
-        executor.rollback_whole_plan(&dir).await.unwrap();
+            .unwrap_err();
+        assert!(matches!(error, ExecError::InvalidPlan));
         assert_eq!(adapter.list_tags(&dir).unwrap().len(), 1);
 
-        // delete works (the aborted session no longer blocks new plans)
+        // delete still works after the rejected duplicate.
         let delete_op = || GitOperation {
             id: "td".into(),
             worktree_path: dir.clone(),
@@ -5017,8 +5054,16 @@ mod tests {
     #[tokio::test]
     async fn a_failed_fetch_aborts_instead_of_blocking_the_session() {
         let tmp = TempDir::new().unwrap();
-        let (dir, _adapter, executor, sim) = fixture_repo(&tmp);
-        // No remotes configured: the fetch fails at the network/name level.
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        // A configured but nonexistent local remote: simulation accepts the
+        // operation, the real fetch fails, and the session aborts cleanly.
+        adapter
+            .run(
+                &dir,
+                &["remote", "add", "origin", "/definitely/not/a/justgit/remote.git"],
+                &[],
+            )
+            .unwrap();
         let fp = sim.compute_fingerprint(&dir).unwrap();
         let snap = executor
             .apply_plan(
@@ -5153,5 +5198,78 @@ mod tests {
 
         executor.rollback_whole_plan(&dir).await.unwrap();
         assert!(wt.exists() && !moved.exists());
+    }
+
+    fn journal_with_state(dir: &std::path::Path, state: ExecutionState) -> ExecutionJournal {
+        ExecutionJournal {
+            session_id: "test-session".into(),
+            common_dir: GitAdapter::new().get_common_dir(dir).unwrap(),
+            state,
+            operations: vec![],
+            current_index: 0,
+            active_worktree: None,
+            active_pre_head: None,
+            active_target_branch: None,
+            active_squash_message: None,
+            active_merge_strategy: None,
+            active_cherry_pick: None,
+            active_interactive: None,
+            cherry_pick_progress: None,
+            completed_cherry_pick: None,
+            undo_records: vec![],
+            error_message: None,
+            error_detail: None,
+            warnings: vec![],
+        }
+    }
+
+    #[tokio::test]
+    async fn direct_writes_wait_for_and_respect_the_plan_journal() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, _adapter, executor, _sim) = fixture_repo(&tmp);
+        let journal_dir = tmp.path().join("journals");
+        let mut journal = journal_with_state(&dir, ExecutionState::ConflictPaused);
+        journal.save(&journal_dir).unwrap();
+
+        assert!(matches!(
+            executor.lock_direct_write(&dir).await,
+            Err(ExecError::PendingRecoverySession)
+        ));
+        let conflict_guard = executor.lock_conflict_write(&dir).await.unwrap();
+        drop(conflict_guard);
+
+        journal.state = ExecutionState::Completed;
+        journal.save(&journal_dir).unwrap();
+        let direct_guard = executor.lock_direct_write(&dir).await.unwrap();
+        drop(direct_guard);
+        assert!(matches!(
+            executor.lock_conflict_write(&dir).await,
+            Err(ExecError::InvalidState)
+        ));
+    }
+
+    #[tokio::test]
+    async fn apply_plan_rejects_a_simulation_invalid_plan_even_with_a_fresh_fingerprint() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        std::fs::write(dir.join("untracked.txt"), "dirty").unwrap();
+        let op = GitOperation {
+            id: "invalid-rebase".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::Rebase {
+                upstream: "main".into(),
+            },
+        };
+        let simulation = sim.simulate_plan(&dir, std::slice::from_ref(&op)).unwrap();
+        assert!(!simulation.can_apply, "dirty worktree must invalidate rebase");
+        let before = adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout;
+
+        let result = executor.apply_plan(&dir, &simulation.fingerprint, vec![op]).await;
+
+        assert!(matches!(result, Err(ExecError::InvalidPlan)));
+        assert_eq!(
+            adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout,
+            before
+        );
     }
 }

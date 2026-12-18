@@ -551,6 +551,8 @@ const zhCN = {
   "errors.no_active_session": "当前没有处于暂停状态的执行计划。",
   "errors.invalid_session_state":
     "当前会话状态不允许该操作（需处于 ConflictPaused 状态）。",
+  "errors.invalid_plan":
+    "该计划未通过执行前的模拟校验，已阻止写入，请重新预演。",
   "errors.unresolved_conflicts":
     "仍有 {{count}} 个冲突文件未解决，请先解决并标记为 Resolved。",
   "errors.merge_target_not_checked_out":
@@ -641,6 +643,7 @@ const zhCN = {
   // Backend simulation messages
   "sim.blockedPrevious":
     "前置步骤预计发生冲突或无法执行，需在 Apply 解决前置步骤后继续。",
+  "sim.invalidOperation": "操作参数不合法，已阻止执行。",
   "sim.commit.noFiles": "未勾选任何要提交的文件。",
   "sim.commit.noMessage": "请填写 Commit 提交说明。",
   "sim.worktree.missing": "目标 Worktree 不存在。",
@@ -1979,6 +1982,8 @@ const enUS = {
   "errors.no_active_session": "There is no paused execution plan.",
   "errors.invalid_session_state":
     "The current session state does not allow this action (it must be ConflictPaused).",
+  "errors.invalid_plan":
+    "The plan did not pass the execution-time simulation check and was blocked. Preview it again.",
   "errors.unresolved_conflicts":
     "{{count}} conflicted file(s) are still unresolved. Resolve them and mark them as Resolved first.",
   "errors.merge_target_not_checked_out":
@@ -2083,6 +2088,7 @@ const enUS = {
   // Backend simulation messages
   "sim.blockedPrevious":
     "A previous step is predicted to conflict or fail; resolve it during Apply before continuing.",
+  "sim.invalidOperation": "Invalid operation arguments; execution is blocked.",
   "sim.commit.noFiles": "No files selected to commit.",
   "sim.commit.noMessage": "Enter a commit message.",
   "sim.worktree.missing": "The target worktree does not exist.",

@@ -149,6 +149,7 @@ impl From<ExecError> for ApiError {
             ExecError::InvalidCommit(hash) => {
                 ApiError::new("invalid_commit").param("hash", hash)
             }
+            ExecError::InvalidPlan => ApiError::new("invalid_plan"),
             ExecError::Git(e) => ApiError::from(e),
             ExecError::Io(e) => ApiError::new("io_error").with_detail(e.to_string()),
         }
