@@ -1908,8 +1908,11 @@ impl SimulationEngine {
                                 .param("hash", &hash.chars().take(7).collect::<String>()),
                         ));
                     }
-                    let in_range = self.is_ancestor(repo_path, upstream, hash)
-                        && self.is_ancestor(repo_path, hash, &branch_head)
+                    // Rebase targets commonly diverge. A todo commit belongs
+                    // to the replay range when it is on this branch and not
+                    // already contained in the upstream branch.
+                    let in_range = self.is_ancestor(repo_path, hash, &branch_head)
+                        && !self.is_ancestor(repo_path, hash, upstream)
                         && hash != upstream.as_str();
                     if !in_range {
                         return Ok(invalid_step(

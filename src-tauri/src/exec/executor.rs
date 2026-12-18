@@ -8,7 +8,7 @@ use crate::git::exclude::ensure_worktree_excluded;
 use crate::git::paths::ensure_relative;
 use crate::git::{GitAdapter, GitError, GitOutput, OperationInProgress, RepoLockRegistry};
 use crate::i18n::{msg, ApiError, Message};
-use crate::models::{GitOperation, MergeStrategy, OperationKind, RebaseStep, ResetMode};
+use crate::models::{GitOperation, MergeStrategy, OperationKind, PullMode, RebaseStep, ResetMode};
 use crate::ops::{amend_message, args_of, cherry_pick_args, discard_restore_file, ensure_oid, ensure_ref_name, invocations};
 use crate::sim::{RepoFingerprint, SimulationEngine};
 use serde::{Deserialize, Serialize};
@@ -258,7 +258,11 @@ impl PlanExecutor {
         let sequencer_undo = current_op.as_ref().map(|op| match &op.kind {
             OperationKind::CherryPick { .. } => UndoKind::CherryPick,
             OperationKind::Revert { .. } => UndoKind::Revert,
-            OperationKind::Rebase { .. } => UndoKind::Rebase,
+            OperationKind::Rebase { .. }
+            | OperationKind::Pull {
+                mode: PullMode::Rebase,
+                ..
+            } => UndoKind::Rebase,
             OperationKind::RebaseInteractive { .. } => UndoKind::Rebase,
             OperationKind::PatchApply { .. } => UndoKind::PatchApply,
             _ => UndoKind::Merge,
@@ -290,7 +294,11 @@ impl PlanExecutor {
                         return Ok(self.snapshot(&journal, new_conflicts));
                     }
                 }
-                OperationKind::Rebase { .. } => {
+                OperationKind::Rebase { .. }
+                | OperationKind::Pull {
+                    mode: PullMode::Rebase,
+                    ..
+                } => {
                     let new_conflicts = self.continue_rebase(&active_wt)?;
                     if !new_conflicts.is_empty() {
                         journal.state = ExecutionState::ConflictPaused;
@@ -331,15 +339,13 @@ impl PlanExecutor {
         // sequence. Its undo record is written when the sequence completes.
         if let Some(op) = current_op.as_ref() {
             if let OperationKind::RebaseInteractive { steps, .. } = &op.kind {
-                let cursor = journal
-                    .active_interactive
-                    .as_ref()
-                    .map(|run| run.cursor)
-                    .unwrap_or(0);
+                let mut run = journal.active_interactive.clone().unwrap_or_default();
+                let cursor = run.cursor;
                 let folding = matches!(
                     steps.get(cursor),
                     Some(RebaseStep::Squash { .. } | RebaseStep::Fixup { .. })
                 );
+                let mut skip_current = false;
                 if folding {
                     // The resolved change sits staged: clear the marker and
                     // let the sequence's own amend stack it in.
@@ -370,11 +376,19 @@ impl PlanExecutor {
                                 &[],
                                 false,
                             )?;
+                            skip_current = true;
                         } else {
                             return Err(command_failed(out));
                         }
                     }
                 }
+                // Resume after the pick. The todo step still needs its
+                // reword/squash/fixup amend; picking it again would turn that
+                // commit into an empty skip or replay it twice.
+                run.cursor = if skip_current { cursor + 1 } else { cursor };
+                run.pick_completed = !skip_current;
+                journal.active_interactive = Some(run);
+                journal.save(&self.journal_dir)?;
                 match self.run_interactive_sequence(&active_wt, &mut journal)? {
                     StepOutcome::Conflict(_conflict_wt, files) => {
                         journal.state = ExecutionState::ConflictPaused;
@@ -2345,26 +2359,30 @@ impl PlanExecutor {
         let OperationKind::RebaseInteractive { steps, .. } = &op.kind else {
             return Err(ExecError::InvalidState);
         };
-        let mut cursor = journal
-            .active_interactive
-            .take()
-            .map(|run| run.cursor)
-            .unwrap_or(0);
+        let run = journal.active_interactive.take().unwrap_or_default();
+        let mut cursor = run.cursor;
+        let mut pick_completed = run.pick_completed;
 
         while cursor < steps.len() {
-            journal.active_interactive = Some(InteractiveRun { cursor });
+            journal.active_interactive = Some(InteractiveRun {
+                cursor,
+                pick_completed,
+            });
             let _ = journal.save(&self.journal_dir);
             let folding =
                 matches!(&steps[cursor], RebaseStep::Squash { .. } | RebaseStep::Fixup { .. });
+            let was_completed = pick_completed;
             match &steps[cursor] {
                 RebaseStep::Drop { .. } => {
                     cursor += 1;
+                    pick_completed = false;
                     continue;
                 }
                 RebaseStep::Pick { hash }
                 | RebaseStep::Squash { hash, .. }
                 | RebaseStep::Fixup { hash }
                 | RebaseStep::Reword { hash, .. } => {
+                    if !pick_completed {
                     // Folding steps replay without committing so the amend
                     // stacks the change onto the previous kept commit.
                     let pick_args: Vec<&str> = if folding {
@@ -2400,18 +2418,27 @@ impl PlanExecutor {
                         }
                         let conflicts = self.conflict_paths(wt)?;
                         if !conflicts.is_empty() {
-                            journal.active_interactive = Some(InteractiveRun { cursor });
+                            journal.active_interactive = Some(InteractiveRun {
+                                cursor,
+                                pick_completed: false,
+                            });
                             journal.save(&self.journal_dir)?;
                             return Ok(StepOutcome::Conflict(wt.to_path_buf(), conflicts));
                         }
                         return Err(command_failed(out));
+                    }
+                    journal.active_interactive = Some(InteractiveRun {
+                        cursor,
+                        pick_completed: true,
+                    });
+                    let _ = journal.save(&self.journal_dir);
                     }
                 }
             }
             // Folding steps leave the pick marker around on purpose; clear
             // it (keeping the staged change) before the amend reads the
             // index. Reword amends the committed pick directly.
-            if folding {
+            if folding && !was_completed {
                 self.run_logged(
                     wt,
                     "rebaseInteractive",
@@ -2451,6 +2478,7 @@ impl PlanExecutor {
                 _ => {}
             }
             cursor += 1;
+            pick_completed = false;
         }
 
         journal.active_interactive = None;
@@ -5271,5 +5299,203 @@ mod tests {
             adapter.run(&dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout,
             before
         );
+    }
+
+    #[tokio::test]
+    async fn pull_rebase_conflict_resumes_and_finishes_the_rebase() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let remote = tmp.path().join("origin.git");
+        let peer = tmp.path().join("peer");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&remote).unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&remote, &["init", "--bare", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "base\n").unwrap();
+        adapter.run(&dir, &["add", "a.txt"], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "base"], &[]).unwrap();
+        adapter
+            .run(&dir, &["remote", "add", "origin", remote.to_str().unwrap()], &[])
+            .unwrap();
+        adapter.run(&dir, &["push", "-u", "origin", "main"], &[]).unwrap();
+
+        adapter
+            .run(
+                tmp.path(),
+                &["clone", remote.to_str().unwrap(), peer.to_str().unwrap()],
+                &[],
+            )
+            .unwrap();
+        adapter.run(&peer, &["config", "user.email", "peer@justgit.dev"], &[]).unwrap();
+        adapter.run(&peer, &["config", "user.name", "Peer"], &[]).unwrap();
+        std::fs::write(peer.join("a.txt"), "remote\n").unwrap();
+        adapter.run(&peer, &["commit", "-am", "remote"], &[]).unwrap();
+        adapter.run(&peer, &["push", "origin", "main"], &[]).unwrap();
+
+        std::fs::write(dir.join("a.txt"), "local\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "local"], &[]).unwrap();
+        adapter.run(&dir, &["fetch", "origin"], &[]).unwrap();
+        let op = GitOperation {
+            id: "pull-rebase".into(),
+            worktree_path: dir.clone(),
+            kind: OperationKind::Pull {
+                remote: "origin".into(),
+                mode: PullMode::Rebase,
+            },
+        };
+        let sim = SimulationEngine::new(adapter.clone());
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let executor = PlanExecutor::new(
+            adapter.clone(),
+            RepoLockRegistry::new(),
+            tmp.path().join("journals"),
+        );
+        let paused = executor.apply_plan(&dir, &fp, vec![op]).await.unwrap();
+        assert_eq!(paused.state, ExecutionState::ConflictPaused);
+        assert_eq!(paused.conflicted_files, vec!["a.txt"]);
+
+        ConflictManager::new(adapter.clone())
+            .resolve_file(
+                &dir,
+                "a.txt",
+                ConflictResolution::KeepContent("resolved\n".into()),
+            )
+            .unwrap();
+        let done = executor.continue_after_conflict(&dir).await.unwrap();
+        assert_eq!(done.state, ExecutionState::Completed);
+        assert_eq!(
+            adapter.status(&dir).unwrap().operation_in_progress,
+            OperationInProgress::None
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "resolved\n");
+        let subjects = adapter
+            .run(&dir, &["log", "--format=%s", "--reverse", "origin/main..HEAD"], &[])
+            .unwrap()
+            .stdout;
+        assert_eq!(subjects.lines().collect::<Vec<_>>(), vec!["local"]);
+    }
+
+    #[tokio::test]
+    async fn interactive_rebase_reword_conflict_resumes_with_the_new_message() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "feat\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "c1"], &[]).unwrap();
+        let c1 = rev(&dir, &adapter, "HEAD");
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        adapter.run(&dir, &["add", "."], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "c2"], &[]).unwrap();
+        let c2 = rev(&dir, &adapter, "HEAD");
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "main\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "m2"], &[]).unwrap();
+        adapter.run(&dir, &["switch", "feat"], &[]).unwrap();
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let paused = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "ri-reword-conflict".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::RebaseInteractive {
+                        upstream: "main".into(),
+                        steps: vec![
+                            RebaseStep::Reword {
+                                hash: c1,
+                                message: "c1 rewrote".into(),
+                            },
+                            OperationKind::rebase_pick(c2),
+                        ],
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(paused.state, ExecutionState::ConflictPaused);
+        assert_eq!(paused.conflicted_files, vec!["a.txt"]);
+        ConflictManager::new(adapter.clone())
+            .resolve_file(
+                &dir,
+                "a.txt",
+                ConflictResolution::KeepContent("merged\n".into()),
+            )
+            .unwrap();
+        let done = executor.continue_after_conflict(&dir).await.unwrap();
+        assert_eq!(done.state, ExecutionState::Completed);
+        let subjects = adapter
+            .run(&dir, &["log", "--format=%s", "--reverse", "main..feat"], &[])
+            .unwrap()
+            .stdout;
+        assert_eq!(
+            subjects.lines().collect::<Vec<_>>(),
+            vec!["c1 rewrote", "c2"]
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "merged\n");
+        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "b\n");
+    }
+
+    #[tokio::test]
+    async fn interactive_rebase_squash_conflict_folds_the_resolved_pick_once() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        adapter.run(&dir, &["switch", "-c", "feat"], &[]).unwrap();
+        std::fs::write(dir.join("x.txt"), "x\n").unwrap();
+        adapter.run(&dir, &["add", "."], &[]).unwrap();
+        adapter.run(&dir, &["commit", "-m", "c1"], &[]).unwrap();
+        let c1 = rev(&dir, &adapter, "HEAD");
+        std::fs::write(dir.join("a.txt"), "feat\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "c2"], &[]).unwrap();
+        let c2 = rev(&dir, &adapter, "HEAD");
+        adapter.run(&dir, &["switch", "main"], &[]).unwrap();
+        std::fs::write(dir.join("a.txt"), "main\n").unwrap();
+        adapter.run(&dir, &["commit", "-am", "m2"], &[]).unwrap();
+        adapter.run(&dir, &["switch", "feat"], &[]).unwrap();
+
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let paused = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "ri-squash-conflict".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::RebaseInteractive {
+                        upstream: "main".into(),
+                        steps: vec![
+                            OperationKind::rebase_pick(c1),
+                            RebaseStep::Squash {
+                                hash: c2,
+                                message: "combined".into(),
+                            },
+                        ],
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(paused.state, ExecutionState::ConflictPaused);
+        assert_eq!(paused.conflicted_files, vec!["a.txt"]);
+        ConflictManager::new(adapter.clone())
+            .resolve_file(
+                &dir,
+                "a.txt",
+                ConflictResolution::KeepContent("merged\n".into()),
+            )
+            .unwrap();
+        let done = executor.continue_after_conflict(&dir).await.unwrap();
+        assert_eq!(done.state, ExecutionState::Completed);
+        let subjects = adapter
+            .run(&dir, &["log", "--format=%s", "--reverse", "main..feat"], &[])
+            .unwrap()
+            .stdout;
+        assert_eq!(subjects.lines().collect::<Vec<_>>(), vec!["combined"]);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "merged\n");
+        assert_eq!(std::fs::read_to_string(dir.join("x.txt")).unwrap(), "x\n");
     }
 }

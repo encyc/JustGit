@@ -102,6 +102,10 @@ pub enum UndoKind {
 #[serde(rename_all = "camelCase")]
 pub struct InteractiveRun {
     pub cursor: usize,
+    /// The current todo step's pick already happened (including a conflict
+    /// that was continued) and only its amend phase remains.
+    #[serde(default)]
+    pub pick_completed: bool,
 }
 
 /// Where a running cherry-pick stopped. `cursor` is the pick in progress (or
