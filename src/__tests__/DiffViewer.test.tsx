@@ -59,11 +59,7 @@ const snapshot: RepoSnapshot = {
   recovery: null,
 };
 
-const sampleDiff =
-  "@@ -1,2 +1,2 @@\n" +
-  " const a = 1;\n" +
-  "-const b = 2;\n" +
-  "+const b = 3;\n";
+const sampleDiff = "@@ -1,2 +1,2 @@\n" + " const a = 1;\n" + "-const b = 2;\n" + "+const b = 3;\n";
 
 const twoHunkDiff =
   "@@ -1,1 +1,1 @@\n" +
@@ -77,48 +73,48 @@ const twoHunkDiff =
  *  `hunkTops[i]` px in the content, inside a `clientHeight`-tall viewport. */
 function installHunkLayout(
   hunkTops: number[],
-  viewport: { clientHeight: number; scrollHeight: number }
+  viewport: { clientHeight: number; scrollHeight: number },
 ) {
   const HUNK_HEIGHT = 20;
   const isScroller = (el: Element) =>
     (el as HTMLElement).getAttribute("data-testid") === "diff-scroll-container";
-  const rectSpy = vi
-    .spyOn(Element.prototype, "getBoundingClientRect")
-    .mockImplementation(function (this: Element) {
-      const el = this as HTMLElement;
-      const scroller = isScroller(el)
-        ? el
-        : el.closest<HTMLElement>('[data-testid="diff-scroll-container"]');
-      const scrollTop = scroller ? scroller.scrollTop : 0;
-      const hunk = el.getAttribute("data-diff-hunk");
-      if (hunk !== null) {
-        const index = Number(hunk);
-        const top = (hunkTops[index] ?? 0) - scrollTop;
-        return {
-          top,
-          bottom: top + HUNK_HEIGHT,
-          height: HUNK_HEIGHT,
-        } as DOMRect;
-      }
-      if (isScroller(el)) {
-        return {
-          top: 0,
-          bottom: viewport.clientHeight,
-          height: viewport.clientHeight,
-        } as DOMRect;
-      }
-      return { top: -scrollTop, bottom: 0, height: 0 } as DOMRect;
-    });
-  const clientSpy = vi
-    .spyOn(Element.prototype, "clientHeight", "get")
-    .mockImplementation(function (this: Element) {
-      return isScroller(this) ? viewport.clientHeight : 0;
-    });
-  const scrollSpy = vi
-    .spyOn(Element.prototype, "scrollHeight", "get")
-    .mockImplementation(function (this: Element) {
-      return isScroller(this) ? viewport.scrollHeight : 0;
-    });
+  const rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: Element,
+  ) {
+    const el = this as HTMLElement;
+    const scroller = isScroller(el)
+      ? el
+      : el.closest<HTMLElement>('[data-testid="diff-scroll-container"]');
+    const scrollTop = scroller ? scroller.scrollTop : 0;
+    const hunk = el.getAttribute("data-diff-hunk");
+    if (hunk !== null) {
+      const index = Number(hunk);
+      const top = (hunkTops[index] ?? 0) - scrollTop;
+      return {
+        top,
+        bottom: top + HUNK_HEIGHT,
+        height: HUNK_HEIGHT,
+      } as DOMRect;
+    }
+    if (isScroller(el)) {
+      return {
+        top: 0,
+        bottom: viewport.clientHeight,
+        height: viewport.clientHeight,
+      } as DOMRect;
+    }
+    return { top: -scrollTop, bottom: 0, height: 0 } as DOMRect;
+  });
+  const clientSpy = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (
+    this: Element,
+  ) {
+    return isScroller(this) ? viewport.clientHeight : 0;
+  });
+  const scrollSpy = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (
+    this: Element,
+  ) {
+    return isScroller(this) ? viewport.scrollHeight : 0;
+  });
   return {
     restore() {
       rectSpy.mockRestore();
@@ -160,35 +156,32 @@ function installDiffRowLayout() {
     y: 0,
     toJSON: () => ({}),
   };
-  const selector =
-    '[data-testid="diff-line"], [data-testid="diff-split-row"], .diff-line-hunk';
-  return vi
-    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-    .mockImplementation(function (this: HTMLElement) {
-      const wrapper = document.querySelector(
-        '[data-testid="diff-overview-content"]'
-      );
-      if (!wrapper) return { ...zero } as DOMRect;
-      const rows = Array.from(wrapper.querySelectorAll<HTMLElement>(selector));
-      let top = 0;
-      for (const el of rows) {
-        const height = el.classList.contains("diff-line-hunk") ? HUNK : ROW;
-        if (el === this) {
-          return {
-            ...zero,
-            top,
-            bottom: top + height,
-            height,
-            y: top,
-          } as DOMRect;
-        }
-        top += height;
+  const selector = '[data-testid="diff-line"], [data-testid="diff-split-row"], .diff-line-hunk';
+  return vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const wrapper = document.querySelector('[data-testid="diff-overview-content"]');
+    if (!wrapper) return { ...zero } as DOMRect;
+    const rows = Array.from(wrapper.querySelectorAll<HTMLElement>(selector));
+    let top = 0;
+    for (const el of rows) {
+      const height = el.classList.contains("diff-line-hunk") ? HUNK : ROW;
+      if (el === this) {
+        return {
+          ...zero,
+          top,
+          bottom: top + height,
+          height,
+          y: top,
+        } as DOMRect;
       }
-      if (this === wrapper) {
-        return { ...zero, height: top, bottom: top } as DOMRect;
-      }
-      return { ...zero } as DOMRect;
-    });
+      top += height;
+    }
+    if (this === wrapper) {
+      return { ...zero, height: top, bottom: top } as DOMRect;
+    }
+    return { ...zero } as DOMRect;
+  });
 }
 
 describe("DiffViewer", () => {
@@ -204,11 +197,10 @@ describe("DiffViewer", () => {
     render(<DiffViewer />);
 
     await waitFor(() =>
-      expect(tauriApi.fetchDiff).toHaveBeenCalledWith(
-        { source: "wip", path: "a.ts" },
-        "/repo",
-        { staged: false, fullContext: false }
-      )
+      expect(tauriApi.fetchDiff).toHaveBeenCalledWith({ source: "wip", path: "a.ts" }, "/repo", {
+        staged: false,
+        fullContext: false,
+      }),
     );
     expect(await screen.findByText(textContentIs("const b = 3;"))).toBeInTheDocument();
     expect(screen.getByText(textContentIs("const b = 2;"))).toBeInTheDocument();
@@ -229,8 +221,8 @@ describe("DiffViewer", () => {
       expect(tauriApi.fetchDiff).toHaveBeenCalledWith(
         { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
         "/repo",
-        { staged: false, fullContext: false }
-      )
+        { staged: false, fullContext: false },
+      ),
     );
     expect(await screen.findByText(textContentIs("const a = 1;"))).toBeInTheDocument();
   });
@@ -251,8 +243,8 @@ describe("DiffViewer", () => {
       expect(tauriApi.fetchDiff).toHaveBeenLastCalledWith(
         { source: "wip", path: "a.ts" },
         "/repo",
-        { staged: false, fullContext: true }
-      )
+        { staged: false, fullContext: true },
+      ),
     );
     expect(whole).toHaveAttribute("aria-pressed", "true");
 
@@ -261,8 +253,8 @@ describe("DiffViewer", () => {
       expect(tauriApi.fetchDiff).toHaveBeenLastCalledWith(
         { source: "wip", path: "a.ts" },
         "/repo",
-        { staged: false, fullContext: false }
-      )
+        { staged: false, fullContext: false },
+      ),
     );
 
     useJustGitStore.setState({
@@ -272,16 +264,16 @@ describe("DiffViewer", () => {
       expect(tauriApi.fetchDiff).toHaveBeenLastCalledWith(
         { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
         "/repo",
-        { staged: false, fullContext: false }
-      )
+        { staged: false, fullContext: false },
+      ),
     );
     fireEvent.click(screen.getByRole("button", { name: "整个文件" }));
     await waitFor(() =>
       expect(tauriApi.fetchDiff).toHaveBeenLastCalledWith(
         { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
         "/repo",
-        { staged: false, fullContext: true }
-      )
+        { staged: false, fullContext: true },
+      ),
     );
   });
 
@@ -356,10 +348,7 @@ describe("DiffViewer", () => {
       expect(markers).toHaveLength(1);
       expect(markers[0]).toHaveAttribute("data-marker-type", "change");
       expect(parseFloat(markers[0].style.top)).toBeCloseTo((39 / 58) * 100, 1);
-      expect(parseFloat(markers[0].style.height)).toBeCloseTo(
-        (19 / 58) * 100,
-        1
-      );
+      expect(parseFloat(markers[0].style.height)).toBeCloseTo((19 / 58) * 100, 1);
     });
     rectSpy.mockRestore();
   });
@@ -381,13 +370,11 @@ describe("DiffViewer", () => {
     await waitFor(() =>
       expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
         { source: "commit", hash: "bbb2222cccc", path: "a.md" },
-        "/repo"
-      )
+        "/repo",
+      ),
     );
     expect(screen.getByTestId("file-preview-pane")).toBeInTheDocument();
-    expect(
-      await screen.findByRole("heading", { name: "Preview Title" })
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Preview Title" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("关闭预览"));
     expect(screen.queryByTestId("file-preview-pane")).not.toBeInTheDocument();
@@ -411,26 +398,22 @@ describe("DiffViewer", () => {
     expect(preview.parentElement).toHaveStyle({ width: "300px" });
 
     // Dragging left makes a pane on the right wider.
-    dragSeparator(
-      screen.getByRole("separator", { name: /拖动调整文件预览宽度/ }),
-      1000,
-      880
-    );
+    dragSeparator(screen.getByRole("separator", { name: /拖动调整文件预览宽度/ }), 1000, 880);
     expect(useJustGitStore.getState().paneWidths.preview).toBe(420);
   });
 
   it("scrolls the file preview with the diff, line for line", async () => {
     // jsdom lays nothing out: give every source line a 10px slot in its scroll
     // box (rectangles are reported in viewport coordinates, as in a browser).
-    const rects = vi
-      .spyOn(Element.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: Element) {
-        const scroller = this.parentElement?.closest<HTMLElement>(
-          '[data-testid$="-scroll-container"]'
-        );
-        const line = Number(this.getAttribute("data-source-line") ?? 0);
-        return { top: line * 10 - (scroller?.scrollTop ?? 0) } as DOMRect;
-      });
+    const rects = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const scroller = this.parentElement?.closest<HTMLElement>(
+        '[data-testid$="-scroll-container"]',
+      );
+      const line = Number(this.getAttribute("data-source-line") ?? 0);
+      return { top: line * 10 - (scroller?.scrollTop ?? 0) } as DOMRect;
+    });
     // Nor does it tell when content arrives or reflows: the test reports it.
     const reflows: (() => void)[] = [];
     vi.stubGlobal(
@@ -441,7 +424,7 @@ describe("DiffViewer", () => {
         }
         observe() {}
         disconnect() {}
-      }
+      },
     );
     const reflow = () =>
       act(() => {
@@ -488,16 +471,12 @@ describe("DiffViewer", () => {
   });
 
   it("handles binary and empty diffs", async () => {
-    vi.mocked(tauriApi.fetchDiff).mockResolvedValue(
-      "Binary files a/x.png and b/x.png differ\n"
-    );
+    vi.mocked(tauriApi.fetchDiff).mockResolvedValue("Binary files a/x.png and b/x.png differ\n");
     useJustGitStore.setState({
       selectedFile: { source: "wip", path: "a.ts" },
     });
     const { unmount } = render(<DiffViewer />);
-    expect(
-      await screen.findByText("二进制文件无法显示文本 Diff。")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("二进制文件无法显示文本 Diff。")).toBeInTheDocument();
     unmount();
 
     vi.mocked(tauriApi.fetchDiff).mockResolvedValue("");
@@ -519,15 +498,15 @@ describe("DiffViewer", () => {
     });
     render(<DiffViewer />);
     await waitFor(() =>
-      expect(tauriApi.fetchDiff).toHaveBeenCalledWith(
-        { source: "wip", path: "a.ts" },
-        "/repo",
-        { staged: false, fullContext: true }
-      )
+      expect(tauriApi.fetchDiff).toHaveBeenCalledWith({ source: "wip", path: "a.ts" }, "/repo", {
+        staged: false,
+        fullContext: true,
+      }),
     );
-    expect(
-      screen.getByRole("button", { name: "Side by Side" })
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Side by Side" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("renders backend error messages", async () => {
@@ -540,9 +519,7 @@ describe("DiffViewer", () => {
       selectedFile: { source: "wip", path: "a.ts" },
     });
     render(<DiffViewer />);
-    expect(
-      await screen.findByText(/Git 命令执行失败 \(128\): boom/)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Git 命令执行失败 \(128\): boom/)).toBeInTheDocument();
   });
   it("puts the first change of a freshly opened commit-file diff in view", async () => {
     vi.mocked(tauriApi.fetchDiff).mockResolvedValue(twoHunkDiff);
@@ -557,9 +534,7 @@ describe("DiffViewer", () => {
         selectedFile: { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
       });
       render(<DiffViewer />);
-      expect(
-        await screen.findByText(textContentIs("const a = 2;"))
-      ).toBeInTheDocument();
+      expect(await screen.findByText(textContentIs("const a = 2;"))).toBeInTheDocument();
       const scroller = screen.getByTestId("diff-scroll-container");
       await waitFor(() => expect(scroller.scrollTop).toBe(310));
       expect(screen.getByTestId("hunk-position")).toHaveTextContent("1/2");
@@ -579,9 +554,7 @@ describe("DiffViewer", () => {
         selectedFile: { source: "wip", path: "a.ts" },
       });
       render(<DiffViewer />);
-      expect(
-        await screen.findByText(textContentIs("const a = 2;"))
-      ).toBeInTheDocument();
+      expect(await screen.findByText(textContentIs("const a = 2;"))).toBeInTheDocument();
       const scroller = screen.getByTestId("diff-scroll-container");
       await waitFor(() => expect(scroller.scrollTop).toBe(310));
 
@@ -616,8 +589,8 @@ describe("DiffViewer", () => {
         expect(tauriApi.fetchDiff).toHaveBeenLastCalledWith(
           { source: "commit", hash: "ccc3333", path: "b.ts" },
           "/repo",
-          { staged: false, fullContext: false }
-        )
+          { staged: false, fullContext: false },
+        ),
       );
       await waitFor(() => expect(scroller.scrollTop).toBe(310));
       expect(screen.getByTestId("hunk-position")).toHaveTextContent("1/2");
@@ -637,9 +610,7 @@ describe("DiffViewer", () => {
         selectedFile: { source: "wip", path: "a.ts" },
       });
       render(<DiffViewer />);
-      expect(
-        await screen.findByText(textContentIs("const a = 2;"))
-      ).toBeInTheDocument();
+      expect(await screen.findByText(textContentIs("const a = 2;"))).toBeInTheDocument();
       const scroller = screen.getByTestId("diff-scroll-container");
       await waitFor(() => expect(scroller.scrollTop).toBe(310));
 
@@ -648,17 +619,12 @@ describe("DiffViewer", () => {
       expect(scroller.scrollTop).toBe(810);
 
       vi.mocked(tauriApi.fetchDiff).mockResolvedValue(
-        "@@ -20,1 +20,3 @@\n" +
-          "+const c = 1;\n" +
-          "+const c = 2;\n" +
-          "+const c = 3;\n"
+        "@@ -20,1 +20,3 @@\n" + "+const c = 1;\n" + "+const c = 2;\n" + "+const c = 3;\n",
       );
       useJustGitStore.setState({
         selectedFile: { source: "wip", path: "b.ts" },
       });
-      expect(
-        await screen.findByText(textContentIs("const c = 1;"))
-      ).toBeInTheDocument();
+      expect(await screen.findByText(textContentIs("const c = 1;"))).toBeInTheDocument();
       await waitFor(() => expect(scroller.scrollTop).toBe(310));
       expect(screen.getByTestId("hunk-position")).toHaveTextContent("1/1");
       expect(screen.getByRole("button", { name: "下一个改动" })).toBeDisabled();

@@ -5,12 +5,8 @@ import { copyText } from "../utils/clipboard";
 import { ModalShell } from "./GuidedModals";
 
 export function CherryPickResultDialog() {
-  const {
-    cherryPickResult,
-    dismissCherryPickResult,
-    selectTarget,
-    setSidebarOpen,
-  } = useJustGitStore();
+  const { cherryPickResult, dismissCherryPickResult, selectTarget, setSidebarOpen } =
+    useJustGitStore();
   const { t } = useI18n();
 
   if (!cherryPickResult) return null;
@@ -98,9 +94,7 @@ export function CherryPickResultDialog() {
                       : t("cherryPickResult.staged")}
                   </span>
                 )}
-                <span className="truncate text-ink min-w-0 flex-1">
-                  {commit.subject}
-                </span>
+                <span className="truncate text-ink min-w-0 flex-1">{commit.subject}</span>
               </div>
             ))}
           </div>

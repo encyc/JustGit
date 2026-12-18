@@ -1,15 +1,11 @@
 import { describe, it, expect } from "vitest";
-import {
-  buildOverviewBands,
-  visibleLineRange,
-  type OverviewRowMeasure,
-} from "../utils/overview";
+import { buildOverviewBands, visibleLineRange, type OverviewRowMeasure } from "../utils/overview";
 
 const row = (
   top: number,
   height: number,
   kind: OverviewRowMeasure["kind"],
-  newLine: number | null = null
+  newLine: number | null = null,
 ): OverviewRowMeasure => ({ top, height, kind, newLine });
 
 describe("buildOverviewBands", () => {

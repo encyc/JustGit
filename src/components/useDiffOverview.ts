@@ -20,7 +20,7 @@ export interface ScrollMetrics {
 export function useDiffOverview(
   scrollRef: RefObject<HTMLDivElement | null>,
   contentRef: RefObject<HTMLDivElement | null>,
-  deps: unknown[]
+  deps: unknown[],
 ) {
   const [metrics, setMetrics] = useState<ScrollMetrics>({
     scrollTop: 0,
@@ -42,9 +42,7 @@ export function useDiffOverview(
       clientHeight: el.clientHeight,
       scrollHeight: el.scrollHeight,
     });
-    setVisibleLines(
-      visibleLineRange(rowsRef.current, el.scrollTop, el.clientHeight)
-    );
+    setVisibleLines(visibleLineRange(rowsRef.current, el.scrollTop, el.clientHeight));
   }, [scrollRef]);
 
   const measureOverview = useCallback(() => {
@@ -52,7 +50,7 @@ export function useDiffOverview(
     if (!wrapper) return;
     const wrapperRect = wrapper.getBoundingClientRect();
     const nodes = wrapper.querySelectorAll<HTMLElement>(
-      '[data-testid="diff-line"], [data-testid="diff-split-row"], .diff-line-hunk'
+      '[data-testid="diff-line"], [data-testid="diff-split-row"], .diff-line-hunk',
     );
     rowsRef.current = Array.from(nodes).map((el) => {
       const rect = el.getBoundingClientRect();
@@ -61,8 +59,7 @@ export function useDiffOverview(
       return {
         top: rect.top - wrapperRect.top,
         height: rect.height,
-        kind:
-          kind === "add" || kind === "del" || kind === "change" ? kind : null,
+        kind: kind === "add" || kind === "del" || kind === "change" ? kind : null,
         newLine: Number.isFinite(line) ? line : null,
       };
     });
@@ -90,12 +87,12 @@ export function useDiffOverview(
       const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
       const target = Math.max(
         0,
-        Math.min(maxScroll, ratio * el.scrollHeight - el.clientHeight / 2)
+        Math.min(maxScroll, ratio * el.scrollHeight - el.clientHeight / 2),
       );
       el.scrollTop = target;
       updateScrollMetrics();
     },
-    [scrollRef, updateScrollMetrics]
+    [scrollRef, updateScrollMetrics],
   );
 
   return { metrics, bands, visibleLines, updateScrollMetrics, jumpToRatio };

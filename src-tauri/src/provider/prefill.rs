@@ -67,7 +67,10 @@ pub fn pick_default_base(options: &[String]) -> String {
     if options.iter().any(|name| short(name) == "master") {
         return "master".to_string();
     }
-    options.first().map(|name| short(name)).unwrap_or_else(|| "main".to_string())
+    options
+        .first()
+        .map(|name| short(name))
+        .unwrap_or_else(|| "main".to_string())
 }
 
 pub fn build_prefill(
@@ -93,7 +96,8 @@ mod tests {
 
     #[test]
     fn prefill_reports_head_not_pushed() {
-        let (pushed, options) = prefill_repo_state(&["main".to_string(), "develop".to_string()], "feat/x");
+        let (pushed, options) =
+            prefill_repo_state(&["main".to_string(), "develop".to_string()], "feat/x");
         assert!(!pushed);
         assert_eq!(options, vec!["develop".to_string(), "main".to_string()]);
         let (pushed, _) = prefill_repo_state(&["main".to_string(), "feat/x".to_string()], "feat/x");
@@ -102,16 +106,28 @@ mod tests {
 
     #[test]
     fn pick_default_base_prefers_main_then_master() {
-        assert_eq!(pick_default_base(&["main".to_string(), "dev".to_string()]), "main");
-        assert_eq!(pick_default_base(&["origin/main".to_string(), "origin/dev".to_string()]), "main");
-        assert_eq!(pick_default_base(&["master".to_string(), "dev".to_string()]), "master");
+        assert_eq!(
+            pick_default_base(&["main".to_string(), "dev".to_string()]),
+            "main"
+        );
+        assert_eq!(
+            pick_default_base(&["origin/main".to_string(), "origin/dev".to_string()]),
+            "main"
+        );
+        assert_eq!(
+            pick_default_base(&["master".to_string(), "dev".to_string()]),
+            "master"
+        );
         assert_eq!(pick_default_base(&["dev".to_string()]), "dev");
         assert_eq!(pick_default_base(&[]), "main");
     }
 
     #[test]
     fn composes_title_and_body_from_headlines_and_template() {
-        assert_eq!(prefill_title("feat/x", &["Add login".to_string()]), "Add login");
+        assert_eq!(
+            prefill_title("feat/x", &["Add login".to_string()]),
+            "Add login"
+        );
         assert_eq!(prefill_title("feat/x", &["a".into(), "b".into()]), "feat/x");
         assert_eq!(
             compose_body(Some("Template"), &["a".into(), "b".into()]),

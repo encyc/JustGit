@@ -243,17 +243,18 @@ mod tests {
         s.set_head("main", "ccc".into());
         s.clear_dirty(Path::new("/repo"), &["src/a.ts".to_string()]);
         assert_eq!(s.head_of("main").map(String::as_str), Some("ccc"));
-        assert_eq!(
-            s.worktree(Path::new("/repo")).unwrap().dirty_files.len(),
-            1
-        );
+        assert_eq!(s.worktree(Path::new("/repo")).unwrap().dirty_files.len(), 1);
     }
 
     #[test]
     fn branch_switch_is_rejected_when_another_worktree_holds_the_branch() {
         let s = state();
-        assert!(s.branch_checked_out_elsewhere(Path::new("/repo"), "feat").is_some());
-        assert!(s.branch_checked_out_elsewhere(Path::new("/repo-wt"), "feat").is_none());
+        assert!(s
+            .branch_checked_out_elsewhere(Path::new("/repo"), "feat")
+            .is_some());
+        assert!(s
+            .branch_checked_out_elsewhere(Path::new("/repo-wt"), "feat")
+            .is_none());
         assert!(s.worktree_on_branch("feat").is_some());
     }
 

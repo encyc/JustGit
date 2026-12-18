@@ -76,9 +76,7 @@ export function ModalShell({
             {t("modal.close")}
           </button>
         </div>
-        <div className="min-h-0 flex-1 flex flex-col gap-4 overflow-y-auto">
-          {children}
-        </div>
+        <div className="min-h-0 flex-1 flex flex-col gap-4 overflow-y-auto">{children}</div>
       </div>
     </div>
   );
@@ -124,11 +122,7 @@ export function MergeModal({
   initialSourceBranch?: string | null;
   initialTargetBranch?: string | null;
 }) {
-  const {
-    snapshot,
-    activeWorktreePath,
-    executeNow,
-  } = useJustGitStore();
+  const { snapshot, activeWorktreePath, executeNow } = useJustGitStore();
   const { t } = useI18n();
   const branches = snapshot?.branches ?? [];
   const currentBranch = snapshot?.activeStatus.branch ?? null;
@@ -137,11 +131,9 @@ export function MergeModal({
     branches.find((b) => b.name === "main")?.name ??
     branches[0]?.name ??
     "";
-  const defaultSource =
-    branches.find((b) => b.name !== defaultTarget)?.name ?? "";
+  const defaultSource = branches.find((b) => b.name !== defaultTarget)?.name ?? "";
   const resolvedTarget =
-    initialTargetBranch &&
-    branches.some((b) => b.name === initialTargetBranch)
+    initialTargetBranch && branches.some((b) => b.name === initialTargetBranch)
       ? initialTargetBranch
       : defaultTarget;
   const resolvedSource =
@@ -164,13 +156,7 @@ export function MergeModal({
       setSquashMessage("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    isOpen,
-    defaultTarget,
-    defaultSource,
-    initialSourceBranch,
-    initialTargetBranch,
-  ]);
+  }, [isOpen, defaultTarget, defaultSource, initialSourceBranch, initialTargetBranch]);
 
   if (!isOpen) return null;
 
@@ -221,16 +207,10 @@ export function MergeModal({
   };
 
   return (
-    <ModalShell
-      title={t("modal.merge.title")}
-      onClose={onClose}
-      widthClass="max-w-2xl"
-    >
+    <ModalShell title={t("modal.merge.title")} onClose={onClose} widthClass="max-w-2xl">
       <div className="grid grid-cols-2 gap-3 text-xs">
         <label className="space-y-1">
-          <span className="text-[11px] text-ink-muted">
-            {t("modal.merge.source")}
-          </span>
+          <span className="text-[11px] text-ink-muted">{t("modal.merge.source")}</span>
           <select
             value={sourceBranch}
             onChange={(e) => setSourceBranch(e.target.value)}
@@ -244,9 +224,7 @@ export function MergeModal({
           </select>
         </label>
         <label className="space-y-1">
-          <span className="text-[11px] text-ink-muted">
-            {t("modal.merge.target")}
-          </span>
+          <span className="text-[11px] text-ink-muted">{t("modal.merge.target")}</span>
           <select
             value={targetBranch}
             onChange={(e) => setTargetBranch(e.target.value)}
@@ -290,30 +268,20 @@ export function MergeModal({
               }`}
             >
               <div>
-                <div className="text-xs font-semibold text-ink">
-                  {t(card.titleKey)}
-                </div>
-                <div className="text-[11px] font-mono text-preview mt-0.5">
-                  {card.flag}
-                </div>
+                <div className="text-xs font-semibold text-ink">{t(card.titleKey)}</div>
+                <div className="text-[11px] font-mono text-preview mt-0.5">{card.flag}</div>
               </div>
               <div className="space-y-1.5 text-[11px] leading-relaxed">
                 <div>
-                  <span className="text-ink-dim">
-                    {t("modal.merge.label.scenario")}
-                  </span>
+                  <span className="text-ink-dim">{t("modal.merge.label.scenario")}</span>
                   <span>{t(card.scenarioKey)}</span>
                 </div>
                 <div>
-                  <span className="text-ink-dim">
-                    {t("modal.merge.label.graph")}
-                  </span>
+                  <span className="text-ink-dim">{t("modal.merge.label.graph")}</span>
                   <span>{t(card.graphKey)}</span>
                 </div>
                 <div>
-                  <span className="text-ink-dim">
-                    {t("modal.merge.label.rev")}
-                  </span>
+                  <span className="text-ink-dim">{t("modal.merge.label.rev")}</span>
                   <span>{t(card.revKey)}</span>
                 </div>
               </div>
@@ -324,9 +292,7 @@ export function MergeModal({
 
       {strategy === "squash" && (
         <div className="space-y-1">
-          <label className="text-xs text-ink-muted">
-            {t("modal.merge.squashLabel")}
-          </label>
+          <label className="text-xs text-ink-muted">{t("modal.merge.squashLabel")}</label>
           <input
             value={squashMessage}
             onChange={(e) => setSquashMessage(e.target.value)}
@@ -336,11 +302,7 @@ export function MergeModal({
         </div>
       )}
 
-      <ModalFooter
-        onCancel={onClose}
-        onApply={() => void handleApplyNow()}
-        disabled={!valid}
-      />
+      <ModalFooter onCancel={onClose} onApply={() => void handleApplyNow()} disabled={!valid} />
     </ModalShell>
   );
 }
@@ -364,9 +326,7 @@ export function BranchCreateModal({
     if (isOpen) {
       setName("");
       setStartPoint(
-        initialStartPoint && initialStartPoint.trim().length > 0
-          ? initialStartPoint
-          : defaultStart
+        initialStartPoint && initialStartPoint.trim().length > 0 ? initialStartPoint : defaultStart,
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -374,10 +334,7 @@ export function BranchCreateModal({
 
   if (!isOpen) return null;
 
-  const valid =
-    !!activeWorktreePath &&
-    name.trim().length > 0 &&
-    startPoint.trim().length > 0;
+  const valid = !!activeWorktreePath && name.trim().length > 0 && startPoint.trim().length > 0;
 
   const buildOp = (): GitOperation | null => {
     if (!valid || !activeWorktreePath) return null;
@@ -407,9 +364,7 @@ export function BranchCreateModal({
           placeholder={t("modal.branch.startPlaceholder")}
           className="w-full bg-canvas border border-subtle rounded-md px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-dim outline-none focus:border-lane-0 font-mono"
         />
-        <p className="text-[11px] text-ink-muted leading-relaxed">
-          {t("modal.branch.hint")}
-        </p>
+        <p className="text-[11px] text-ink-muted leading-relaxed">{t("modal.branch.hint")}</p>
       </div>
       <ModalFooter
         onCancel={onClose}
@@ -429,18 +384,11 @@ export function WorktreeAddModal({
   onClose,
   initialBranch,
 }: ModalProps & { initialBranch?: string | null }) {
-  const {
-    repoPath,
-    snapshot,
-    settings,
-    activeWorktreePath,
-    executeNow,
-  } = useJustGitStore();
+  const { repoPath, snapshot, settings, activeWorktreePath, executeNow } = useJustGitStore();
   const { t } = useI18n();
   const commonDir = snapshot?.commonDir ?? repoPath ?? "";
   const projectSettings = projectSettingsFor(settings, commonDir);
-  const mainRoot =
-    snapshot?.worktrees.find((w) => w.isMain)?.path ?? repoPath ?? "";
+  const mainRoot = snapshot?.worktrees.find((w) => w.isMain)?.path ?? repoPath ?? "";
   const [path, setPath] = useState("");
   const [pathTouched, setPathTouched] = useState(false);
   const [branch, setBranch] = useState("");
@@ -468,8 +416,7 @@ export function WorktreeAddModal({
 
   if (!isOpen) return null;
 
-  const valid =
-    !!activeWorktreePath && path.trim().length > 0 && branch.trim().length > 0;
+  const valid = !!activeWorktreePath && path.trim().length > 0 && branch.trim().length > 0;
 
   const buildOp = (): GitOperation | null => {
     if (!valid || !activeWorktreePath) return null;
@@ -488,9 +435,7 @@ export function WorktreeAddModal({
 
   return (
     <ModalShell title={t("modal.worktree.title")} onClose={onClose}>
-      <p className="text-xs text-ink-muted leading-relaxed">
-        {t("modal.worktree.desc")}
-      </p>
+      <p className="text-xs text-ink-muted leading-relaxed">{t("modal.worktree.desc")}</p>
       <div className="space-y-2.5">
         <input
           value={path}
@@ -580,8 +525,7 @@ export function ResetModal({
 
   if (!isOpen) return null;
 
-  const valid =
-    !!activeWorktreePath && !!branch && /^[0-9a-f]{4,64}$/i.test(target.trim());
+  const valid = !!activeWorktreePath && !!branch && /^[0-9a-f]{4,64}$/i.test(target.trim());
 
   const buildOp = (): GitOperation | null => {
     if (!valid || !activeWorktreePath) return null;
@@ -617,12 +561,8 @@ export function ResetModal({
               }`}
             >
               <div>
-                <div className="text-xs font-semibold text-ink">
-                  {t(card.titleKey)}
-                </div>
-                <div className="text-[11px] font-mono text-preview mt-0.5">
-                  {card.flag}
-                </div>
+                <div className="text-xs font-semibold text-ink">{t(card.titleKey)}</div>
+                <div className="text-[11px] font-mono text-preview mt-0.5">{card.flag}</div>
               </div>
               <div className="space-y-1.5 text-[11px] leading-relaxed">
                 <div>
@@ -775,13 +715,9 @@ export function TagModal({
 
   return (
     <ModalShell title={t("modal.tag.title")} onClose={onClose}>
-      <p className="text-xs text-ink-muted leading-relaxed">
-        {t("modal.tag.body")}
-      </p>
+      <p className="text-xs text-ink-muted leading-relaxed">{t("modal.tag.body")}</p>
       <label className="block space-y-1">
-        <span className="text-[11px] text-ink-muted">
-          {t("modal.tag.targetLabel")}
-        </span>
+        <span className="text-[11px] text-ink-muted">{t("modal.tag.targetLabel")}</span>
         <input
           value={target}
           onChange={(e) => setTarget(e.target.value)}
@@ -801,9 +737,7 @@ export function TagModal({
         className="w-full bg-canvas border border-subtle focus:border-accent rounded-md px-2.5 py-1.5 text-xs text-ink font-mono placeholder:text-ink-dim outline-none"
       />
       <label className="block space-y-1">
-        <span className="text-[11px] text-ink-muted">
-          {t("modal.tag.messageLabel")}
-        </span>
+        <span className="text-[11px] text-ink-muted">{t("modal.tag.messageLabel")}</span>
         <textarea
           value={message}
           onChange={(e) => setMessage(e.target.value)}
@@ -846,9 +780,7 @@ export function UpstreamModal({
 
   useEffect(() => {
     if (isOpen) {
-      const current = branch
-        ? snapshot?.branches.find((b) => b.name === branch)?.upstream
-        : null;
+      const current = branch ? snapshot?.branches.find((b) => b.name === branch)?.upstream : null;
       setUpstream(current ?? "");
       setUnset(false);
     }
@@ -863,8 +795,7 @@ export function UpstreamModal({
     !trimmed.startsWith("-") &&
     !trimmed.includes("..") &&
     !/\s/.test(trimmed);
-  const valid =
-    !!activeWorktreePath && !!branch && (unset || upstreamValid);
+  const valid = !!activeWorktreePath && !!branch && (unset || upstreamValid);
 
   const submit = () => {
     if (!valid || !activeWorktreePath || !branch) return;
@@ -881,9 +812,7 @@ export function UpstreamModal({
 
   return (
     <ModalShell title={t("modal.upstream.title")} onClose={onClose}>
-      <p className="text-xs text-ink-muted leading-relaxed">
-        {t("modal.upstream.body")}
-      </p>
+      <p className="text-xs text-ink-muted leading-relaxed">{t("modal.upstream.body")}</p>
       <input
         value={upstream}
         onChange={(e) => setUpstream(e.target.value)}
@@ -1006,10 +935,7 @@ export function StashBranchModal({
 
 /** Register, retarget, rename or delete the repository's remotes. Every
  *  write joins the plan queue; deletion is destructive by design. */
-export function RemoteManageModal({
-  isOpen,
-  onClose,
-}: ModalProps) {
+export function RemoteManageModal({ isOpen, onClose }: ModalProps) {
   const { repoPath, activeWorktreePath, executeNow } = useJustGitStore();
   const { t, errorText } = useI18n();
   const [remotes, setRemotes] = useState<RemoteUrlEntry[] | null>(null);
@@ -1066,22 +992,12 @@ export function RemoteManageModal({
     "bg-canvas border border-subtle focus:border-accent rounded-[2px] px-1.5 h-[24px] text-[11px] font-mono text-ink placeholder:text-ink-dim outline-none";
 
   return (
-    <ModalShell
-      title={t("modal.remote.title")}
-      onClose={onClose}
-      widthClass="max-w-2xl"
-    >
-      <p className="text-xs text-ink-muted leading-relaxed">
-        {t("modal.remote.body")}
-      </p>
+    <ModalShell title={t("modal.remote.title")} onClose={onClose} widthClass="max-w-2xl">
+      <p className="text-xs text-ink-muted leading-relaxed">{t("modal.remote.body")}</p>
       {error && <div className="text-xs text-danger px-1">{error}</div>}
       <div className="max-h-[240px] overflow-y-auto min-h-0 border border-subtle rounded-md divide-y divide-subtle/60">
         {(remotes ?? []).map((r) => (
-          <div
-            key={r.name}
-            data-testid="remote-manage-row"
-            className="px-2.5 py-2 space-y-1.5"
-          >
+          <div key={r.name} data-testid="remote-manage-row" className="px-2.5 py-2 space-y-1.5">
             <div className="flex items-center gap-2">
               <span className="font-mono text-[11.5px] text-ink font-medium w-[90px] shrink-0 truncate">
                 {r.name}
@@ -1155,9 +1071,7 @@ export function RemoteManageModal({
           </div>
         ))}
         {remotes !== null && remotes.length === 0 && (
-          <div className="px-3 py-2 text-[11px] text-ink-dim">
-            {t("modal.remote.empty")}
-          </div>
+          <div className="px-3 py-2 text-[11px] text-ink-dim">{t("modal.remote.empty")}</div>
         )}
       </div>
       <div className="space-y-1.5 border-t border-subtle pt-2.5">
@@ -1172,9 +1086,7 @@ export function RemoteManageModal({
             data-testid="remote-add-name"
             className={`${input} w-[160px]`}
           />
-          <span className="text-[10.5px] text-ink-dim shrink-0">
-            {t("modal.remote.addUrl")}
-          </span>
+          <span className="text-[10.5px] text-ink-dim shrink-0">{t("modal.remote.addUrl")}</span>
           <input
             value={url}
             onChange={(e) => setUrl(e.target.value)}
@@ -1229,11 +1141,7 @@ export function WorktreeMoveModal({
   if (!isOpen) return null;
 
   const trimmed = to.trim();
-  const valid =
-    !!activeWorktreePath &&
-    !!from &&
-    trimmed.length > 0 &&
-    trimmed !== from;
+  const valid = !!activeWorktreePath && !!from && trimmed.length > 0 && trimmed !== from;
   const queue = async () => {
     if (!valid || !activeWorktreePath || !from) return;
     await executeNow({
@@ -1250,9 +1158,7 @@ export function WorktreeMoveModal({
         {t("modal.worktreeMove.body", { from: from ?? "" })}
       </p>
       <label className="block space-y-1">
-        <span className="text-[11px] text-ink-muted">
-          {t("modal.worktreeMove.toLabel")}
-        </span>
+        <span className="text-[11px] text-ink-muted">{t("modal.worktreeMove.toLabel")}</span>
         <input
           value={to}
           onChange={(e) => setTo(e.target.value)}

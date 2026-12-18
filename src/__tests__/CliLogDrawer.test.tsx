@@ -74,9 +74,7 @@ describe("CliLogDrawer", () => {
     expect(drawer).toHaveStyle({ height: "34px" });
     expect(screen.getByRole("button", { name: /展开日志/ })).toBeInTheDocument();
     expect(screen.getByText("git merge --no-ff feat/a")).toBeInTheDocument();
-    expect(
-      screen.getByText(translate("zh-CN", "exec.log.merge"))
-    ).toBeInTheDocument();
+    expect(screen.getByText(translate("zh-CN", "exec.log.merge"))).toBeInTheDocument();
     expect(screen.queryByText("命令学习日志 (2)")).not.toBeInTheDocument();
     expect(screen.queryByText("git commit -m wip")).not.toBeInTheDocument();
   });

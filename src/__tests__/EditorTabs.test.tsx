@@ -24,9 +24,7 @@ describe("EditorTabs", () => {
 
   it("shows open files, switches active tab, and closes tabs choosing a neighbor", () => {
     useJustGitStore.getState().selectFile({ source: "wip", path: "src/a.ts" });
-    useJustGitStore
-      .getState()
-      .selectFile({ source: "commit", hash: "bbb2222", path: "src/b.ts" });
+    useJustGitStore.getState().selectFile({ source: "commit", hash: "bbb2222", path: "src/b.ts" });
     expect(useJustGitStore.getState().diffTabs).toHaveLength(2);
 
     render(<EditorTabs />);

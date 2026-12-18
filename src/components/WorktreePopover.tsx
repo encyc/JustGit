@@ -1,21 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ChevronDown,
-  FolderPlus,
-  Layers,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ChevronDown, FolderPlus, Layers, Search, Trash2, X } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { baseName } from "../utils/paths";
 import { filterWorktrees, sortWorktrees } from "../utils/sidebarOrder";
 import { useI18n } from "../i18n/useI18n";
-import {
-  ContextMenuHost,
-  useContextMenu,
-  type ContextMenuItem,
-} from "./ContextMenu";
+import { ContextMenuHost, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { copyText } from "../utils/clipboard";
 
 function abbreviatePath(path: string): string {
@@ -36,8 +25,7 @@ export function WorktreePopover({
   onOpenMerge,
   onOpenWorktreeMove,
 }: WorktreePopoverProps) {
-  const { snapshot, activeWorktreePath, setActiveWorktree, executeNow } =
-    useJustGitStore();
+  const { snapshot, activeWorktreePath, setActiveWorktree, executeNow } = useJustGitStore();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -51,11 +39,7 @@ export function WorktreePopover({
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const {
-    menu: contextMenu,
-    open: openContextMenu,
-    close: closeContextMenu,
-  } = useContextMenu();
+  const { menu: contextMenu, open: openContextMenu, close: closeContextMenu } = useContextMenu();
 
   const worktrees = snapshot?.worktrees ?? [];
   const activeWt = worktrees.find((w) => w.path === activeWorktreePath) ?? null;
@@ -85,11 +69,7 @@ export function WorktreePopover({
     };
   }, [open, contextMenu, confirmDelete]);
 
-  const openDeleteConfirm = (target: {
-    name: string;
-    path: string;
-    dirtyCount: number;
-  }) => {
+  const openDeleteConfirm = (target: { name: string; path: string; dirtyCount: number }) => {
     setForceDelete(false);
     setConfirmDelete(target);
   };
@@ -205,10 +185,7 @@ export function WorktreePopover({
             </div>
           </div>
 
-          <div
-            data-testid="worktree-list"
-            className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1"
-          >
+          <div data-testid="worktree-list" className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
             {searching && shownWorktrees.length === 0 && (
               <div className="px-2 py-2 text-[12px] text-ink-dim text-center">
                 {t("sidebar.noWorktreeMatch")}
@@ -251,9 +228,7 @@ export function WorktreePopover({
                     items.push(
                       {
                         id: "worktree-lock",
-                        label: wt.locked
-                          ? t("menu.worktree.unlock")
-                          : t("menu.worktree.lock"),
+                        label: wt.locked ? t("menu.worktree.unlock") : t("menu.worktree.lock"),
                         disabled: !activeWorktreePath,
                         onSelect: () => {
                           if (!activeWorktreePath) return;
@@ -295,7 +270,7 @@ export function WorktreePopover({
                             path: wt.path,
                             dirtyCount: wt.dirtyCount,
                           }),
-                      }
+                      },
                     );
                     openContextMenu(e, items);
                   }}

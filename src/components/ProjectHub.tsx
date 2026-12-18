@@ -9,20 +9,12 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
-import {
-  cloneRepository,
-  initRepository,
-  pickRepositoryFolder,
-} from "../api/tauri";
+import { cloneRepository, initRepository, pickRepositoryFolder } from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 
-export function ProjectHub({
-  onOpenSettings,
-}: {
-  onOpenSettings?: () => void;
-} = {}) {
+export function ProjectHub({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {
   const { recentProjects, openRepo, removeRecentProject } = useJustGitStore();
   const { t } = useI18n();
   const [manualPath, setManualPath] = useState("");
@@ -58,10 +50,7 @@ export function ProjectHub({
     if (!cloneUrl.trim() || !cloneDir.trim() || cloning) return;
     setCloning(true);
     try {
-      const snapshot: RepoSnapshot = await cloneRepository(
-        cloneUrl.trim(),
-        cloneDir.trim()
-      );
+      const snapshot: RepoSnapshot = await cloneRepository(cloneUrl.trim(), cloneDir.trim());
       setCloneOpen(false);
       setCloneUrl("");
       setCloneDir("");
@@ -96,10 +85,7 @@ export function ProjectHub({
     <div className="relative flex-1 overflow-y-auto bg-canvas">
       {/* The native title bar is hidden on macOS, so this strip is the
           window's drag handle while no project is open. */}
-      <div
-        data-tauri-drag-region
-        className="absolute inset-x-0 top-0 h-[34px]"
-      />
+      <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-[34px]" />
       <button
         onClick={onOpenSettings}
         title={t("top.settings")}
@@ -112,12 +98,8 @@ export function ProjectHub({
       <div className="flex flex-col items-center px-8 py-14">
         <div className="w-full max-w-3xl space-y-10">
           <div className="space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">
-              {t("hub.title")}
-            </h1>
-            <p className="text-sm text-ink-muted max-w-xl leading-relaxed">
-              {t("hub.subtitle")}
-            </p>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">{t("hub.title")}</h1>
+            <p className="text-sm text-ink-muted max-w-xl leading-relaxed">{t("hub.subtitle")}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -195,13 +177,9 @@ export function ProjectHub({
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2">
                         <FolderGit2 className="w-4 h-4 text-lane-0 shrink-0" />
-                        <span className="font-medium text-sm text-ink truncate">
-                          {proj.name}
-                        </span>
+                        <span className="font-medium text-sm text-ink truncate">{proj.name}</span>
                       </div>
-                      <div className="text-[11px] font-mono text-ink-dim truncate">
-                        {proj.path}
-                      </div>
+                      <div className="text-[11px] font-mono text-ink-dim truncate">{proj.path}</div>
                     </div>
                     <button
                       onClick={(e) => {
@@ -221,12 +199,10 @@ export function ProjectHub({
           </div>
         </div>
       </div>
-          {cloneOpen && (
+      {cloneOpen && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
           <div className="bg-surface border border-subtle rounded-md max-w-lg w-full p-5 space-y-3 shadow-2xl">
-            <h3 className="text-sm font-semibold text-ink">
-              {t("hub.cloneTitle")}
-            </h3>
+            <h3 className="text-sm font-semibold text-ink">{t("hub.cloneTitle")}</h3>
             <input
               value={cloneUrl}
               onChange={(e) => setCloneUrl(e.target.value)}
@@ -253,12 +229,14 @@ export function ProjectHub({
                   title={cloneDir}
                 >
                   {t("hub.cloneTargetNote", {
-                    path: `${cloneDir}/${cloneUrl
-                      .trim()
-                      .replace(/\/+$/, "")
-                      .split(/[/:]/)
-                      .pop()
-                      ?.replace(/\.git$/, "") ?? ""}`,
+                    path: `${cloneDir}/${
+                      cloneUrl
+                        .trim()
+                        .replace(/\/+$/, "")
+                        .split(/[/:]/)
+                        .pop()
+                        ?.replace(/\.git$/, "") ?? ""
+                    }`,
                   })}
                 </span>
               )}

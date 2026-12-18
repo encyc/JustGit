@@ -57,21 +57,21 @@ beforeEach(() => {
 describe("usePrStore", () => {
   it("loadPrs loads repo info and the list for the current filter", async () => {
     vi.mocked(prApi.repoInfo).mockResolvedValue({
-    provider: "github",
-    host: "github.com",
-    owner: "o",
-    name: "r",
-    path: "o/r",
-    capabilities: {
-      reviews: true,
-      inlineComments: true,
-      checks: true,
-      draft: true,
-      readyForReview: true,
-      deleteBranch: true,
-      mergeMethods: ["merge", "squash", "rebase"],
-    },
-  });
+      provider: "github",
+      host: "github.com",
+      owner: "o",
+      name: "r",
+      path: "o/r",
+      capabilities: {
+        reviews: true,
+        inlineComments: true,
+        checks: true,
+        draft: true,
+        readyForReview: true,
+        deleteBranch: true,
+        mergeMethods: ["merge", "squash", "rebase"],
+      },
+    });
     vi.mocked(prApi.prList).mockResolvedValue([prSummary({ number: 12 })]);
     await usePrStore.getState().loadPrs("/repo");
     expect(usePrStore.getState().prs.map((p) => p.number)).toEqual([12]);
@@ -88,21 +88,21 @@ describe("usePrStore", () => {
 
   it("setPrFilter reloads the list with the new state", async () => {
     vi.mocked(prApi.repoInfo).mockResolvedValue({
-    provider: "github",
-    host: "github.com",
-    owner: "o",
-    name: "r",
-    path: "o/r",
-    capabilities: {
-      reviews: true,
-      inlineComments: true,
-      checks: true,
-      draft: true,
-      readyForReview: true,
-      deleteBranch: true,
-      mergeMethods: ["merge", "squash", "rebase"],
-    },
-  });
+      provider: "github",
+      host: "github.com",
+      owner: "o",
+      name: "r",
+      path: "o/r",
+      capabilities: {
+        reviews: true,
+        inlineComments: true,
+        checks: true,
+        draft: true,
+        readyForReview: true,
+        deleteBranch: true,
+        mergeMethods: ["merge", "squash", "rebase"],
+      },
+    });
     vi.mocked(prApi.prList).mockResolvedValue([]);
     await usePrStore.getState().setPrFilter("closed", "/repo");
     expect(prApi.prList).toHaveBeenLastCalledWith("/repo", "closed");
@@ -161,7 +161,10 @@ describe("usePrStore", () => {
     await usePrStore.getState().openPr("/repo", 12);
     let resolveSecond: (detail: ReturnType<typeof prDetail>) => void = () => {};
     vi.mocked(prApi.prView).mockImplementation(
-      () => new Promise((resolve) => { resolveSecond = resolve; })
+      () =>
+        new Promise((resolve) => {
+          resolveSecond = resolve;
+        }),
     );
     const pending = usePrStore.getState().openPr("/repo", 14);
     expect(usePrStore.getState().detail).toBeNull();

@@ -51,7 +51,10 @@ fn provider_error(status: u16, body: &str) -> ApiError {
 }
 
 fn str_or_empty(v: &Value, key: &str) -> String {
-    v.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    v.get(key)
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string()
 }
 
 fn author_login(v: &Value) -> String {
@@ -91,9 +94,14 @@ fn map_merge_state(status: Option<&str>, has_conflicts: bool) -> Option<String> 
     }
     match status {
         Some("mergeable") | Some("not_open") => Some("CLEAN".to_string()),
-        Some("not_approved") | Some("discussions_not_resolved") | Some("ci_must_pass")
-        | Some("ci_still_running") | Some("draft_status") | Some("need_rebase")
-        | Some("blocked_status") | Some("jira_association_missing") => Some("BLOCKED".to_string()),
+        Some("not_approved")
+        | Some("discussions_not_resolved")
+        | Some("ci_must_pass")
+        | Some("ci_still_running")
+        | Some("draft_status")
+        | Some("need_rebase")
+        | Some("blocked_status")
+        | Some("jira_association_missing") => Some("BLOCKED".to_string()),
         Some("checking") | Some("unchecked") | None => Some("UNKNOWN".to_string()),
         Some(_) => Some("BLOCKED".to_string()),
     }
@@ -105,14 +113,19 @@ fn parse_summary(v: &Value) -> Result<PrSummary, ApiError> {
         .or_else(|| v.get("number"))
         .and_then(|n| n.as_u64())
         .ok_or_else(|| ApiError::new("provider_parse_failed").with_detail("missing MR iid"))?;
-    let has_conflicts = v.get("has_conflicts").and_then(|b| b.as_bool()).unwrap_or(false);
+    let has_conflicts = v
+        .get("has_conflicts")
+        .and_then(|b| b.as_bool())
+        .unwrap_or(false);
     let detailed = v
         .get("detailed_merge_status")
         .and_then(|s| s.as_str())
         .or_else(|| v.get("merge_status").and_then(|s| s.as_str()));
     let title = str_or_empty(v, "title");
     let is_draft = v.get("draft").and_then(|b| b.as_bool()).unwrap_or(false)
-        || v.get("work_in_progress").and_then(|b| b.as_bool()).unwrap_or(false)
+        || v.get("work_in_progress")
+            .and_then(|b| b.as_bool())
+            .unwrap_or(false)
         || title.to_ascii_lowercase().starts_with("draft:")
         || title.to_ascii_lowercase().starts_with("wip:");
     let mergeable = map_mergeable(detailed, has_conflicts);
@@ -143,7 +156,11 @@ fn parse_list(body: &str) -> Result<Vec<PrSummary>, ApiError> {
 fn parse_commit(v: &Value) -> PrCommit {
     let message = {
         let m = str_or_empty(v, "message");
-        if m.is_empty() { str_or_empty(v, "title") } else { m }
+        if m.is_empty() {
+            str_or_empty(v, "title")
+        } else {
+            m
+        }
     };
     let headline = if message.is_empty() {
         String::new()
@@ -219,10 +236,24 @@ fn build_diff_from_changes(changes: &[Value]) -> String {
         if old_path.is_empty() || diff.is_empty() {
             continue;
         }
-        let new_file = change.get("new_file").and_then(|b| b.as_bool()).unwrap_or(false);
-        let deleted = change.get("deleted_file").and_then(|b| b.as_bool()).unwrap_or(false);
-        let from = if new_file { "/dev/null".to_string() } else { format!("a/{}", old_path) };
-        let to = if deleted { "/dev/null".to_string() } else { format!("b/{}", new_path) };
+        let new_file = change
+            .get("new_file")
+            .and_then(|b| b.as_bool())
+            .unwrap_or(false);
+        let deleted = change
+            .get("deleted_file")
+            .and_then(|b| b.as_bool())
+            .unwrap_or(false);
+        let from = if new_file {
+            "/dev/null".to_string()
+        } else {
+            format!("a/{}", old_path)
+        };
+        let to = if deleted {
+            "/dev/null".to_string()
+        } else {
+            format!("b/{}", new_path)
+        };
         out.push_str(&format!("diff --git a/{} b/{}\n", old_path, new_path));
         out.push_str(&format!("--- {}\n+++ {}\n", from, to));
         out.push_str(diff);
@@ -257,7 +288,11 @@ impl<'a> GitLabRequest<'a> {
         (path.to_string(), request)
     }
 
-    async fn send(&self, mut request: HttpRequest, method: &str) -> Result<(u16, String), ApiError> {
+    async fn send(
+        &self,
+        mut request: HttpRequest,
+        method: &str,
+    ) -> Result<(u16, String), ApiError> {
         request.method = method.to_string();
         let response = self
             .http
@@ -335,7 +370,11 @@ impl PrProvider for GitLabProvider {
     ) -> BoxFuture<'a, Result<Vec<PrSummary>, ApiError>> {
         Box::pin(async move {
             let token = token_for(&self.credentials, repo)?;
-            let request = GitLabRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GitLabRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = format!(
                 "{}?state={}&per_page={}&page=1&order_by=updated_at",
                 mr_base(repo),
@@ -356,7 +395,11 @@ impl PrProvider for GitLabProvider {
     ) -> BoxFuture<'a, Result<Option<PrSummary>, ApiError>> {
         Box::pin(async move {
             let token = token_for(&self.credentials, repo)?;
-            let request = GitLabRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GitLabRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = format!(
                 "{}?state=all&source_branch={}&per_page=10",
                 mr_base(repo),
@@ -377,7 +420,11 @@ impl PrProvider for GitLabProvider {
     ) -> BoxFuture<'a, Result<PrDetail, ApiError>> {
         Box::pin(async move {
             let token = token_for(&self.credentials, repo)?;
-            let request = GitLabRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GitLabRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let base = mr_path(repo, number);
             let value = request.get_json(&base).await?;
             let summary = parse_summary(&value)?;
@@ -393,7 +440,10 @@ impl PrProvider for GitLabProvider {
                 .get("detailed_merge_status")
                 .and_then(|s| s.as_str())
                 .or_else(|| value.get("merge_status").and_then(|s| s.as_str()));
-            let has_conflicts = value.get("has_conflicts").and_then(|b| b.as_bool()).unwrap_or(false);
+            let has_conflicts = value
+                .get("has_conflicts")
+                .and_then(|b| b.as_bool())
+                .unwrap_or(false);
             detail.merge_state_status = map_merge_state(detailed, has_conflicts);
             detail.is_cross_repository = false;
 
@@ -406,7 +456,11 @@ impl PrProvider for GitLabProvider {
                 .unwrap_or_default();
 
             let changes = request.get_json(&format!("{}/changes", base)).await.ok();
-            if let Some(changes) = changes.as_ref().and_then(|v| v.get("changes")).and_then(|c| c.as_array()) {
+            if let Some(changes) = changes
+                .as_ref()
+                .and_then(|v| v.get("changes"))
+                .and_then(|c| c.as_array())
+            {
                 detail.files = changes.iter().map(parse_file).collect();
             }
 
@@ -430,7 +484,11 @@ impl PrProvider for GitLabProvider {
     ) -> BoxFuture<'a, Result<String, ApiError>> {
         Box::pin(async move {
             let token = token_for(&self.credentials, repo)?;
-            let request = GitLabRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GitLabRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let value = request
                 .get_json(&format!("{}/changes", mr_path(repo, number)))
                 .await?;
@@ -454,7 +512,11 @@ impl PrProvider for GitLabProvider {
                 Ok(token) => token,
                 Err(error) => return ProviderWrite::err(error, Vec::new()),
             };
-            let request = GitLabRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GitLabRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let title = if input.draft && !input.title.to_ascii_lowercase().starts_with("draft:") {
                 format!("Draft: {}", input.title)
             } else {
@@ -473,19 +535,32 @@ impl PrProvider for GitLabProvider {
                     // GitLab create returns the MR; re-read the list to get the summary
                     // in one shape rather than depending on create's response body.
                     match request
-                        .get_json(&format!("{}?state=all&source_branch={}&per_page=1", path, encode_component(&input.head)))
+                        .get_json(&format!(
+                            "{}?state=all&source_branch={}&per_page=1",
+                            path,
+                            encode_component(&input.head)
+                        ))
                         .await
                     {
                         Ok(value) => match value
                             .as_array()
                             .and_then(|arr| arr.first())
-                            .ok_or_else(|| ApiError::new("provider_parse_failed").with_detail("created MR not found"))
+                            .ok_or_else(|| {
+                                ApiError::new("provider_parse_failed")
+                                    .with_detail("created MR not found")
+                            })
                             .and_then(parse_summary)
                         {
-                            Ok(summary) => ProviderWrite::ok(summary, vec![log_entry("POST", &path, true)]),
-                            Err(error) => ProviderWrite::err(error, vec![log_entry("POST", &path, false)]),
+                            Ok(summary) => {
+                                ProviderWrite::ok(summary, vec![log_entry("POST", &path, true)])
+                            }
+                            Err(error) => {
+                                ProviderWrite::err(error, vec![log_entry("POST", &path, false)])
+                            }
                         },
-                        Err(error) => ProviderWrite::err(error, vec![log_entry("POST", &path, false)]),
+                        Err(error) => {
+                            ProviderWrite::err(error, vec![log_entry("POST", &path, false)])
+                        }
                     }
                 }
                 Err(error) => ProviderWrite::err(error, vec![log_entry("POST", &path, false)]),
@@ -505,7 +580,11 @@ impl PrProvider for GitLabProvider {
                 Ok(token) => token,
                 Err(error) => return ProviderWrite::err(error, Vec::new()),
             };
-            let request = GitLabRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GitLabRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = format!("{}/notes", mr_path(repo, number));
             let body = serde_json::json!({ "body": input.body });
             match request.send_json("POST", &path, body).await {
@@ -536,7 +615,11 @@ impl PrProvider for GitLabProvider {
                     Vec::new(),
                 );
             }
-            let request = GitLabRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GitLabRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = format!("{}/merge", mr_path(repo, number));
             let body = serde_json::json!({
                 "squash": method == "squash",
@@ -562,7 +645,11 @@ impl PrProvider for GitLabProvider {
                 Ok(token) => token,
                 Err(error) => return ProviderWrite::err(error, Vec::new()),
             };
-            let request = GitLabRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GitLabRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = mr_path(repo, number);
             let mut logs = Vec::new();
             let body = serde_json::json!({ "state_event": "close" });
@@ -579,13 +666,18 @@ impl PrProvider for GitLabProvider {
                     project_id(repo),
                     encode_component(head_branch)
                 );
-                match request.send_json("DELETE", &branch_path, serde_json::json!({})).await {
+                match request
+                    .send_json("DELETE", &branch_path, serde_json::json!({}))
+                    .await
+                {
                     Ok(()) => logs.push(log_entry("DELETE", &branch_path, true)),
                     Err(error) => {
                         logs.push(log_entry("DELETE", &branch_path, false));
                         return ProviderWrite::err(
-                            ApiError::new("provider_http_failed")
-                                .with_detail(format!("closed but branch delete failed: {:?}", error.detail)),
+                            ApiError::new("provider_http_failed").with_detail(format!(
+                                "closed but branch delete failed: {:?}",
+                                error.detail
+                            )),
                             logs,
                         );
                     }
@@ -606,7 +698,11 @@ impl PrProvider for GitLabProvider {
                 Ok(token) => token,
                 Err(error) => return ProviderWrite::err(error, Vec::new()),
             };
-            let request = GitLabRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GitLabRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = mr_path(repo, number);
             let body = serde_json::json!({ "state_event": "reopen" });
             match request.send_json("PUT", &path, body).await {
@@ -627,7 +723,11 @@ impl PrProvider for GitLabProvider {
                 Ok(token) => token,
                 Err(error) => return ProviderWrite::err(error, Vec::new()),
             };
-            let request = GitLabRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GitLabRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let current = match request.get_json(&mr_path(repo, number)).await {
                 Ok(value) => value,
                 Err(error) => return ProviderWrite::err(error, Vec::new()),
@@ -683,16 +783,23 @@ mod tests {
         }
     }
 
-    fn provider_with(responses: Vec<Result<HttpResponse, String>>) -> (GitLabProvider, Arc<FakeHttpClient>, TempDir) {
+    fn provider_with(
+        responses: Vec<Result<HttpResponse, String>>,
+    ) -> (GitLabProvider, Arc<FakeHttpClient>, TempDir) {
         let http = Arc::new(FakeHttpClient::new(responses));
         let dir = TempDir::new().unwrap();
         let creds = Arc::new(ProviderCredentialStore::new(dir.path().join("creds.json")));
-        creds.set(ProviderKind::Gitlab, "gitlab.com", "glpat-tok").unwrap();
+        creds
+            .set(ProviderKind::Gitlab, "gitlab.com", "glpat-tok")
+            .unwrap();
         (GitLabProvider::new(http.clone(), creds), http, dir)
     }
 
     fn block<F: std::future::Future>(f: F) -> F::Output {
-        tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(f)
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(f)
     }
 
     const LIST_JSON: &str = r#"[{"iid":9,"title":"Add login","state":"opened","draft":false,"author":{"username":"alice"},"source_branch":"feat/x","target_branch":"main","web_url":"u","created_at":"c","updated_at":"u","detailed_merge_status":"mergeable","has_conflicts":false}]"#;
@@ -708,7 +815,10 @@ mod tests {
         let req = http.last_request().unwrap();
         assert!(req.url.contains("/projects/group%2Fsub%2Fr/merge_requests"));
         assert!(req.url.contains("state=opened"));
-        assert!(req.headers.iter().any(|(k, v)| k == "PRIVATE-TOKEN" && v == "glpat-tok"));
+        assert!(req
+            .headers
+            .iter()
+            .any(|(k, v)| k == "PRIVATE-TOKEN" && v == "glpat-tok"));
         assert!(!req.url.contains("glpat-tok"));
     }
 
@@ -727,10 +837,22 @@ mod tests {
         assert_eq!(map_state("merged"), "MERGED");
         assert_eq!(map_state("closed"), "CLOSED");
         assert_eq!(map_state("locked"), "OPEN");
-        assert_eq!(map_mergeable(Some("mergeable"), false).as_deref(), Some("MERGEABLE"));
-        assert_eq!(map_mergeable(Some("conflict"), false).as_deref(), Some("CONFLICTING"));
-        assert_eq!(map_mergeable(Some("not_approved"), false).as_deref(), Some("BLOCKED"));
-        assert_eq!(map_mergeable(Some("mergeable"), true).as_deref(), Some("CONFLICTING"));
+        assert_eq!(
+            map_mergeable(Some("mergeable"), false).as_deref(),
+            Some("MERGEABLE")
+        );
+        assert_eq!(
+            map_mergeable(Some("conflict"), false).as_deref(),
+            Some("CONFLICTING")
+        );
+        assert_eq!(
+            map_mergeable(Some("not_approved"), false).as_deref(),
+            Some("BLOCKED")
+        );
+        assert_eq!(
+            map_mergeable(Some("mergeable"), true).as_deref(),
+            Some("CONFLICTING")
+        );
     }
 
     #[test]
@@ -755,10 +877,18 @@ mod tests {
     #[test]
     fn filters_system_notes_and_reads_detail() {
         let (p, http, _d) = provider_with(vec![
-            Ok(HttpResponse::ok(r#"{"iid":9,"title":"T","state":"opened","author":{"username":"alice"},"source_branch":"h","target_branch":"b","web_url":"u","created_at":"c","updated_at":"u","description":"D","detailed_merge_status":"mergeable","sha":"abc"}"#)),
-            Ok(HttpResponse::ok(r#"[{"id":"abc","title":"Commit one","message":"Commit one\n\nbody","author_name":"A","committed_date":"d"}]"#)),
-            Ok(HttpResponse::ok(r#"{"changes":[{"old_path":"a.ts","new_path":"a.ts","diff":"@@ -1 +1 @@\n-a\n+b"}]}"#)),
-            Ok(HttpResponse::ok(r#"[{"body":"system note","system":true,"author":{"username":"bot"}},{"body":"nice","system":false,"author":{"username":"bob"},"created_at":"c"}]"#)),
+            Ok(HttpResponse::ok(
+                r#"{"iid":9,"title":"T","state":"opened","author":{"username":"alice"},"source_branch":"h","target_branch":"b","web_url":"u","created_at":"c","updated_at":"u","description":"D","detailed_merge_status":"mergeable","sha":"abc"}"#,
+            )),
+            Ok(HttpResponse::ok(
+                r#"[{"id":"abc","title":"Commit one","message":"Commit one\n\nbody","author_name":"A","committed_date":"d"}]"#,
+            )),
+            Ok(HttpResponse::ok(
+                r#"{"changes":[{"old_path":"a.ts","new_path":"a.ts","diff":"@@ -1 +1 @@\n-a\n+b"}]}"#,
+            )),
+            Ok(HttpResponse::ok(
+                r#"[{"body":"system note","system":true,"author":{"username":"bot"}},{"body":"nice","system":false,"author":{"username":"bob"},"created_at":"c"}]"#,
+            )),
         ]);
         let detail = block(p.view(Path::new("/repo"), &repo(), 9)).unwrap();
         assert_eq!(detail.body, "D");
@@ -800,7 +930,9 @@ mod tests {
             Ok(HttpResponse::ok("{}")),
             Ok(HttpResponse::ok("{}")),
             Ok(HttpResponse::ok("{}")),
-            Ok(HttpResponse::ok(r#"{"iid":9,"title":"Draft: done","state":"opened"}"#)),
+            Ok(HttpResponse::ok(
+                r#"{"iid":9,"title":"Draft: done","state":"opened"}"#,
+            )),
             Ok(HttpResponse::ok("{}")),
         ]);
         let merged = block(p.merge(Path::new("/repo"), &repo(), 9, "squash", true, "feat/x"));
@@ -816,22 +948,31 @@ mod tests {
         assert!(reqs[2].url.contains("/repository/branches/feat%2Fx"));
         assert_eq!(reqs[2].method, "DELETE");
 
-        assert!(block(p.reopen(Path::new("/repo"), &repo(), 9)).result.is_ok());
-        assert!(block(p.ready(Path::new("/repo"), &repo(), 9)).result.is_ok());
+        assert!(block(p.reopen(Path::new("/repo"), &repo(), 9))
+            .result
+            .is_ok());
+        assert!(block(p.ready(Path::new("/repo"), &repo(), 9))
+            .result
+            .is_ok());
     }
 
     #[test]
     fn unsupported_merge_method_and_missing_token() {
         let (p, _, _d) = provider_with(vec![]);
         let outcome = block(p.merge(Path::new("/repo"), &repo(), 9, "rebase", false, "h"));
-        assert_eq!(outcome.result.unwrap_err().code, "provider_capability_unsupported");
+        assert_eq!(
+            outcome.result.unwrap_err().code,
+            "provider_capability_unsupported"
+        );
 
         let http = Arc::new(FakeHttpClient::new(vec![]));
         let dir = TempDir::new().unwrap();
         let creds = Arc::new(ProviderCredentialStore::new(dir.path().join("creds.json")));
         let p = GitLabProvider::new(http, creds);
         assert_eq!(
-            block(p.list(Path::new("/repo"), &repo(), "open", 30)).unwrap_err().code,
+            block(p.list(Path::new("/repo"), &repo(), "open", 30))
+                .unwrap_err()
+                .code,
             "provider_token_missing"
         );
     }
@@ -839,7 +980,15 @@ mod tests {
     #[test]
     fn test_connection_returns_username() {
         let http = FakeHttpClient::new(vec![Ok(HttpResponse::ok(r#"{"username":"alice"}"#))]);
-        assert_eq!(block(test_connection(&http, "gitlab.com", "glpat-tok")).unwrap(), "alice");
-        assert!(http.last_request().unwrap().headers.iter().any(|(k, _)| k == "PRIVATE-TOKEN"));
+        assert_eq!(
+            block(test_connection(&http, "gitlab.com", "glpat-tok")).unwrap(),
+            "alice"
+        );
+        assert!(http
+            .last_request()
+            .unwrap()
+            .headers
+            .iter()
+            .any(|(k, _)| k == "PRIVATE-TOKEN"));
     }
 }

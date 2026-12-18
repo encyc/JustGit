@@ -12,10 +12,7 @@ pub struct CommandLogEntry {
     pub timestamp: String,
     pub repo_path: String,
     pub op_kind: String,
-    #[serde(
-        alias = "summaryZh",
-        deserialize_with = "deserialize_message_required"
-    )]
+    #[serde(alias = "summaryZh", deserialize_with = "deserialize_message_required")]
     pub summary: Message,
     pub command: String,
     pub args: Vec<String>,
@@ -75,7 +72,9 @@ impl CliLogStore {
         }
         entries.reverse();
 
-        let search_lc = search.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+        let search_lc = search
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty());
         let filtered = entries
             .into_iter()
             // "-" marks app-level commands (e.g. gh auth) with no repo; show them in every repo view.

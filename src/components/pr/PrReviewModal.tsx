@@ -25,12 +25,7 @@ export function PrReviewModal({
     setError(null);
     setSubmitting(true);
     try {
-      await prApi.prReview(
-        worktreePath,
-        number,
-        verdict,
-        body.trim() ? body.trim() : undefined
-      );
+      await prApi.prReview(worktreePath, number, verdict, body.trim() ? body.trim() : undefined);
       await refreshActivePr(worktreePath);
       reloadCliLogs();
       onClose();
@@ -47,9 +42,7 @@ export function PrReviewModal({
       className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4"
     >
       <div className="bg-surface border border-subtle rounded-md max-w-md w-full p-5 space-y-3 shadow-2xl">
-        <h3 className="text-sm font-semibold text-ink">
-          {t(`github.review.${verdict}`)}
-        </h3>
+        <h3 className="text-sm font-semibold text-ink">{t(`github.review.${verdict}`)}</h3>
         <label className="block space-y-1 text-[11px] text-ink-muted">
           <span>{t("github.review.bodyLabel")}</span>
           <textarea

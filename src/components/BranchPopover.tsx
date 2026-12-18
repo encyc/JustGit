@@ -1,22 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ChevronDown,
-  GitBranch,
-  GitMerge,
-  Plus,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ChevronDown, GitBranch, GitMerge, Plus, Search, Trash2, X } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { baseName } from "../utils/paths";
 import { filterBranches, sortBranches } from "../utils/sidebarOrder";
 import { useI18n } from "../i18n/useI18n";
-import {
-  ContextMenuHost,
-  useContextMenu,
-  type ContextMenuItem,
-} from "./ContextMenu";
+import { ContextMenuHost, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { copyText } from "../utils/clipboard";
 
 export interface BranchPopoverProps {
@@ -40,13 +28,8 @@ export function BranchPopover({
   onOpenSetUpstream,
   onOpenRebaseInteractive,
 }: BranchPopoverProps) {
-  const {
-    snapshot,
-    activeWorktreePath,
-    focusedBranch,
-    setFocusedBranch,
-    executeNow,
-  } = useJustGitStore();
+  const { snapshot, activeWorktreePath, focusedBranch, setFocusedBranch, executeNow } =
+    useJustGitStore();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -57,11 +40,7 @@ export function BranchPopover({
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const {
-    menu: contextMenu,
-    open: openContextMenu,
-    close: closeContextMenu,
-  } = useContextMenu();
+  const { menu: contextMenu, open: openContextMenu, close: closeContextMenu } = useContextMenu();
 
   const branches = snapshot?.branches ?? [];
   const currentBranch = snapshot?.activeStatus.branch ?? null;
@@ -130,10 +109,11 @@ export function BranchPopover({
         aria-expanded={open}
         title={currentBranch ?? t("sidebar.detached")}
         onClick={() => setOpen((v) => !v)}
-        className={`h-[30px] max-w-[220px] px-2.5 rounded-[7px] flex items-center gap-1.5 text-[12.5px] font-medium transition cursor-pointer border ${open
-          ? "bg-elevated border-strong text-ink"
-          : "bg-elevated/75 border-subtle text-ink hover:bg-elevated hover:border-strong"
-          }`}
+        className={`h-[30px] max-w-[220px] px-2.5 rounded-[7px] flex items-center gap-1.5 text-[12.5px] font-medium transition cursor-pointer border ${
+          open
+            ? "bg-elevated border-strong text-ink"
+            : "bg-elevated/75 border-subtle text-ink hover:bg-elevated hover:border-strong"
+        }`}
       >
         <GitBranch className="w-3.5 h-3.5 shrink-0 text-accent" />
         <span className="truncate font-mono text-[12px]">
@@ -168,9 +148,7 @@ export function BranchPopover({
                 <GitBranch className="w-4 h-4 text-lane-1 shrink-0" />
                 <span>{t("sidebar.branches")}</span>
               </div>
-              <span className="text-[11px] text-ink-dim tabular-nums">
-                {shownBranches.length}
-              </span>
+              <span className="text-[11px] text-ink-dim tabular-nums">{shownBranches.length}</span>
             </div>
             <div className="flex items-center gap-1.5 h-[30px] px-2.5 rounded-[7px] bg-canvas border border-subtle focus-within:border-accent/80 transition">
               <Search className="w-3.5 h-3.5 text-ink-dim shrink-0" />
@@ -202,10 +180,7 @@ export function BranchPopover({
             </div>
           </div>
 
-          <div
-            data-testid="branch-list"
-            className="flex-1 min-h-0 overflow-y-auto p-2 space-y-0.5"
-          >
+          <div data-testid="branch-list" className="flex-1 min-h-0 overflow-y-auto p-2 space-y-0.5">
             {searching && shownBranches.length === 0 && (
               <div className="px-2 py-2 text-[12px] text-ink-dim text-center">
                 {t("sidebar.noBranchMatch")}
@@ -223,20 +198,13 @@ export function BranchPopover({
                   onClick={() => setFocusedBranch(focused ? null : b.name)}
                   onContextMenu={(e) => {
                     const targets = Array.from(
-                      new Set(
-                        [currentBranch, "main"].filter(
-                          (v): v is string => !!v
-                        )
-                      )
+                      new Set([currentBranch, "main"].filter((v): v is string => !!v)),
                     );
                     const items: ContextMenuItem[] = [
                       {
                         id: "focus",
-                        label: focused
-                          ? t("menu.branch.unfocus")
-                          : t("menu.branch.focus"),
-                        onSelect: () =>
-                          setFocusedBranch(focused ? null : b.name),
+                        label: focused ? t("menu.branch.unfocus") : t("menu.branch.focus"),
+                        onSelect: () => setFocusedBranch(focused ? null : b.name),
                       },
                     ];
                     if (!isCurrent && !checkedOutElsewhere) {
@@ -297,8 +265,7 @@ export function BranchPopover({
                         label: t("menu.branch.compare", {
                           current: currentBranch ?? "",
                         }),
-                        disabled:
-                          isCurrent || checkedOutElsewhere || !currentBranch,
+                        disabled: isCurrent || checkedOutElsewhere || !currentBranch,
                         onSelect: () => {
                           if (!currentBranch) return;
                           setOpen(false);
@@ -320,10 +287,7 @@ export function BranchPopover({
                           current: currentBranch ?? "",
                         }),
                         disabled:
-                          isCurrent ||
-                          checkedOutElsewhere ||
-                          !activeWorktreePath ||
-                          !currentBranch,
+                          isCurrent || checkedOutElsewhere || !activeWorktreePath || !currentBranch,
                         onSelect: () => {
                           if (!activeWorktreePath || !currentBranch) return;
                           void executeNow({
@@ -360,12 +324,9 @@ export function BranchPopover({
                         label: t("menu.branch.delete"),
                         danger: true,
                         separatorBefore: true,
-                        disabled:
-                          isCurrent ||
-                          checkedOutElsewhere ||
-                          !activeWorktreePath,
+                        disabled: isCurrent || checkedOutElsewhere || !activeWorktreePath,
                         onSelect: () => openDeleteConfirm(b.name),
-                      }
+                      },
                     );
                     openContextMenu(e, items);
                   }}
@@ -374,25 +335,25 @@ export function BranchPopover({
                       ? t("sidebar.focusActiveTitle", { branch: b.name })
                       : t("sidebar.focusTitle")
                   }
-                  className={`group h-[32px] px-2.5 flex items-center justify-between gap-2 rounded-[7px] text-[12px] cursor-pointer border transition ${focused
-                    ? "bg-[var(--sel-bg)] border-[var(--sel-border)] text-[var(--sel-fg)]"
-                    : isCurrent
-                      ? "bg-canvas/85 border-subtle text-ink"
-                      : "border-transparent text-ink-muted hover:bg-canvas/75 hover:text-ink"
-                    }`}
+                  className={`group h-[32px] px-2.5 flex items-center justify-between gap-2 rounded-[7px] text-[12px] cursor-pointer border transition ${
+                    focused
+                      ? "bg-[var(--sel-bg)] border-[var(--sel-border)] text-[var(--sel-fg)]"
+                      : isCurrent
+                        ? "bg-canvas/85 border-subtle text-ink"
+                        : "border-transparent text-ink-muted hover:bg-canvas/75 hover:text-ink"
+                  }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${isCurrent
-                        ? "bg-lane-0"
-                        : focused
-                          ? "bg-accent"
-                          : "border border-ink-dim/70 bg-transparent"
-                        }`}
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isCurrent
+                          ? "bg-lane-0"
+                          : focused
+                            ? "bg-accent"
+                            : "border border-ink-dim/70 bg-transparent"
+                      }`}
                     />
-                    <span className="truncate font-mono text-[12px]">
-                      {b.name}
-                    </span>
+                    <span className="truncate font-mono text-[12px]">{b.name}</span>
                   </div>
                   {!isCurrent && !checkedOutElsewhere && activeWorktreePath && (
                     <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -498,9 +459,7 @@ export function BranchPopover({
       {confirmBranch && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-[2px] flex items-center justify-center z-[110] p-4">
           <div className="linear-popover rounded-[10px] max-w-md w-full p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-ink">
-              {t("sidebar.switchConfirmTitle")}
-            </h3>
+            <h3 className="text-sm font-semibold text-ink">{t("sidebar.switchConfirmTitle")}</h3>
             <p className="text-xs text-ink-muted leading-relaxed">
               {t("sidebar.switchConfirmBody", {
                 worktree: baseName(activeWorktreePath),

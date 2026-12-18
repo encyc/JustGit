@@ -70,12 +70,8 @@ describe("RemoteStashPanel", () => {
       },
     });
     render(<RemoteStashPanel />);
-    expect(
-      screen.getByRole("checkbox", { name: "清理已删除的远端分支" })
-    ).toBeChecked();
-    expect(
-      screen.getByRole("checkbox", { name: "包含未跟踪文件" })
-    ).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "清理已删除的远端分支" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "包含未跟踪文件" })).not.toBeChecked();
   });
 
   it("uses the push upstream default from settings", async () => {
@@ -99,7 +95,7 @@ describe("RemoteStashPanel", () => {
         expect.objectContaining({
           kind: expect.objectContaining({ type: "push", setUpstream: false }),
         }),
-      ])
+      ]),
     );
   });
 
@@ -120,7 +116,7 @@ describe("RemoteStashPanel", () => {
       },
     });
     vi.mocked(tauriApi.fetchStashDiff).mockResolvedValue(
-      "diff --git a/a.ts b/a.ts\nindex 111..222 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,2 @@\n old\n+added line\n"
+      "diff --git a/a.ts b/a.ts\nindex 111..222 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,2 @@\n old\n+added line\n",
     );
 
     render(<RemoteStashPanel />);
@@ -159,7 +155,7 @@ describe("RemoteStashPanel", () => {
     fireEvent.click(screen.getByLabelText("查看 Stash #1 的改动"));
 
     await waitFor(() =>
-      expect(screen.getByText("这个 Stash 没有可显示的差异。")).toBeInTheDocument()
+      expect(screen.getByText("这个 Stash 没有可显示的差异。")).toBeInTheDocument(),
     );
   });
 
@@ -179,15 +175,14 @@ describe("RemoteStashPanel", () => {
     });
     render(<RemoteStashPanel />);
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Pull" })).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Pull" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Pull" }));
     await waitFor(() =>
-      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
-        "/repo",
-        [expect.objectContaining({ kind: expect.objectContaining({ type: "pull", mode: "ffOnly" }) })]
-      )
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: expect.objectContaining({ type: "pull", mode: "ffOnly" }),
+        }),
+      ]),
     );
   });
 
@@ -212,9 +207,7 @@ describe("RemoteStashPanel", () => {
 
     // right-click the remote branch row and pick the delete entry
     fireEvent.contextMenu(screen.getByText("origin/feat"));
-    fireEvent.click(
-      screen.getByRole("menuitem", { name: "删除远端分支…" })
-    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "删除远端分支…" }));
     expect(screen.getByText("删除远端分支 feat？")).toBeInTheDocument();
     expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
 
@@ -228,7 +221,7 @@ describe("RemoteStashPanel", () => {
             branch: "feat",
           },
         }),
-      ])
+      ]),
     );
   });
 
@@ -249,7 +242,7 @@ describe("RemoteStashPanel", () => {
         expect.objectContaining({
           kind: { type: "fetch", remote: null, prune: false, tags: true },
         }),
-      ])
+      ]),
     );
   });
 
@@ -286,7 +279,7 @@ describe("RemoteStashPanel", () => {
     await waitFor(() =>
       expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
         expect.objectContaining({ kind: { type: "stashClear" } }),
-      ])
+      ]),
     );
   });
 

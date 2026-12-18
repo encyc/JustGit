@@ -3,8 +3,8 @@
 //! 这里是 operation 语义的唯一来源：`cli_explain` 展示给用户的命令与
 //! `PlanExecutor` 真正执行的命令都从 [`invocations`] 取，因此不会各说各话。
 
-use crate::git::GitError;
 use crate::git::paths::ensure_relative;
+use crate::git::GitError;
 use crate::models::{GitOperation, MergeStrategy, OperationKind, PullMode, RebaseStep};
 use std::path::Path;
 
@@ -21,7 +21,8 @@ fn with_paths(mut head: Vec<String>, files: &[String]) -> Vec<String> {
 /// Reject anything that is not a bare object id (4–64 hex digits), so a
 /// commit handed to git can never be read as an option or another ref.
 pub fn ensure_oid(rev: &str) -> Result<(), GitError> {
-    let plain_object_id = (4..=64).contains(&rev.len()) && rev.chars().all(|c| c.is_ascii_hexdigit());
+    let plain_object_id =
+        (4..=64).contains(&rev.len()) && rev.chars().all(|c| c.is_ascii_hexdigit());
     if plain_object_id {
         Ok(())
     } else {
@@ -62,7 +63,9 @@ fn ensure_revision(value: &str) -> Result<(), GitError> {
         || value.starts_with('-')
         || value.chars().any(|c| c.is_whitespace() || c.is_control())
     {
-        Err(GitError::ParseError(format!("invalid revision argument: {value}")))
+        Err(GitError::ParseError(format!(
+            "invalid revision argument: {value}"
+        )))
     } else {
         Ok(())
     }
@@ -136,7 +139,10 @@ fn validate_kind(kind: &OperationKind, strict: bool) -> Result<(), GitError> {
             revision(target_branch)?;
         }
         OperationKind::WorktreeAdd {
-            path, branch, start_point, ..
+            path,
+            branch,
+            start_point,
+            ..
         } => {
             ensure_cli_path(path)?;
             revision(branch)?;
@@ -211,10 +217,11 @@ fn validate_kind(kind: &OperationKind, strict: bool) -> Result<(), GitError> {
         }
         OperationKind::StashBranch { name, .. } => revision(name)?,
         OperationKind::ConfigSet { key, .. } => ensure_config_key(key)?,
-        OperationKind::RemoteAdd { name, url }
-        | OperationKind::RemoteSetUrl { name, url } => {
+        OperationKind::RemoteAdd { name, url } | OperationKind::RemoteSetUrl { name, url } => {
             revision(name)?;
-            if strict && (url.is_empty() || url.starts_with('-') || url.chars().any(|c| c.is_control())) {
+            if strict
+                && (url.is_empty() || url.starts_with('-') || url.chars().any(|c| c.is_control()))
+            {
                 return Err(GitError::ParseError(format!("invalid remote URL: {url}")));
             }
             if !strict {
@@ -271,7 +278,11 @@ pub fn discard_restore_file(file: &str) -> Vec<String> {
 
 /// `git cherry-pick` up to the commit arguments. Empty picks are kept with
 /// `--allow-empty`, which only means something when commits are made.
-pub fn cherry_pick_args(no_commit: bool, keep_empty: bool, mainline_parent: Option<u32>) -> Vec<String> {
+pub fn cherry_pick_args(
+    no_commit: bool,
+    keep_empty: bool,
+    mainline_parent: Option<u32>,
+) -> Vec<String> {
     let mut args = s(&["cherry-pick"]);
     if no_commit {
         args.push("--no-commit".to_string());
@@ -344,7 +355,11 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             vec![s(&["branch", "-m", from.as_str(), to.as_str()])]
         }
         OperationKind::BranchDelete { branch, force } => {
-            vec![s(&["branch", if *force { "-D" } else { "-d" }, branch.as_str()])]
+            vec![s(&[
+                "branch",
+                if *force { "-D" } else { "-d" },
+                branch.as_str(),
+            ])]
         }
         OperationKind::RemoteBranchDelete { remote, branch } => {
             vec![s(&["push", remote.as_str(), "--delete", branch.as_str()])]
@@ -357,7 +372,12 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
         } => match strategy {
             MergeStrategy::FfOnly => vec![s(&["merge", "--ff-only", source_branch.as_str()])],
             MergeStrategy::NoFf => {
-                vec![s(&["merge", "--no-ff", "--no-edit", source_branch.as_str()])]
+                vec![s(&[
+                    "merge",
+                    "--no-ff",
+                    "--no-edit",
+                    source_branch.as_str(),
+                ])]
             }
             MergeStrategy::Squash => vec![
                 s(&["merge", "--squash", source_branch.as_str()]),
@@ -445,13 +465,11 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             vec![s(&["tag", "-d", name.as_str()])]
         }
         OperationKind::TagPush { remote, tag } => {
-            vec![s(
-                &[
-                    "push",
-                    remote.as_str(),
-                    &format!("refs/tags/{}:refs/tags/{}", tag, tag),
-                ],
-            )]
+            vec![s(&[
+                "push",
+                remote.as_str(),
+                &format!("refs/tags/{}:refs/tags/{}", tag, tag),
+            ])]
         }
         OperationKind::Push {
             remote,
@@ -703,7 +721,10 @@ mod tests {
             message: None,
             keep_empty: true,
         }));
-        assert_eq!(merge_keep, vec![s(&["cherry-pick", "--allow-empty", "-m", "2", "mmm"])]);
+        assert_eq!(
+            merge_keep,
+            vec![s(&["cherry-pick", "--allow-empty", "-m", "2", "mmm"])]
+        );
     }
 
     #[test]
@@ -843,7 +864,11 @@ mod tests {
                 remote: "origin".into(),
                 tag: "v0.1.10".into(),
             })),
-            vec![s(&["push", "origin", "refs/tags/v0.1.10:refs/tags/v0.1.10"])]
+            vec![s(&[
+                "push",
+                "origin",
+                "refs/tags/v0.1.10:refs/tags/v0.1.10"
+            ])]
         );
     }
 
@@ -919,7 +944,12 @@ mod tests {
                 name: "upstream".into(),
                 url: "https://example.com/x.git".into(),
             })),
-            vec![s(&["remote", "add", "upstream", "https://example.com/x.git"])]
+            vec![s(&[
+                "remote",
+                "add",
+                "upstream",
+                "https://example.com/x.git"
+            ])]
         );
         assert_eq!(
             invocations(&op(OperationKind::RemoteSetUrl {
@@ -951,9 +981,15 @@ mod tests {
             invocations(&op(OperationKind::RebaseInteractive {
                 upstream: "main".into(),
                 steps: vec![
-                    RebaseStep::Pick { hash: "aaa1111".into() },
-                    RebaseStep::Drop { hash: "bbb2222".into() },
-                    RebaseStep::Fixup { hash: "ccc3333".into() },
+                    RebaseStep::Pick {
+                        hash: "aaa1111".into()
+                    },
+                    RebaseStep::Drop {
+                        hash: "bbb2222".into()
+                    },
+                    RebaseStep::Fixup {
+                        hash: "ccc3333".into()
+                    },
                     RebaseStep::Reword {
                         hash: "ddd4444".into(),
                         message: "feat: reworded".into(),
@@ -985,7 +1021,13 @@ mod tests {
                 allow_empty: true,
                 sign: true,
             })),
-            vec![s(&["commit", "-S", "--allow-empty", "-m", "empty but real"])]
+            vec![s(&[
+                "commit",
+                "-S",
+                "--allow-empty",
+                "-m",
+                "empty but real"
+            ])]
         );
         assert_eq!(
             invocations(&op(OperationKind::Commit {
@@ -1021,14 +1063,22 @@ mod tests {
                 from: PathBuf::from("/repo/.worktrees/wt"),
                 to: PathBuf::from("/repo/.worktrees/wt2"),
             })),
-            vec![s(&["worktree", "move", "/repo/.worktrees/wt", "/repo/.worktrees/wt2"])]
+            vec![s(&[
+                "worktree",
+                "move",
+                "/repo/.worktrees/wt",
+                "/repo/.worktrees/wt2"
+            ])]
         );
     }
 
     #[test]
     fn ref_names_cannot_pose_as_options() {
         for sneaky in ["-m", "--delete", "a..b", "with space", ""] {
-            assert!(ensure_ref_name(sneaky).is_err(), "{sneaky} should be rejected");
+            assert!(
+                ensure_ref_name(sneaky).is_err(),
+                "{sneaky} should be rejected"
+            );
         }
         assert!(ensure_ref_name("feat/a").is_ok());
         assert!(ensure_ref_name("main.v2").is_ok());

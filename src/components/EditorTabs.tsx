@@ -13,8 +13,7 @@ function sameFile(a: SelectedDiffFile, b: SelectedDiffFile): boolean {
 }
 
 export function EditorTabs() {
-  const { diffTabs, selectedFile, closeDiffTab, selectFile } =
-    useJustGitStore();
+  const { diffTabs, selectedFile, closeDiffTab, selectFile } = useJustGitStore();
   const { t } = useI18n();
 
   if (diffTabs.length === 0) return null;

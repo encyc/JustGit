@@ -11,7 +11,11 @@ pub struct GitOperation {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum OperationKind {
     Commit {
         files: Vec<String>,
@@ -250,7 +254,11 @@ pub enum OperationKind {
 
 /// One line of an interactive rebase todo, in application order.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(tag = "action", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "action",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum RebaseStep {
     /// Replay the commit as-is.
     Pick { hash: String },
@@ -296,9 +304,9 @@ impl OperationKind {
             | OperationKind::Rebase { .. }
             | OperationKind::RebaseInteractive { .. }
             | OperationKind::PatchApply { .. } => History,
-            OperationKind::Fetch { .. } | OperationKind::Pull { .. } | OperationKind::Push { .. } => {
-                Sync
-            }
+            OperationKind::Fetch { .. }
+            | OperationKind::Pull { .. }
+            | OperationKind::Push { .. } => Sync,
             OperationKind::StashPush { .. }
             | OperationKind::Stage { .. }
             | OperationKind::Unstage { .. }
@@ -356,16 +364,12 @@ impl ResetMode {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+#[derive(Default)]
 pub enum PullMode {
+    #[default]
     Merge,
     FfOnly,
     Rebase,
-}
-
-impl Default for PullMode {
-    fn default() -> Self {
-        PullMode::Merge
-    }
 }
 
 impl PullMode {

@@ -1,10 +1,10 @@
 use super::GhClient;
-pub use crate::provider::types::{
-    PrCheck, PrChecksSummary, PrComment, PrCommentInput, PrCommit, PrCreateInput, PrDetail,
-    PrFile, PrPrefill, PrReview, PrSummary, PrThread, PrThreadComment,
-};
-pub use crate::provider::types::RepoRef;
 use crate::i18n::ApiError;
+pub use crate::provider::types::RepoRef;
+pub use crate::provider::types::{
+    PrCheck, PrChecksSummary, PrComment, PrCommentInput, PrCommit, PrCreateInput, PrDetail, PrFile,
+    PrPrefill, PrReview, PrSummary, PrThread, PrThreadComment,
+};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -186,8 +186,14 @@ pub fn parse_threads(json: &str) -> Result<Vec<PrThread>, ApiError> {
             path: str_field(n, "path"),
             line: n.get("line").and_then(|l| l.as_i64()),
             side: str_field(n, "diffSide"),
-            is_resolved: n.get("isResolved").and_then(|b| b.as_bool()).unwrap_or(false),
-            is_outdated: n.get("isOutdated").and_then(|b| b.as_bool()).unwrap_or(false),
+            is_resolved: n
+                .get("isResolved")
+                .and_then(|b| b.as_bool())
+                .unwrap_or(false),
+            is_outdated: n
+                .get("isOutdated")
+                .and_then(|b| b.as_bool())
+                .unwrap_or(false),
             comments: n
                 .pointer("/comments/nodes")
                 .and_then(|c| c.as_array())
@@ -330,23 +336,18 @@ pub fn for_branch_args(branch: &str) -> Vec<String> {
 }
 
 pub fn view_args(number: u64) -> Vec<String> {
-
     [
         "pr".to_string(),
         "view".to_string(),
         number.to_string(),
         "--json".to_string(),
         VIEW_JSON_FIELDS.to_string(),
-    ].to_vec()
+    ]
+    .to_vec()
 }
 
 pub fn diff_args(number: u64) -> Vec<String> {
-
-    [
-        "pr".to_string(),
-        "diff".to_string(),
-        number.to_string(),
-    ].to_vec()
+    ["pr".to_string(), "diff".to_string(), number.to_string()].to_vec()
 }
 
 pub fn create_args(input: &PrCreateInput) -> Vec<String> {
@@ -399,14 +400,14 @@ pub fn review_args(
 }
 
 pub fn general_comment_args(number: u64, body: &str) -> Vec<String> {
-
     [
         "pr".to_string(),
         "comment".to_string(),
         number.to_string(),
         "--body".to_string(),
         body.to_string(),
-    ].to_vec()
+    ]
+    .to_vec()
 }
 
 pub fn inline_comment_args(
@@ -417,12 +418,20 @@ pub fn inline_comment_args(
     if let Some(comment_id) = input.reply_to_comment_id {
         return Ok(reply_comment_args(repo, number, comment_id, &input.body));
     }
-    let commit_id = input.commit_id.as_deref().filter(|s| !s.is_empty()).ok_or_else(|| {
-        ApiError::new("gh_command_failed").with_detail("inline comment requires commitId")
-    })?;
-    let path = input.path.as_deref().filter(|s| !s.is_empty()).ok_or_else(|| {
-        ApiError::new("gh_command_failed").with_detail("inline comment requires path")
-    })?;
+    let commit_id = input
+        .commit_id
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            ApiError::new("gh_command_failed").with_detail("inline comment requires commitId")
+        })?;
+    let path = input
+        .path
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            ApiError::new("gh_command_failed").with_detail("inline comment requires path")
+        })?;
     let line = input.line.ok_or_else(|| {
         ApiError::new("gh_command_failed").with_detail("inline comment requires line")
     })?;
@@ -431,7 +440,10 @@ pub fn inline_comment_args(
         "api".to_string(),
         "-X".to_string(),
         "POST".to_string(),
-        format!("repos/{}/{}/pulls/{}/comments", repo.owner, repo.name, number),
+        format!(
+            "repos/{}/{}/pulls/{}/comments",
+            repo.owner, repo.name, number
+        ),
         "-f".to_string(),
         format!("commit_id={commit_id}"),
         "-f".to_string(),
@@ -446,13 +458,7 @@ pub fn inline_comment_args(
     .to_vec())
 }
 
-pub fn reply_comment_args(
-    repo: &RepoRef,
-    number: u64,
-    comment_id: u64,
-    body: &str,
-) -> Vec<String> {
-
+pub fn reply_comment_args(repo: &RepoRef, number: u64, comment_id: u64, body: &str) -> Vec<String> {
     [
         "api".to_string(),
         "-X".to_string(),
@@ -463,7 +469,8 @@ pub fn reply_comment_args(
         ),
         "-f".to_string(),
         format!("body={body}"),
-    ].to_vec()
+    ]
+    .to_vec()
 }
 
 pub fn resolve_thread_args(thread_id: &str, resolved: bool) -> Vec<String> {
@@ -488,7 +495,6 @@ pub fn resolve_thread_args(thread_id: &str, resolved: bool) -> Vec<String> {
 }
 
 pub fn threads_args(repo: &RepoRef, number: u64) -> Vec<String> {
-
     [
         "api".to_string(),
         "graphql".to_string(),
@@ -500,7 +506,8 @@ pub fn threads_args(repo: &RepoRef, number: u64) -> Vec<String> {
         format!("name={}", repo.name),
         "-F".to_string(),
         format!("number={number}"),
-    ].to_vec()
+    ]
+    .to_vec()
 }
 
 pub fn merge_args(number: u64, method: &str) -> Result<Vec<String>, ApiError> {
@@ -523,40 +530,28 @@ pub fn merge_args(number: u64, method: &str) -> Result<Vec<String>, ApiError> {
 }
 
 pub fn close_args(number: u64) -> Vec<String> {
-
-    [
-        "pr".to_string(),
-        "close".to_string(),
-        number.to_string(),
-    ].to_vec()
+    ["pr".to_string(), "close".to_string(), number.to_string()].to_vec()
 }
 
 pub fn reopen_args(number: u64) -> Vec<String> {
-
-    [
-        "pr".to_string(),
-        "reopen".to_string(),
-        number.to_string(),
-    ].to_vec()
+    ["pr".to_string(), "reopen".to_string(), number.to_string()].to_vec()
 }
 
 pub fn ready_args(number: u64) -> Vec<String> {
-
-    [
-        "pr".to_string(),
-        "ready".to_string(),
-        number.to_string(),
-    ].to_vec()
+    ["pr".to_string(), "ready".to_string(), number.to_string()].to_vec()
 }
 
 pub fn delete_remote_branch_args(repo: &RepoRef, branch: &str) -> Vec<String> {
-
     [
         "api".to_string(),
         "-X".to_string(),
         "DELETE".to_string(),
-        format!("repos/{}/{}/git/refs/heads/{}", repo.owner, repo.name, branch),
-    ].to_vec()
+        format!(
+            "repos/{}/{}/git/refs/heads/{}",
+            repo.owner, repo.name, branch
+        ),
+    ]
+    .to_vec()
 }
 
 pub fn list(
@@ -571,7 +566,11 @@ pub fn list(
     parse_pr_list(&out.stdout)
 }
 
-pub fn for_branch(client: &GhClient, cwd: &Path, branch: &str) -> Result<Option<PrSummary>, ApiError> {
+pub fn for_branch(
+    client: &GhClient,
+    cwd: &Path,
+    branch: &str,
+) -> Result<Option<PrSummary>, ApiError> {
     let args = for_branch_args(branch);
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let out = client.run(&refs, cwd)?;
@@ -699,7 +698,12 @@ fn delete_branch_after(
         &["pr", "view", &number_arg, "--json", "isCrossRepository"],
         cwd,
     );
-    if !matches!(probe, Ok(CrossRepo { is_cross_repository: false })) {
+    if !matches!(
+        probe,
+        Ok(CrossRepo {
+            is_cross_repository: false
+        })
+    ) {
         return None;
     }
     let args = delete_remote_branch_args(repo, head_branch);
@@ -766,7 +770,15 @@ pub fn merge(
             error: Some(error),
         };
     }
-    finish_write(client, cwd, repo, number, executed.split_off(0), delete_branch, head_branch)
+    finish_write(
+        client,
+        cwd,
+        repo,
+        number,
+        executed.split_off(0),
+        delete_branch,
+        head_branch,
+    )
 }
 
 pub fn close(
@@ -786,7 +798,15 @@ pub fn close(
             error: Some(error),
         };
     }
-    finish_write(client, cwd, repo, number, executed, delete_branch, head_branch)
+    finish_write(
+        client,
+        cwd,
+        repo,
+        number,
+        executed,
+        delete_branch,
+        head_branch,
+    )
 }
 
 pub fn reopen(client: &GhClient, cwd: &Path, number: u64) -> Result<(), ApiError> {
@@ -829,7 +849,15 @@ mod tests {
         assert_eq!(pr.author, "encyc");
         assert_eq!(pr.head_ref_name, "feat/login");
         assert_eq!(pr.base_ref_name, "main");
-        assert_eq!(pr.checks_summary, PrChecksSummary { passing: 1, failing: 0, pending: 1, total: 2 });
+        assert_eq!(
+            pr.checks_summary,
+            PrChecksSummary {
+                passing: 1,
+                failing: 0,
+                pending: 1,
+                total: 2
+            }
+        );
         assert_eq!(pr.mergeable.as_deref(), Some("MERGEABLE"));
         assert_eq!(pr.review_decision, None);
     }
@@ -840,7 +868,12 @@ mod tests {
         assert!(checks_from_rollup(Some(&serde_json::Value::Null)).is_empty());
         assert_eq!(
             checks_summary(&[]),
-            PrChecksSummary { passing: 0, failing: 0, pending: 0, total: 0 }
+            PrChecksSummary {
+                passing: 0,
+                failing: 0,
+                pending: 0,
+                total: 0
+            }
         );
         let detail = parse_pr_detail(
             r#"{"number":1,"title":"t","state":"OPEN","isDraft":false,"author":{"login":"a"},"headRefName":"h","baseRefName":"b","url":"u","createdAt":"c","updatedAt":"u","body":"","headRefOid":"oid","statusCheckRollup":null}"#,
@@ -863,7 +896,14 @@ mod tests {
             {"__typename":"StatusContext","context":"ctx-pending","state":"PENDING"}
         ]);
         let checks = checks_from_rollup(Some(&rollup));
-        let bucket = |name: &str| checks.iter().find(|c| c.name == name).unwrap().bucket.clone();
+        let bucket = |name: &str| {
+            checks
+                .iter()
+                .find(|c| c.name == name)
+                .unwrap()
+                .bucket
+                .clone()
+        };
         assert_eq!(bucket("fail"), "fail");
         assert_eq!(bucket("running"), "pending");
         assert_eq!(bucket("skipped"), "skipping");
@@ -874,7 +914,12 @@ mod tests {
         assert_eq!(bucket("ctx-pending"), "pending");
         assert_eq!(
             checks_summary(&checks),
-            PrChecksSummary { passing: 3, failing: 3, pending: 2, total: 8 }
+            PrChecksSummary {
+                passing: 3,
+                failing: 3,
+                pending: 2,
+                total: 8
+            }
         );
     }
 
@@ -922,23 +967,78 @@ mod tests {
     fn argv_shapes_match_spec() {
         assert_eq!(
             list_args("open", 30),
-            vec!["pr", "list", "--state", "open", "--limit", "30", "--json", LIST_JSON_FIELDS]
+            vec![
+                "pr",
+                "list",
+                "--state",
+                "open",
+                "--limit",
+                "30",
+                "--json",
+                LIST_JSON_FIELDS
+            ]
         );
         assert_eq!(
             for_branch_args("feat/x"),
-            vec!["pr", "list", "--head", "feat/x", "--state", "all", "--limit", "5", "--json", LIST_JSON_FIELDS]
+            vec![
+                "pr",
+                "list",
+                "--head",
+                "feat/x",
+                "--state",
+                "all",
+                "--limit",
+                "5",
+                "--json",
+                LIST_JSON_FIELDS
+            ]
         );
-        assert_eq!(view_args(12), vec!["pr", "view", "12", "--json", VIEW_JSON_FIELDS]);
+        assert_eq!(
+            view_args(12),
+            vec!["pr", "view", "12", "--json", VIEW_JSON_FIELDS]
+        );
         assert_eq!(diff_args(12), s(&["pr", "diff", "12"]));
-        let input = PrCreateInput { base: "main".into(), head: "feat/x".into(), title: "T".into(), body: "B".into(), draft: false };
-        assert_eq!(create_args(&input), s(&["pr", "create", "--base", "main", "--head", "feat/x", "--title", "T", "--body", "B"]));
-        let draft = PrCreateInput { draft: true, ..input };
-        assert_eq!(create_args(&draft), s(&["pr", "create", "--base", "main", "--head", "feat/x", "--title", "T", "--body", "B", "--draft"]));
-        assert_eq!(review_args(12, "approve", None).unwrap(), s(&["pr", "review", "12", "--approve"]));
-        assert_eq!(review_args(12, "requestChanges", Some("fix")).unwrap(), s(&["pr", "review", "12", "--request-changes", "-b", "fix"]));
-        assert_eq!(review_args(12, "comment", None).unwrap(), s(&["pr", "review", "12", "--comment"]));
+        let input = PrCreateInput {
+            base: "main".into(),
+            head: "feat/x".into(),
+            title: "T".into(),
+            body: "B".into(),
+            draft: false,
+        };
+        assert_eq!(
+            create_args(&input),
+            s(&[
+                "pr", "create", "--base", "main", "--head", "feat/x", "--title", "T", "--body", "B"
+            ])
+        );
+        let draft = PrCreateInput {
+            draft: true,
+            ..input
+        };
+        assert_eq!(
+            create_args(&draft),
+            s(&[
+                "pr", "create", "--base", "main", "--head", "feat/x", "--title", "T", "--body",
+                "B", "--draft"
+            ])
+        );
+        assert_eq!(
+            review_args(12, "approve", None).unwrap(),
+            s(&["pr", "review", "12", "--approve"])
+        );
+        assert_eq!(
+            review_args(12, "requestChanges", Some("fix")).unwrap(),
+            s(&["pr", "review", "12", "--request-changes", "-b", "fix"])
+        );
+        assert_eq!(
+            review_args(12, "comment", None).unwrap(),
+            s(&["pr", "review", "12", "--comment"])
+        );
         assert!(review_args(12, "nope", None).is_err());
-        assert_eq!(general_comment_args(12, "hi"), s(&["pr", "comment", "12", "--body", "hi"]));
+        assert_eq!(
+            general_comment_args(12, "hi"),
+            s(&["pr", "comment", "12", "--body", "hi"])
+        );
         let inline = PrCommentInput {
             body: "nit".into(),
             commit_id: Some("sha".into()),
@@ -949,13 +1049,42 @@ mod tests {
         };
         assert_eq!(
             inline_comment_args(&repo(), 12, &inline).unwrap(),
-            s(&["api", "-X", "POST", "repos/o/r/pulls/12/comments", "-f", "commit_id=sha", "-f", "path=a.ts", "-F", "line=2", "-f", "side=RIGHT", "-f", "body=nit"])
+            s(&[
+                "api",
+                "-X",
+                "POST",
+                "repos/o/r/pulls/12/comments",
+                "-f",
+                "commit_id=sha",
+                "-f",
+                "path=a.ts",
+                "-F",
+                "line=2",
+                "-f",
+                "side=RIGHT",
+                "-f",
+                "body=nit"
+            ])
         );
-        let missing = PrCommentInput { body: "x".into(), commit_id: None, path: None, line: None, side: None, reply_to_comment_id: None };
+        let missing = PrCommentInput {
+            body: "x".into(),
+            commit_id: None,
+            path: None,
+            line: None,
+            side: None,
+            reply_to_comment_id: None,
+        };
         assert!(inline_comment_args(&repo(), 12, &missing).is_err());
         assert_eq!(
             reply_comment_args(&repo(), 12, 99, "hi"),
-            s(&["api", "-X", "POST", "repos/o/r/pulls/12/comments/99/replies", "-f", "body=hi"])
+            s(&[
+                "api",
+                "-X",
+                "POST",
+                "repos/o/r/pulls/12/comments/99/replies",
+                "-f",
+                "body=hi"
+            ])
         );
         assert_eq!(
             resolve_thread_args("T1", true),
@@ -968,10 +1097,22 @@ mod tests {
         let threads = threads_args(&repo(), 12);
         assert_eq!(&threads[0..3], s(&["api", "graphql", "-f"]).as_slice());
         assert!(threads[3].contains("reviewThreads(first:100)"));
-        assert_eq!(threads[4..], s(&["-F", "owner=o", "-F", "name=r", "-F", "number=12"]));
-        assert_eq!(merge_args(12, "squash").unwrap(), s(&["pr", "merge", "12", "--squash"]));
-        assert_eq!(merge_args(12, "merge").unwrap(), s(&["pr", "merge", "12", "--merge"]));
-        assert_eq!(merge_args(12, "rebase").unwrap(), s(&["pr", "merge", "12", "--rebase"]));
+        assert_eq!(
+            threads[4..],
+            s(&["-F", "owner=o", "-F", "name=r", "-F", "number=12"])
+        );
+        assert_eq!(
+            merge_args(12, "squash").unwrap(),
+            s(&["pr", "merge", "12", "--squash"])
+        );
+        assert_eq!(
+            merge_args(12, "merge").unwrap(),
+            s(&["pr", "merge", "12", "--merge"])
+        );
+        assert_eq!(
+            merge_args(12, "rebase").unwrap(),
+            s(&["pr", "merge", "12", "--rebase"])
+        );
         assert!(merge_args(12, "nope").is_err());
         assert_eq!(close_args(12), s(&["pr", "close", "12"]));
         assert_eq!(reopen_args(12), s(&["pr", "reopen", "12"]));
@@ -985,9 +1126,17 @@ mod tests {
     const DETAIL_JSON: &str = r##"{"number":12,"title":"Add login","state":"OPEN","isDraft":false,"author":{"login":"encyc"},"headRefName":"feat/login","baseRefName":"main","headRefOid":"sha","url":"u","createdAt":"c","updatedAt":"u2","body":"B","reviewDecision":null,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","commits":[],"files":[],"comments":[],"reviews":[],"statusCheckRollup":null}"##;
     const THREADS_JSON: &str = r#"{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"id":"T1","isResolved":false,"isOutdated":false,"path":"a.ts","line":3,"diffSide":"RIGHT","comments":{"nodes":[{"id":"c1","databaseId":99,"author":{"login":"alice"},"body":"nit","createdAt":"t"}]}}]}}}}}"#;
 
-    fn client(outputs: Vec<Result<crate::github::GhOutput, crate::github::GhRunError>>) -> (GhClient, std::sync::Arc<crate::github::test_support::FakeRunner>) {
+    fn client(
+        outputs: Vec<Result<crate::github::GhOutput, crate::github::GhRunError>>,
+    ) -> (
+        GhClient,
+        std::sync::Arc<crate::github::test_support::FakeRunner>,
+    ) {
         let fake = std::sync::Arc::new(crate::github::test_support::FakeRunner::new(outputs));
-        (GhClient::with_binary(Some(std::path::PathBuf::from("/gh")), fake.clone()), fake)
+        (
+            GhClient::with_binary(Some(std::path::PathBuf::from("/gh")), fake.clone()),
+            fake,
+        )
     }
 
     #[test]
@@ -1002,7 +1151,9 @@ mod tests {
     fn for_branch_prefers_open_pr() {
         let json = r#"[{"number":1,"title":"old","state":"CLOSED","isDraft":false,"author":{"login":"a"},"headRefName":"h","baseRefName":"b","url":"u","createdAt":"c","updatedAt":"u","reviewDecision":null,"mergeable":null,"statusCheckRollup":[]},{"number":2,"title":"open","state":"OPEN","isDraft":false,"author":{"login":"a"},"headRefName":"h","baseRefName":"b","url":"u","createdAt":"c","updatedAt":"u","reviewDecision":null,"mergeable":null,"statusCheckRollup":[]}]"#;
         let (c, _) = client(vec![crate::github::test_support::ok(json)]);
-        let pr = for_branch(&c, Path::new("/repo"), "feat/x").unwrap().unwrap();
+        let pr = for_branch(&c, Path::new("/repo"), "feat/x")
+            .unwrap()
+            .unwrap();
         assert_eq!(pr.number, 2);
         let (c, _) = client(vec![crate::github::test_support::ok("[]")]);
         assert_eq!(for_branch(&c, Path::new("/repo"), "feat/x").unwrap(), None);
@@ -1050,14 +1201,27 @@ mod tests {
             crate::github::test_support::ok(NOT_FORK),
             crate::github::test_support::ok(""),
         ]);
-        let outcome = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x");
+        let outcome = merge(
+            &c,
+            Path::new("/repo"),
+            &repo(),
+            12,
+            "squash",
+            true,
+            "feat/x",
+        );
         assert!(outcome.error.is_none());
         let calls = fake.calls.lock().unwrap().clone();
         assert_eq!(calls.len(), 3);
         assert_eq!(calls[0], vec!["pr", "merge", "12", "--squash"]);
-        assert_eq!(calls[1], vec!["pr", "view", "12", "--json", "isCrossRepository"]);
+        assert_eq!(
+            calls[1],
+            vec!["pr", "view", "12", "--json", "isCrossRepository"]
+        );
         assert_eq!(calls[2], delete_remote_branch_args(&repo(), "feat/x"));
-        assert!(calls.iter().all(|call| !call.iter().any(|arg| arg == "--delete-branch")));
+        assert!(calls
+            .iter()
+            .all(|call| !call.iter().any(|arg| arg == "--delete-branch")));
         assert_eq!(outcome.executed.len(), 2);
     }
 
@@ -1067,7 +1231,15 @@ mod tests {
             crate::github::test_support::ok(""),
             crate::github::test_support::ok(FORK),
         ]);
-        let outcome = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x");
+        let outcome = merge(
+            &c,
+            Path::new("/repo"),
+            &repo(),
+            12,
+            "squash",
+            true,
+            "feat/x",
+        );
         assert!(outcome.error.is_none());
         let calls = fake.calls.lock().unwrap().clone();
         assert_eq!(calls.len(), 2);
@@ -1077,7 +1249,15 @@ mod tests {
     #[test]
     fn merge_without_delete_branch_runs_single_command() {
         let (c, fake) = client(vec![crate::github::test_support::ok("")]);
-        let outcome = merge(&c, Path::new("/repo"), &repo(), 12, "squash", false, "feat/x");
+        let outcome = merge(
+            &c,
+            Path::new("/repo"),
+            &repo(),
+            12,
+            "squash",
+            false,
+            "feat/x",
+        );
         assert!(outcome.error.is_none());
         assert_eq!(fake.calls.lock().unwrap().len(), 1);
     }
@@ -1088,7 +1268,15 @@ mod tests {
             crate::github::test_support::fail(1, "protected branch"),
             crate::github::test_support::ok(""),
         ]);
-        let outcome = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x");
+        let outcome = merge(
+            &c,
+            Path::new("/repo"),
+            &repo(),
+            12,
+            "squash",
+            true,
+            "feat/x",
+        );
         let err = outcome.error.expect("merge failure");
         assert_eq!(err.code, "gh_command_failed");
         assert!(err.detail.unwrap_or_default().contains("protected branch"));
@@ -1104,10 +1292,21 @@ mod tests {
             crate::github::test_support::ok(NOT_FORK),
             crate::github::test_support::fail(1, "404 Not Found"),
         ]);
-        let outcome = merge(&c, Path::new("/repo"), &repo(), 12, "squash", true, "feat/x");
+        let outcome = merge(
+            &c,
+            Path::new("/repo"),
+            &repo(),
+            12,
+            "squash",
+            true,
+            "feat/x",
+        );
         let err = outcome.error.expect("delete failure");
         assert_eq!(err.code, "gh_command_failed");
-        assert!(err.detail.unwrap_or_default().starts_with("merged but branch delete failed"));
+        assert!(err
+            .detail
+            .unwrap_or_default()
+            .starts_with("merged but branch delete failed"));
         assert_eq!(outcome.executed.len(), 2);
         assert_eq!(outcome.executed[0].1, 0);
         assert_eq!(outcome.executed[1].1, 1);
@@ -1120,11 +1319,32 @@ mod tests {
             crate::github::test_support::ok(""),
             crate::github::test_support::ok(""),
         ]);
-        let general = PrCommentInput { body: "hi".into(), commit_id: None, path: None, line: None, side: None, reply_to_comment_id: None };
+        let general = PrCommentInput {
+            body: "hi".into(),
+            commit_id: None,
+            path: None,
+            line: None,
+            side: None,
+            reply_to_comment_id: None,
+        };
         comment(&c, Path::new("/repo"), &repo(), 12, &general).unwrap();
-        let inline = PrCommentInput { body: "nit".into(), commit_id: Some("sha".into()), path: Some("a.ts".into()), line: Some(2), side: Some("RIGHT".into()), reply_to_comment_id: None };
+        let inline = PrCommentInput {
+            body: "nit".into(),
+            commit_id: Some("sha".into()),
+            path: Some("a.ts".into()),
+            line: Some(2),
+            side: Some("RIGHT".into()),
+            reply_to_comment_id: None,
+        };
         comment(&c, Path::new("/repo"), &repo(), 12, &inline).unwrap();
-        let reply = PrCommentInput { body: "fixed".into(), commit_id: None, path: None, line: None, side: None, reply_to_comment_id: Some(99) };
+        let reply = PrCommentInput {
+            body: "fixed".into(),
+            commit_id: None,
+            path: None,
+            line: None,
+            side: None,
+            reply_to_comment_id: Some(99),
+        };
         comment(&c, Path::new("/repo"), &repo(), 12, &reply).unwrap();
         let calls = fake.calls.lock().unwrap().clone();
         assert_eq!(calls[0], general_comment_args(12, "hi"));
@@ -1160,7 +1380,13 @@ mod tests {
             crate::github::test_support::ok("https://github.com/o/r/pull/12\n"),
             crate::github::test_support::ok(SUMMARY_JSON),
         ]);
-        let input = PrCreateInput { base: "main".into(), head: "feat/login".into(), title: "T".into(), body: "B".into(), draft: false };
+        let input = PrCreateInput {
+            base: "main".into(),
+            head: "feat/login".into(),
+            title: "T".into(),
+            body: "B".into(),
+            draft: false,
+        };
         let pr = create(&c, Path::new("/repo"), &input).unwrap();
         assert_eq!(pr.number, 12);
         let calls = fake.calls.lock().unwrap().clone();

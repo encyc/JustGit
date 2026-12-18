@@ -4,10 +4,7 @@ import { usePrStore } from "../../store/usePrStore";
 import { useI18n } from "../../i18n/useI18n";
 import type { PrFilter, PrSummary } from "../../types/provider";
 import { PrCreateModal } from "./PrCreateModal";
-import {
-  PR_LIST_MAX_HEIGHT,
-  sidebarListBounds,
-} from "../sidebarListBounds";
+import { PR_LIST_MAX_HEIGHT, sidebarListBounds } from "../sidebarListBounds";
 
 const FILTERS: PrFilter[] = ["open", "closed", "merged", "all"];
 
@@ -136,14 +133,14 @@ export function PrListSection({
             repoError.code === "provider_token_missing" ||
             repoError.code === "provider_token_invalid") &&
             onOpenGithubSettings && (
-            <button
-              type="button"
-              className={`${chip} bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle`}
-              onClick={onOpenGithubSettings}
-            >
-              {t("github.openSettings")}
-            </button>
-          )}
+              <button
+                type="button"
+                className={`${chip} bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle`}
+                onClick={onOpenGithubSettings}
+              >
+                {t("github.openSettings")}
+              </button>
+            )}
         </div>
       ) : prsLoading && prs.length === 0 ? (
         <p className="text-[11px] text-ink-dim px-0.5">{t("github.listLoading")}</p>
@@ -168,45 +165,38 @@ export function PrListSection({
         </div>
       ) : (
         <>
-        <ul
-          data-testid="pr-list"
-          className={`space-y-0.5 ${sidebarListBounds(
-            PR_LIST_MAX_HEIGHT,
-            prs.length
-          )}`}
-        >
-          {prs.map((pr) => (
-            <li key={pr.number}>
-              <button
-                type="button"
-                data-testid="pr-list-item"
-                data-checks={checksAttr(pr)}
-                onClick={() => void openPr(worktreePath, pr.number)}
-                className="w-full text-left rounded-[2px] px-1.5 py-1 hover:bg-surface transition cursor-pointer"
-              >
-                <span className="flex items-center gap-1 text-[11px] text-ink min-w-0">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                      DOT_CLASS[checksAttr(pr)]
-                    }`}
-                  />
-                  <span className="font-mono text-ink-dim shrink-0">
-                    #{pr.number}
+          <ul
+            data-testid="pr-list"
+            className={`space-y-0.5 ${sidebarListBounds(PR_LIST_MAX_HEIGHT, prs.length)}`}
+          >
+            {prs.map((pr) => (
+              <li key={pr.number}>
+                <button
+                  type="button"
+                  data-testid="pr-list-item"
+                  data-checks={checksAttr(pr)}
+                  onClick={() => void openPr(worktreePath, pr.number)}
+                  className="w-full text-left rounded-[2px] px-1.5 py-1 hover:bg-surface transition cursor-pointer"
+                >
+                  <span className="flex items-center gap-1 text-[11px] text-ink min-w-0">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full shrink-0 ${DOT_CLASS[checksAttr(pr)]}`}
+                    />
+                    <span className="font-mono text-ink-dim shrink-0">#{pr.number}</span>
+                    <span className="truncate">{pr.title}</span>
+                    {pr.isDraft && (
+                      <span className="shrink-0 rounded bg-elevated px-1 text-[9px] text-ink-dim">
+                        {t("github.draft")}
+                      </span>
+                    )}
                   </span>
-                  <span className="truncate">{pr.title}</span>
-                  {pr.isDraft && (
-                    <span className="shrink-0 rounded bg-elevated px-1 text-[9px] text-ink-dim">
-                      {t("github.draft")}
-                    </span>
-                  )}
-                </span>
-                <span className="block text-[10px] text-ink-dim truncate">
-                  {pr.author} · {pr.headRefName} → {pr.baseRefName}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+                  <span className="block text-[10px] text-ink-dim truncate">
+                    {pr.author} · {pr.headRefName} → {pr.baseRefName}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </>
       )}
       {createOpen && branch && (

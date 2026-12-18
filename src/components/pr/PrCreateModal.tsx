@@ -41,7 +41,7 @@ export function PrCreateModal({
         setBaseOptions(
           prefill.baseOptions.includes(prefill.base)
             ? prefill.baseOptions
-            : [prefill.base, ...prefill.baseOptions]
+            : [prefill.base, ...prefill.baseOptions],
         );
         setHeadPushed(prefill.headPushed);
         setLoading(false);
@@ -98,11 +98,7 @@ export function PrCreateModal({
             <div className="grid grid-cols-2 gap-2">
               <label className="space-y-1 text-[11px] text-ink-muted">
                 <span>{t("github.createBase")}</span>
-                <select
-                  value={base}
-                  onChange={(e) => setBase(e.target.value)}
-                  className={field}
-                >
+                <select value={base} onChange={(e) => setBase(e.target.value)} className={field}>
                   {baseOptions.map((option) => (
                     <option key={option} value={option}>
                       {option}
@@ -118,11 +114,7 @@ export function PrCreateModal({
 
             <label className="block space-y-1 text-[11px] text-ink-muted">
               <span>{t("github.createTitleLabel")}</span>
-              <input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className={field}
-              />
+              <input value={title} onChange={(e) => setTitle(e.target.value)} className={field} />
             </label>
 
             <label className="block space-y-1 text-[11px] text-ink-muted">
@@ -146,9 +138,7 @@ export function PrCreateModal({
               </label>
             )}
 
-            {!headPushed && (
-              <p className="text-[11px] text-warn">{t("github.needPush")}</p>
-            )}
+            {!headPushed && <p className="text-[11px] text-warn">{t("github.needPush")}</p>}
             {error && (
               <p data-testid="pr-create-error" className="text-xs text-danger">
                 {error}
@@ -178,9 +168,7 @@ export function PrCreateModal({
               </button>
               <button
                 type="button"
-                disabled={
-                  prefillFailed || !headPushed || submitting || !title.trim()
-                }
+                disabled={prefillFailed || !headPushed || submitting || !title.trim()}
                 onClick={() => void handleSubmit()}
                 className="px-3 py-1.5 rounded-md text-xs bg-lane-0 hover:bg-sky-300 text-canvas font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >

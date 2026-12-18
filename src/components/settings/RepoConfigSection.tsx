@@ -54,23 +54,20 @@ export function RepoConfigSection() {
     return <p className="text-xs text-ink-dim">{t("settings.repo.notInRepo")}</p>;
   }
 
-  const valueOf = (key: string) =>
-    entries?.find((r) => r.key === key)?.value ?? null;
+  const valueOf = (key: string) => entries?.find((r) => r.key === key)?.value ?? null;
 
   const identityRow = (
     labelKey: DictKey,
     key: string,
     draft: string,
     setDraft: (v: string) => void,
-    testId: string
+    testId: string,
   ) => {
     const current = valueOf(key);
     const changed = draft !== (current ?? "");
     return (
       <div className="flex items-center gap-2">
-        <span className="text-[11px] text-ink-muted w-[70px] shrink-0">
-          {t(labelKey)}
-        </span>
+        <span className="text-[11px] text-ink-muted w-[70px] shrink-0">{t(labelKey)}</span>
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -104,12 +101,8 @@ export function RepoConfigSection() {
   return (
     <div className="space-y-3" data-testid="repo-config">
       <div>
-        <div className="text-xs font-medium text-ink">
-          {t("settings.repo.title")}
-        </div>
-        <p className="text-[11px] text-ink-dim leading-relaxed mt-0.5">
-          {t("settings.repo.body")}
-        </p>
+        <div className="text-xs font-medium text-ink">{t("settings.repo.title")}</div>
+        <p className="text-[11px] text-ink-dim leading-relaxed mt-0.5">{t("settings.repo.body")}</p>
       </div>
       {error && <div className="text-xs text-danger">{error}</div>}
       {entries !== null && (
@@ -123,14 +116,14 @@ export function RepoConfigSection() {
               "user.name",
               nameDraft,
               setNameDraft,
-              "repo-config-name"
+              "repo-config-name",
             )}
             {identityRow(
               "settings.repo.emailLabel",
               "user.email",
               emailDraft,
               setEmailDraft,
-              "repo-config-email"
+              "repo-config-email",
             )}
           </div>
           <div className="space-y-1">
@@ -138,9 +131,7 @@ export function RepoConfigSection() {
               {t("settings.repo.rowsTitle")}
             </div>
             {entries.length === 0 && (
-              <p className="text-[11px] text-ink-dim">
-                {t("settings.repo.empty")}
-              </p>
+              <p className="text-[11px] text-ink-dim">{t("settings.repo.empty")}</p>
             )}
             {entries.map((row) => (
               <div
@@ -159,9 +150,7 @@ export function RepoConfigSection() {
                 </span>
                 <input
                   value={drafts[row.key] ?? ""}
-                  onChange={(e) =>
-                    setDrafts((prev) => ({ ...prev, [row.key]: e.target.value }))
-                  }
+                  onChange={(e) => setDrafts((prev) => ({ ...prev, [row.key]: e.target.value }))}
                   placeholder={t("settings.repo.valuePlaceholder")}
                   className="w-[120px] bg-canvas border border-subtle focus:border-accent rounded-[2px] px-1.5 h-[22px] text-[11px] font-mono text-ink placeholder:text-ink-dim outline-none"
                 />

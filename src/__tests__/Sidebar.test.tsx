@@ -161,7 +161,7 @@ describe("Worktree & Branch popover delete confirmations", () => {
             force: false,
           },
         }),
-      ])
+      ]),
     );
     expect(screen.queryByText("删除分支 feat/a？")).not.toBeInTheDocument();
   });
@@ -189,7 +189,7 @@ describe("Worktree & Branch popover delete confirmations", () => {
             force: true,
           },
         }),
-      ])
+      ]),
     );
   });
 
@@ -232,7 +232,7 @@ describe("Worktree & Branch popover delete confirmations", () => {
             force: false,
           },
         }),
-      ])
+      ]),
     );
   });
 
@@ -259,7 +259,7 @@ describe("Worktree & Branch popover delete confirmations", () => {
             force: true,
           },
         }),
-      ])
+      ]),
     );
   });
 });

@@ -37,7 +37,10 @@ impl ConflictManager {
         Self { adapter }
     }
 
-    pub fn list_conflicts(&self, worktree_path: &Path) -> Result<Vec<ConflictFileSummary>, GitError> {
+    pub fn list_conflicts(
+        &self,
+        worktree_path: &Path,
+    ) -> Result<Vec<ConflictFileSummary>, GitError> {
         let status = self.adapter.status(worktree_path)?;
         Ok(status
             .files
@@ -51,13 +54,16 @@ impl ConflictManager {
             .collect())
     }
 
-    pub fn get_stages(&self, worktree_path: &Path, file_path: &str) -> Result<ConflictStages, GitError> {
+    pub fn get_stages(
+        &self,
+        worktree_path: &Path,
+        file_path: &str,
+    ) -> Result<ConflictStages, GitError> {
         let base = self.read_stage(worktree_path, 1, file_path)?;
         let current = self.read_stage(worktree_path, 2, file_path)?;
         let incoming = self.read_stage(worktree_path, 3, file_path)?;
 
-        let working =
-            crate::git::paths::read_worktree_entry_no_follow(worktree_path, file_path)?;
+        let working = crate::git::paths::read_worktree_entry_no_follow(worktree_path, file_path)?;
 
         let is_delete_conflict = current.is_none() || incoming.is_none();
 
@@ -84,7 +90,8 @@ impl ConflictManager {
                     file_path,
                     &content,
                 )?;
-                self.adapter.run(worktree_path, &["add", "--", file_path], &[])?;
+                self.adapter
+                    .run(worktree_path, &["add", "--", file_path], &[])?;
             }
             ConflictResolution::DeleteFile => {
                 self.adapter
@@ -110,7 +117,9 @@ impl ConflictManager {
         file_path: &str,
     ) -> Result<Option<String>, GitError> {
         let spec = format!(":{}:{}", stage, file_path);
-        let out = self.adapter.run_allow_exit(worktree_path, &["show", &spec], &[])?;
+        let out = self
+            .adapter
+            .run_allow_exit(worktree_path, &["show", &spec], &[])?;
         if out.code == 0 {
             Ok(Some(out.stdout))
         } else {
@@ -137,15 +146,23 @@ mod tests {
         std::fs::write(&outside, "outside secret\n").unwrap();
         let adapter = GitAdapter::new();
         adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(&dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(&dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         symlink(&outside, dir.join("leak")).unwrap();
 
         let cm = ConflictManager::new(adapter.clone());
         let stages = cm.get_stages(&dir, "leak").unwrap();
         let expected_link = outside.to_string_lossy().to_string();
         assert_eq!(stages.working.as_deref(), Some(expected_link.as_str()));
-        assert!(!stages.working.as_deref().unwrap().contains("outside secret"));
+        assert!(!stages
+            .working
+            .as_deref()
+            .unwrap()
+            .contains("outside secret"));
 
         cm.resolve_file(
             &dir,
@@ -153,12 +170,18 @@ mod tests {
             ConflictResolution::KeepContent("resolved\n".into()),
         )
         .unwrap();
-        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "outside secret\n");
+        assert_eq!(
+            std::fs::read_to_string(&outside).unwrap(),
+            "outside secret\n"
+        );
         assert!(!std::fs::symlink_metadata(dir.join("leak"))
             .unwrap()
             .file_type()
             .is_symlink());
-        assert_eq!(std::fs::read_to_string(dir.join("leak")).unwrap(), "resolved\n");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("leak")).unwrap(),
+            "resolved\n"
+        );
         assert_eq!(
             adapter.run(&dir, &["show", ":leak"], &[]).unwrap().stdout,
             "resolved\n"
@@ -171,8 +194,12 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("app.ts"), "base\n").unwrap();
         adapter.run(dir, &["add", "app.ts"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "base"], &[]).unwrap();
@@ -180,14 +207,18 @@ mod tests {
         adapter.run(dir, &["switch", "-c", "feat/a"], &[]).unwrap();
         std::fs::write(dir.join("app.ts"), "incoming\n").unwrap();
         adapter.run(dir, &["add", "app.ts"], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "incoming"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "incoming"], &[])
+            .unwrap();
 
         adapter.run(dir, &["switch", "main"], &[]).unwrap();
         std::fs::write(dir.join("app.ts"), "current\n").unwrap();
         adapter.run(dir, &["add", "app.ts"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "current"], &[]).unwrap();
 
-        let merge_res = adapter.run_allow_exit(dir, &["merge", "feat/a"], &[]).unwrap();
+        let merge_res = adapter
+            .run_allow_exit(dir, &["merge", "feat/a"], &[])
+            .unwrap();
         assert_ne!(merge_res.code, 0);
 
         let cm = ConflictManager::new(adapter);
@@ -201,8 +232,12 @@ mod tests {
         assert_eq!(stages.incoming.as_deref(), Some("incoming\n"));
         assert!(!stages.is_delete_conflict);
 
-        cm.resolve_file(dir, "app.ts", ConflictResolution::KeepContent("resolved\n".into()))
-            .unwrap();
+        cm.resolve_file(
+            dir,
+            "app.ts",
+            ConflictResolution::KeepContent("resolved\n".into()),
+        )
+        .unwrap();
         assert!(cm.verify_all_resolved(dir).unwrap().is_empty());
     }
 
@@ -212,22 +247,34 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("legacy.ts"), "v1\n").unwrap();
         adapter.run(dir, &["add", "legacy.ts"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "base"], &[]).unwrap();
 
-        adapter.run(dir, &["switch", "-c", "feat/del"], &[]).unwrap();
+        adapter
+            .run(dir, &["switch", "-c", "feat/del"], &[])
+            .unwrap();
         adapter.run(dir, &["rm", "legacy.ts"], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "delete legacy"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "delete legacy"], &[])
+            .unwrap();
 
         adapter.run(dir, &["switch", "main"], &[]).unwrap();
         std::fs::write(dir.join("legacy.ts"), "v2\n").unwrap();
         adapter.run(dir, &["add", "legacy.ts"], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "modify legacy"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "modify legacy"], &[])
+            .unwrap();
 
-        let merge_res = adapter.run_allow_exit(dir, &["merge", "feat/del"], &[]).unwrap();
+        let merge_res = adapter
+            .run_allow_exit(dir, &["merge", "feat/del"], &[])
+            .unwrap();
         assert_ne!(merge_res.code, 0);
 
         let cm = ConflictManager::new(adapter);

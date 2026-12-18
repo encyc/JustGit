@@ -154,9 +154,7 @@ export function languageForPath(path: string | null | undefined): string | null 
 }
 
 /** highlight.js language id for a markdown code fence tag (`ts`, `c++`, ...). */
-export function languageForFence(
-  tag: string | null | undefined
-): string | null {
+export function languageForFence(tag: string | null | undefined): string | null {
   if (!tag) return null;
   const lower = tag.trim().toLowerCase();
   if (!lower) return null;
@@ -184,10 +182,7 @@ function highlightValue(code: string, language: string | null): string | null {
 }
 
 /** Whole-text HTML: token spans for known languages, escaped text otherwise. */
-export function highlightToHtml(
-  code: string,
-  language: string | null
-): string {
+export function highlightToHtml(code: string, language: string | null): string {
   const normalized = code.replace(/\r\n/g, "\n");
   return highlightValue(normalized, language) ?? escapeHtml(normalized);
 }
@@ -242,10 +237,7 @@ export function splitHighlightedLines(html: string): string[] {
  * One HTML snippet per source line. The result always has exactly as many
  * entries as `code.split("\n")`, because callers line it up with line numbers.
  */
-export function highlightLines(
-  code: string,
-  language: string | null
-): string[] {
+export function highlightLines(code: string, language: string | null): string[] {
   const normalized = code.replace(/\r\n/g, "\n");
   const expected = normalized.split("\n").length;
   const lines = splitHighlightedLines(highlightToHtml(normalized, language));

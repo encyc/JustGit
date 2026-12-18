@@ -28,21 +28,10 @@ import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import { buildFileTree, flattenTree } from "../utils/fileTree";
 import { copyText } from "../utils/clipboard";
-import {
-  ContextMenuHost,
-  useContextMenu,
-  type ContextMenuItem,
-} from "./ContextMenu";
+import { ContextMenuHost, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import type { CommitFileEntry } from "../types/git";
 
-export const LANE_COLORS = [
-  "#60a5fa",
-  "#a78bfa",
-  "#34d399",
-  "#fbbf24",
-  "#fb7185",
-  "#38bdf8",
-];
+export const LANE_COLORS = ["#60a5fa", "#a78bfa", "#34d399", "#fbbf24", "#fb7185", "#38bdf8"];
 
 export const ROW_HEIGHT = 26;
 export const LANE_SPACING = 13;
@@ -148,9 +137,7 @@ export function computeGraphLayout(rows: LayoutInput[]): GraphLayout {
 }
 
 function laneColor(lane: number): string {
-  return LANE_COLORS[
-    ((lane % LANE_COLORS.length) + LANE_COLORS.length) % LANE_COLORS.length
-  ];
+  return LANE_COLORS[((lane % LANE_COLORS.length) + LANE_COLORS.length) % LANE_COLORS.length];
 }
 
 function commitFileStatusColor(status: string): string {
@@ -172,11 +159,7 @@ function CommitInlineDetails({
   onFileContextMenu,
 }: {
   hash: string;
-  onFileContextMenu: (
-    e: React.MouseEvent,
-    hash: string,
-    file: CommitFileEntry
-  ) => void;
+  onFileContextMenu: (e: React.MouseEvent, hash: string, file: CommitFileEntry) => void;
 }) {
   const { repoPath, snapshot, selectedFile, selectFile } = useJustGitStore();
   const { t, errorText } = useI18n();
@@ -212,10 +195,7 @@ function CommitInlineDetails({
   }, [repoPath, hash]);
 
   const tree = useMemo(() => buildFileTree(files), [files]);
-  const rows = useMemo(
-    () => flattenTree(tree, collapsedDirs),
-    [tree, collapsedDirs]
-  );
+  const rows = useMemo(() => flattenTree(tree, collapsedDirs), [tree, collapsedDirs]);
 
   const toggleDir = (path: string) => {
     setCollapsedDirs((prev) => {
@@ -227,35 +207,24 @@ function CommitInlineDetails({
   };
 
   return (
-    <div
-      data-testid="commit-inline-details"
-      className="border-t border-subtle/60 bg-surface"
-    >
+    <div data-testid="commit-inline-details" className="border-t border-subtle/60 bg-surface">
       <div className="px-2 py-1 flex items-center gap-2 text-[10px] text-ink-dim border-b border-subtle/40">
         <span className="font-mono">{hash.slice(0, 7)}</span>
         {commit && (
           <>
             <span className="truncate">{commit.author}</span>
-            <span className="truncate">
-              {commit.date.slice(0, 16).replace("T", " ")}
-            </span>
+            <span className="truncate">{commit.date.slice(0, 16).replace("T", " ")}</span>
           </>
         )}
-        <span className="ml-auto shrink-0">
-          {t("inline.filesHeader", { count: files.length })}
-        </span>
+        <span className="ml-auto shrink-0">{t("inline.filesHeader", { count: files.length })}</span>
       </div>
 
       {loading ? (
-        <div className="text-[11px] text-ink-dim px-3 py-1.5">
-          {t("inline.loadingCommit")}
-        </div>
+        <div className="text-[11px] text-ink-dim px-3 py-1.5">{t("inline.loadingCommit")}</div>
       ) : error ? (
         <div className="text-[11px] text-danger px-3 py-1.5">{error}</div>
       ) : files.length === 0 ? (
-        <div className="text-[11px] text-ink-dim px-3 py-1.5">
-          {t("inline.noCommitFiles")}
-        </div>
+        <div className="text-[11px] text-ink-dim px-3 py-1.5">{t("inline.noCommitFiles")}</div>
       ) : (
         <div className="py-0.5">
           {rows.map(({ node, depth }) => {
@@ -292,18 +261,14 @@ function CommitInlineDetails({
               <div
                 key={`file-${node.path}`}
                 data-testid="commit-file-row"
-                onClick={() =>
-                  selectFile({ source: "commit", hash, path: file.path })
-                }
+                onClick={() => selectFile({ source: "commit", hash, path: file.path })}
                 onContextMenu={(e) => {
                   e.stopPropagation();
                   onFileContextMenu(e, hash, file);
                 }}
                 style={{ paddingLeft: 8 + depth * 12 }}
                 className={`h-[22px] pr-2 flex items-center gap-1.5 text-[12px] cursor-pointer ${
-                  active
-                    ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]"
-                    : "text-ink hover:bg-elevated"
+                  active ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]" : "text-ink hover:bg-elevated"
                 }`}
               >
                 <FileText
@@ -366,18 +331,13 @@ export function GitGraph({
     refreshRepo,
   } = useJustGitStore();
   const { t, errorText } = useI18n();
-  const [pendingFileAction, setPendingFileAction] =
-    useState<PendingCommitFileAction | null>(null);
+  const [pendingFileAction, setPendingFileAction] = useState<PendingCommitFileAction | null>(null);
   const [runningFileAction, setRunningFileAction] = useState(false);
   const [collapsed, setCollapsed] = useState(loadGraphCollapsed);
   const [expandedKey, setExpandedKey] = useState<string | null>(
-    selectedTarget.type === "commit" ? selectedTarget.hash : null
+    selectedTarget.type === "commit" ? selectedTarget.hash : null,
   );
-  const {
-    menu: contextMenu,
-    open: openContextMenu,
-    close: closeContextMenu,
-  } = useContextMenu();
+  const { menu: contextMenu, open: openContextMenu, close: closeContextMenu } = useContextMenu();
 
   // Graph multi-selection: Cmd/Ctrl-click toggles, Shift-click extends from
   // the last anchor. It only feeds "Cherry-pick selected commits".
@@ -387,7 +347,7 @@ export function GitGraph({
   // History-wide commit search. While a query is active the flat result list
   // takes the graph's place; paging appends on demand.
   const SEARCH_PAGE = 50;
-    /** Pick patch files and run them through the pipeline immediately. */
+  /** Pick patch files and run them through the pipeline immediately. */
   const handleImportPatches = async () => {
     if (!repoPath || !activeWorktreePath) return;
     const files = await pickPatchFiles();
@@ -425,7 +385,7 @@ export function GitGraph({
     }
   };
 
-const [reflogOpen, setReflogOpen] = useState(false);
+  const [reflogOpen, setReflogOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<CommitNode[]>([]);
@@ -484,9 +444,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
   };
 
   useEffect(() => {
-    setExpandedKey(
-      selectedTarget.type === "commit" ? selectedTarget.hash : null
-    );
+    setExpandedKey(selectedTarget.type === "commit" ? selectedTarget.hash : null);
   }, [selectedTarget]);
 
   useEffect(() => {
@@ -503,7 +461,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
 
   const layoutInputs: LayoutInput[] = useMemo(
     () => realCommits.map((c) => ({ hash: c.hash, parents: c.parents })),
-    [realCommits]
+    [realCommits],
   );
 
   const layout = useMemo(() => computeGraphLayout(layoutInputs), [layoutInputs]);
@@ -523,7 +481,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
         signature: c.signature,
         layoutIndex: idx,
       })),
-    [realCommits]
+    [realCommits],
   );
 
   const reachable = useMemo(() => {
@@ -552,7 +510,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
 
   const handleRowClick = (
     row: DisplayRow,
-    modifiers: { meta?: boolean; ctrl?: boolean; shift?: boolean } = {}
+    modifiers: { meta?: boolean; ctrl?: boolean; shift?: boolean } = {},
   ) => {
     if (row.kind === "virtual") return;
     if (modifiers.meta || modifiers.ctrl || modifiers.shift) {
@@ -561,7 +519,8 @@ const [reflogOpen, setReflogOpen] = useState(false);
         const anchorIndex = rows.findIndex((r) => r.kind === "commit" && r.hash === anchor);
         const targetIndex = rows.findIndex((r) => r.kind === "commit" && r.hash === row.hash);
         if (anchorIndex >= 0 && targetIndex >= 0) {
-          const [from, to] = anchorIndex <= targetIndex ? [anchorIndex, targetIndex] : [targetIndex, anchorIndex];
+          const [from, to] =
+            anchorIndex <= targetIndex ? [anchorIndex, targetIndex] : [targetIndex, anchorIndex];
           const range: string[] = [];
           for (let i = from; i <= to; i++) {
             const r = rows[i];
@@ -571,16 +530,14 @@ const [reflogOpen, setReflogOpen] = useState(false);
           setSelectedCommits((prev) => {
             const next = new Set(prev);
             for (const hash of range) next.add(hash);
-            return rows
-              .filter((r) => r.kind === "commit" && next.has(r.hash))
-              .map((r) => r.hash);
+            return rows.filter((r) => r.kind === "commit" && next.has(r.hash)).map((r) => r.hash);
           });
         }
         return;
       }
       selectionAnchor.current = row.hash;
       setSelectedCommits((prev) =>
-        prev.includes(row.hash) ? prev.filter((h) => h !== row.hash) : [...prev, row.hash]
+        prev.includes(row.hash) ? prev.filter((h) => h !== row.hash) : [...prev, row.hash],
       );
       return;
     }
@@ -597,7 +554,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
   const handleCommitFileContextMenu = (
     e: React.MouseEvent,
     hash: string,
-    file: CommitFileEntry
+    file: CommitFileEntry,
   ) => {
     const worktreeRoot = activeWorktreePath ?? repoPath;
     const items: ContextMenuItem[] = [
@@ -619,23 +576,20 @@ const [reflogOpen, setReflogOpen] = useState(false);
         id: "compare-worktree",
         label: t("menu.commitFile.compareWithWorktree"),
         disabled: !worktreeRoot,
-        onSelect: () =>
-          selectFile({ source: "commitToWip", hash, path: file.path }),
+        onSelect: () => selectFile({ source: "commitToWip", hash, path: file.path }),
       },
       {
         id: "restore-version",
         label: t("menu.commitFile.restoreVersion"),
         separatorBefore: true,
         disabled: !worktreeRoot,
-        onSelect: () =>
-          setPendingFileAction({ mode: "restore", hash, path: file.path }),
+        onSelect: () => setPendingFileAction({ mode: "restore", hash, path: file.path }),
       },
       {
         id: "revert-changes",
         label: t("menu.commitFile.revertChanges"),
         disabled: !worktreeRoot,
-        onSelect: () =>
-          setPendingFileAction({ mode: "revert", hash, path: file.path }),
+        onSelect: () => setPendingFileAction({ mode: "revert", hash, path: file.path }),
       },
       {
         id: "copy-path",
@@ -666,17 +620,9 @@ const [reflogOpen, setReflogOpen] = useState(false);
     setRunningFileAction(true);
     try {
       if (pendingFileAction.mode === "restore") {
-        await restoreFileFromCommit(
-          worktreeRoot,
-          pendingFileAction.hash,
-          pendingFileAction.path
-        );
+        await restoreFileFromCommit(worktreeRoot, pendingFileAction.hash, pendingFileAction.path);
       } else {
-        await revertFileInCommit(
-          worktreeRoot,
-          pendingFileAction.hash,
-          pendingFileAction.path
-        );
+        await revertFileInCommit(worktreeRoot, pendingFileAction.hash, pendingFileAction.path);
       }
       setPendingFileAction(null);
       await refreshRepo();
@@ -692,7 +638,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
   const toggleCommitSelection = (hash: string) => {
     selectionAnchor.current = hash;
     setSelectedCommits((prev) =>
-      prev.includes(hash) ? prev.filter((h) => h !== hash) : [...prev, hash]
+      prev.includes(hash) ? prev.filter((h) => h !== hash) : [...prev, hash],
     );
   };
 
@@ -701,7 +647,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
       rows
         .filter((r) => r.kind === "commit" && selectedCommits.includes(r.hash))
         .map((r) => r.hash),
-    [rows, selectedCommits]
+    [rows, selectedCommits],
   );
 
   return (
@@ -797,9 +743,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
           {orderedSelected.length === 2 && (
             <button
               data-testid="graph-compare-button"
-              onClick={() =>
-                onOpenCompare?.(orderedSelected[1], orderedSelected[0])
-              }
+              onClick={() => onOpenCompare?.(orderedSelected[1], orderedSelected[0])}
               className="ml-auto px-2 h-[22px] rounded-[2px] bg-elevated hover:bg-subtle border border-subtle text-ink font-medium cursor-pointer"
             >
               {t("graph.compareSelected")}
@@ -828,18 +772,13 @@ const [reflogOpen, setReflogOpen] = useState(false);
       {!collapsed && searchActive ? (
         <div data-testid="graph-search-results" className="border-t border-subtle">
           {searching && searchResults.length === 0 && (
-            <div className="text-[11px] text-ink-dim px-3 py-2">
-              {t("graph.searching")}
-            </div>
+            <div className="text-[11px] text-ink-dim px-3 py-2">{t("graph.searching")}</div>
           )}
           {!searching && searchResults.length === 0 && (
-            <div className="text-[11px] text-ink-dim px-3 py-2">
-              {t("graph.searchEmpty")}
-            </div>
+            <div className="text-[11px] text-ink-dim px-3 py-2">{t("graph.searchEmpty")}</div>
           )}
           {searchResults.map((node) => {
-            const active =
-              selectedTarget.type === "commit" && selectedTarget.hash === node.hash;
+            const active = selectedTarget.type === "commit" && selectedTarget.hash === node.hash;
             return (
               <div
                 key={node.hash}
@@ -860,9 +799,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
                 }}
                 title={`${node.message}\n${node.shortHash} · ${node.author} · ${node.date}`}
                 className={`group h-[26px] px-2 flex items-center gap-1.5 text-[12px] cursor-pointer select-none ${
-                  active
-                    ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]"
-                    : "text-ink hover:bg-elevated"
+                  active ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]" : "text-ink hover:bg-elevated"
                 }`}
               >
                 <GitCommitHorizontal className="w-3.5 h-3.5 text-lane-0 shrink-0" />
@@ -889,36 +826,24 @@ const [reflogOpen, setReflogOpen] = useState(false);
           )}
         </div>
       ) : collapsed ? null : rows.length === 0 ? (
-        <div className="text-[11px] text-ink-dim px-3 py-3">
-          {t("graph.empty")}
-        </div>
+        <div className="text-[11px] text-ink-dim px-3 py-3">{t("graph.empty")}</div>
       ) : (
         <div>
           {rows.map((row, rowIndex) => {
             const selected =
-              (selectedTarget.type === "commit" &&
-                selectedTarget.hash === row.hash) ||
+              (selectedTarget.type === "commit" && selectedTarget.hash === row.hash) ||
               selectedCommits.includes(row.hash);
             const expanded = expandedKey === row.key;
-            const dimmed =
-              row.kind === "commit" &&
-              reachable !== null &&
-              !reachable.has(row.hash);
+            const dimmed = row.kind === "commit" && reachable !== null && !reachable.has(row.hash);
             const lane = layout.nodeLanes[rowIndex] ?? 0;
             const color = row.kind === "virtual" ? "#c586c0" : laneColor(lane);
-            const passThroughs = layout.passThroughs.filter(
-              (pt) => pt.row === rowIndex
-            );
+            const passThroughs = layout.passThroughs.filter((pt) => pt.row === rowIndex);
             const edges = layout.edges.filter((e) => e.fromRow === rowIndex);
 
             return (
               <div key={row.key} className="relative">
                 <div
-                  data-testid={
-                    row.kind === "virtual"
-                      ? "virtual-commit-node"
-                      : "real-commit-node"
-                  }
+                  data-testid={row.kind === "virtual" ? "virtual-commit-node" : "real-commit-node"}
                   title={`${row.message}\n${row.shortHash} · ${row.author} · ${row.date}`}
                   onClick={(e) =>
                     handleRowClick(row, {
@@ -937,8 +862,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
                             label: t("menu.commit.cherryPickSelected", {
                               count: orderedSelected.length,
                             }),
-                            onSelect: () =>
-                              onOpenCherryPick?.(orderedSelected),
+                            onSelect: () => onOpenCherryPick?.(orderedSelected),
                           }
                         : {
                             id: "cherry-pick",
@@ -948,9 +872,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
                     const items: ContextMenuItem[] = [
                       {
                         id: "toggle",
-                        label: expanded
-                          ? t("menu.commit.collapse")
-                          : t("menu.commit.view"),
+                        label: expanded ? t("menu.commit.collapse") : t("menu.commit.view"),
                         onSelect: () => handleRowClick(row),
                       },
                       cherryPickItem,
@@ -1016,9 +938,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
                     openContextMenu(e, items);
                   }}
                   className={`flex items-center h-[26px] overflow-hidden select-none ${
-                    row.kind === "virtual"
-                      ? "cursor-default"
-                      : "cursor-pointer"
+                    row.kind === "virtual" ? "cursor-default" : "cursor-pointer"
                   } ${dimmed ? "opacity-35" : ""} ${
                     selected
                       ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]"
@@ -1027,10 +947,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
                         : "text-ink hover:bg-elevated"
                   }`}
                 >
-                  <div
-                    className="shrink-0 h-full"
-                    style={{ width: graphWidth }}
-                  />
+                  <div className="shrink-0 h-full" style={{ width: graphWidth }} />
                   <div className="flex-1 min-w-0 flex items-center gap-1.5 pr-2">
                     <span
                       className={`truncate text-[12px] ${
@@ -1044,10 +961,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
                       {row.message}
                     </span>
                     {row.refs.slice(0, 2).map((ref) => {
-                      const label =
-                        row.kind === "commit"
-                          ? ref.replace(/^HEAD -> /, "")
-                          : ref;
+                      const label = row.kind === "commit" ? ref.replace(/^HEAD -> /, "") : ref;
                       return (
                         <span
                           key={ref}
@@ -1057,8 +971,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
                             color,
                             borderColor: `${color}66`,
                             backgroundColor: `${color}1a`,
-                            borderStyle:
-                              row.kind === "virtual" ? "dashed" : "solid",
+                            borderStyle: row.kind === "virtual" ? "dashed" : "solid",
                           }}
                         >
                           {label}
@@ -1129,9 +1042,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
                     const x1 = laneX(edge.fromLane);
                     const x2 = laneX(edge.toLane);
                     const isVirtualEdge = row.kind === "virtual";
-                    const stroke = isVirtualEdge
-                      ? "#c586c0"
-                      : laneColor(edge.fromLane);
+                    const stroke = isVirtualEdge ? "#c586c0" : laneColor(edge.fromLane);
                     const dash = isVirtualEdge ? "4 3" : undefined;
                     if (x1 === x2) {
                       return (
@@ -1199,12 +1110,7 @@ const [reflogOpen, setReflogOpen] = useState(false);
                           opacity={0.6}
                         />
                       )}
-                      <circle
-                        cx={laneX(lane)}
-                        cy={centerY}
-                        r={3.5}
-                        fill={color}
-                      />
+                      <circle cx={laneX(lane)} cy={centerY} r={3.5} fill={color} />
                     </g>
                   )}
                 </svg>

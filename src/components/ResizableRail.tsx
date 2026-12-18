@@ -1,15 +1,5 @@
-import {
-  useEffect,
-  useRef,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
-import {
-  PANE_WIDTHS,
-  useJustGitStore,
-  type PaneId,
-} from "../store/useJustGitStore";
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { PANE_WIDTHS, useJustGitStore, type PaneId } from "../store/useJustGitStore";
 
 export interface WidthRange {
   min: number;
@@ -78,8 +68,7 @@ export function ResizableRail({
   const relative = unit === "fraction";
 
   /** The container's width in px; jsdom has no layout, so it falls back to the viewport. */
-  const containerWidth = () =>
-    paneRef.current?.parentElement?.clientWidth || window.innerWidth;
+  const containerWidth = () => paneRef.current?.parentElement?.clientWidth || window.innerWidth;
   /** Pointer travel in px, as a change of `width`. */
   const toWidth = (px: number) => (relative ? px / containerWidth() : px);
   const cssWidth = (value: number) =>
@@ -87,10 +76,7 @@ export function ResizableRail({
 
   const limits = (): WidthRange => {
     const space = relative ? 1 : containerWidth();
-    const ceiling = Math.max(
-      range.min,
-      Math.min(range.max, space - minRemaining - reserved)
-    );
+    const ceiling = Math.max(range.min, Math.min(range.max, space - minRemaining - reserved));
     // A pane wider than the room (the window shrank) never snaps in by itself.
     const current = dragRef.current?.startWidth ?? widthRef.current;
     return { min: range.min, max: Math.max(ceiling, current) };

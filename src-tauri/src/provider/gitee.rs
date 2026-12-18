@@ -34,7 +34,11 @@ fn base_url(repo: &RepoRef) -> String {
 }
 
 fn repo_path(repo: &RepoRef) -> String {
-    format!("{}/{}", encode_component(&repo.owner), encode_component(&repo.name))
+    format!(
+        "{}/{}",
+        encode_component(&repo.owner),
+        encode_component(&repo.name)
+    )
 }
 
 fn with_token(url: String, token: &str) -> String {
@@ -91,7 +95,10 @@ fn author_login(v: &Value) -> String {
 }
 
 fn str_or_empty(v: &Value, key: &str) -> String {
-    v.get(key).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    v.get(key)
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string()
 }
 
 fn branch_name(v: Option<&Value>) -> String {
@@ -116,7 +123,11 @@ fn parse_summary(v: &Value) -> Result<PrSummary, ApiError> {
         .and_then(|n| n.as_u64())
         .ok_or_else(|| ApiError::new("provider_parse_failed").with_detail("missing PR number"))?;
     let mergeable = v.get("mergeable").and_then(|b| b.as_bool()).map(|ok| {
-        if ok { "MERGEABLE" } else { "CONFLICTING" }
+        if ok {
+            "MERGEABLE"
+        } else {
+            "CONFLICTING"
+        }
     });
     Ok(PrSummary {
         number,
@@ -162,7 +173,11 @@ fn parse_commit(v: &Value) -> PrCommit {
                 .get("author")
                 .and_then(|a| a.get("name").and_then(|n| n.as_str()))
                 .map(str::to_string)
-                .or_else(|| v.get("author").and_then(|a| a.get("login").and_then(|l| l.as_str())).map(str::to_string));
+                .or_else(|| {
+                    v.get("author")
+                        .and_then(|a| a.get("login").and_then(|l| l.as_str()))
+                        .map(str::to_string)
+                });
             let date = obj
                 .get("author")
                 .and_then(|a| a.get("date").and_then(|d| d.as_str()))
@@ -303,9 +318,17 @@ impl<'a> GiteeRequest<'a> {
             .http
             .send(HttpRequest::new("GET", full))
             .await
-            .map_err(|e| redact(ApiError::new("provider_http_failed").with_detail(e), self.token))?;
+            .map_err(|e| {
+                redact(
+                    ApiError::new("provider_http_failed").with_detail(e),
+                    self.token,
+                )
+            })?;
         if !(200..300).contains(&response.status) {
-            return Err(redact(provider_error(response.status, &response.body), self.token));
+            return Err(redact(
+                provider_error(response.status, &response.body),
+                self.token,
+            ));
         }
         let value: Value = parse_body(&response)?;
         let _ = clean;
@@ -324,13 +347,17 @@ impl<'a> GiteeRequest<'a> {
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
             .body(body.to_string());
-        let response = self
-            .http
-            .send(request)
-            .await
-            .map_err(|e| redact(ApiError::new("provider_http_failed").with_detail(e), self.token))?;
+        let response = self.http.send(request).await.map_err(|e| {
+            redact(
+                ApiError::new("provider_http_failed").with_detail(e),
+                self.token,
+            )
+        })?;
         if !(200..300).contains(&response.status) {
-            return Err(redact(provider_error(response.status, &response.body), self.token));
+            return Err(redact(
+                provider_error(response.status, &response.body),
+                self.token,
+            ));
         }
         if response.body.trim().is_empty() {
             return Ok((clean, None));
@@ -387,7 +414,11 @@ impl PrProvider for GiteeProvider {
     ) -> BoxFuture<'a, Result<Vec<PrSummary>, ApiError>> {
         Box::pin(async move {
             let token = token_for(&self.credentials, repo)?;
-            let request = GiteeRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GiteeRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let query = [
                 ("state", gitee_state_filter(filter).to_string()),
                 ("per_page", limit.clamp(1, 100).to_string()),
@@ -407,7 +438,11 @@ impl PrProvider for GiteeProvider {
     ) -> BoxFuture<'a, Result<Option<PrSummary>, ApiError>> {
         Box::pin(async move {
             let token = token_for(&self.credentials, repo)?;
-            let request = GiteeRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GiteeRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let query = [
                 ("state", "all".to_string()),
                 ("head", branch.to_string()),
@@ -427,7 +462,11 @@ impl PrProvider for GiteeProvider {
     ) -> BoxFuture<'a, Result<PrDetail, ApiError>> {
         Box::pin(async move {
             let token = token_for(&self.credentials, repo)?;
-            let request = GiteeRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GiteeRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let base = format!("{}/{}", pr_base_path(repo), number);
             let detail_value = request.get_json(&base, &[]).await?;
             let commits_value = request
@@ -439,7 +478,10 @@ impl PrProvider for GiteeProvider {
                 .await
                 .unwrap_or(Value::Array(Vec::new()));
             let comments_value = request
-                .get_json(&format!("{}/comments", base), &[("per_page", "100".to_string())])
+                .get_json(
+                    &format!("{}/comments", base),
+                    &[("per_page", "100".to_string())],
+                )
                 .await
                 .unwrap_or(Value::Array(Vec::new()));
             let commits = commits_value
@@ -466,7 +508,11 @@ impl PrProvider for GiteeProvider {
     ) -> BoxFuture<'a, Result<String, ApiError>> {
         Box::pin(async move {
             let token = token_for(&self.credentials, repo)?;
-            let request = GiteeRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GiteeRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = format!("{}/{}/files", pr_base_path(repo), number);
             let value = request.get_json(&path, &[]).await?;
             let files = value.as_array().cloned().unwrap_or_default();
@@ -485,7 +531,11 @@ impl PrProvider for GiteeProvider {
                 Ok(token) => token,
                 Err(error) => return ProviderWrite::err(error, Vec::new()),
             };
-            let request = GiteeRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GiteeRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = pr_base_path(repo);
             let body = serde_json::json!({
                 "title": input.title,
@@ -496,7 +546,9 @@ impl PrProvider for GiteeProvider {
             });
             match request.send_json("POST", &path, &[], body).await {
                 Ok((clean, Some(value))) => match parse_summary(&value) {
-                    Ok(summary) => ProviderWrite::ok(summary, vec![log_entry("POST", &clean, true)]),
+                    Ok(summary) => {
+                        ProviderWrite::ok(summary, vec![log_entry("POST", &clean, true)])
+                    }
                     Err(error) => ProviderWrite::err(error, vec![log_entry("POST", &clean, false)]),
                 },
                 Ok((clean, None)) => ProviderWrite::err(
@@ -520,7 +572,11 @@ impl PrProvider for GiteeProvider {
                 Ok(token) => token,
                 Err(error) => return ProviderWrite::err(error, Vec::new()),
             };
-            let request = GiteeRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GiteeRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = format!("{}/{}/comments", pr_base_path(repo), number);
             let mut body = serde_json::json!({ "body": input.body });
             if let Some(commit_id) = input.commit_id.as_deref().filter(|s| !s.is_empty()) {
@@ -560,7 +616,11 @@ impl PrProvider for GiteeProvider {
                     )
                 }
             };
-            let request = GiteeRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GiteeRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = format!("{}/{}/merge", pr_base_path(repo), number);
             let mut body = serde_json::json!({
                 "merge_method": method,
@@ -589,7 +649,11 @@ impl PrProvider for GiteeProvider {
                 Ok(token) => token,
                 Err(error) => return ProviderWrite::err(error, Vec::new()),
             };
-            let request = GiteeRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GiteeRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = format!("{}/{}", pr_base_path(repo), number);
             let body = serde_json::json!({ "state": "closed" });
             match request.send_json("PATCH", &path, &[], body).await {
@@ -610,7 +674,11 @@ impl PrProvider for GiteeProvider {
                 Ok(token) => token,
                 Err(error) => return ProviderWrite::err(error, Vec::new()),
             };
-            let request = GiteeRequest { http: self.http.as_ref(), repo, token: &token };
+            let request = GiteeRequest {
+                http: self.http.as_ref(),
+                repo,
+                token: &token,
+            };
             let path = format!("{}/{}", pr_base_path(repo), number);
             let body = serde_json::json!({ "state": "open" });
             match request.send_json("PATCH", &path, &[], body).await {
@@ -660,7 +728,9 @@ mod tests {
         }
     }
 
-    fn provider_with(responses: Vec<Result<HttpResponse, String>>) -> (GiteeProvider, Arc<FakeHttpClient>, TempDir) {
+    fn provider_with(
+        responses: Vec<Result<HttpResponse, String>>,
+    ) -> (GiteeProvider, Arc<FakeHttpClient>, TempDir) {
         let http = Arc::new(FakeHttpClient::new(responses));
         let dir = TempDir::new().unwrap();
         let creds = Arc::new(ProviderCredentialStore::new(dir.path().join("creds.json")));
@@ -669,7 +739,10 @@ mod tests {
     }
 
     fn block<F: std::future::Future>(f: F) -> F::Output {
-        tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(f)
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(f)
     }
 
     const LIST_JSON: &str = r#"[{"number":7,"title":"Add login","state":"open","draft":false,"user":{"login":"alice"},"head":"feat/x","base":"main","html_url":"https://gitee.com/o/r/pulls/7","created_at":"c","updated_at":"u","mergeable":true,"merged_at":null}]"#;
@@ -685,7 +758,9 @@ mod tests {
         assert_eq!(prs[0].author, "alice");
         assert_eq!(prs[0].mergeable.as_deref(), Some("MERGEABLE"));
         let req = http.last_request().unwrap();
-        assert!(req.url.starts_with("https://gitee.com/api/v5/repos/o/r/pulls?"));
+        assert!(req
+            .url
+            .starts_with("https://gitee.com/api/v5/repos/o/r/pulls?"));
         assert!(req.url.contains("state=open"));
         assert!(req.url.contains("access_token=tok"));
     }
@@ -715,10 +790,18 @@ mod tests {
     #[test]
     fn view_merges_commits_files_comments() {
         let (p, http, _d) = provider_with(vec![
-            Ok(HttpResponse::ok(r#"{"number":7,"title":"T","state":"open","user":{"login":"a"},"head":"h","base":"b","url":"u","created_at":"c","updated_at":"u","body":"B"}"#)),
-            Ok(HttpResponse::ok(r#"[{"sha":"abc","commit":{"message":"Fix bug\n\nbody","author":{"name":"A","date":"d"}}}]"#)),
-            Ok(HttpResponse::ok(r#"[{"filename":"a.ts","additions":"2","deletions":"1"}]"#)),
-            Ok(HttpResponse::ok(r#"[{"user":{"login":"bob"},"body":"nit","created_at":"c"}]"#)),
+            Ok(HttpResponse::ok(
+                r#"{"number":7,"title":"T","state":"open","user":{"login":"a"},"head":"h","base":"b","url":"u","created_at":"c","updated_at":"u","body":"B"}"#,
+            )),
+            Ok(HttpResponse::ok(
+                r#"[{"sha":"abc","commit":{"message":"Fix bug\n\nbody","author":{"name":"A","date":"d"}}}]"#,
+            )),
+            Ok(HttpResponse::ok(
+                r#"[{"filename":"a.ts","additions":"2","deletions":"1"}]"#,
+            )),
+            Ok(HttpResponse::ok(
+                r#"[{"user":{"login":"bob"},"body":"nit","created_at":"c"}]"#,
+            )),
         ]);
         let detail = block(p.view(Path::new("/repo"), &repo(), 7)).unwrap();
         assert_eq!(detail.body, "B");
@@ -730,11 +813,13 @@ mod tests {
 
     #[test]
     fn merge_and_close_map_to_expected_requests() {
-        let (p, http, _d) = provider_with(vec![
-            Ok(HttpResponse::ok("{}")),
-            Ok(HttpResponse::ok("{}")),
-        ]);
-        assert!(block(p.merge(Path::new("/repo"), &repo(), 7, "squash", true, "feat/x")).result.is_ok());
+        let (p, http, _d) =
+            provider_with(vec![Ok(HttpResponse::ok("{}")), Ok(HttpResponse::ok("{}"))]);
+        assert!(
+            block(p.merge(Path::new("/repo"), &repo(), 7, "squash", true, "feat/x"))
+                .result
+                .is_ok()
+        );
         let req = http.last_request().unwrap();
         assert_eq!(req.method, "PUT");
         assert!(req.url.contains("/pulls/7/merge"));
@@ -742,7 +827,11 @@ mod tests {
         assert_eq!(body["merge_method"], "squash");
         assert_eq!(body["prune_source_branch"], true);
 
-        assert!(block(p.close(Path::new("/repo"), &repo(), 7, false, "feat/x")).result.is_ok());
+        assert!(
+            block(p.close(Path::new("/repo"), &repo(), 7, false, "feat/x"))
+                .result
+                .is_ok()
+        );
         let req = http.last_request().unwrap();
         assert_eq!(req.method, "PATCH");
         assert!(req.url.contains("/pulls/7"));
@@ -752,7 +841,10 @@ mod tests {
 
     #[test]
     fn http_error_maps_to_provider_error_without_leaking_token() {
-        let (p, _http, _d) = provider_with(vec![Ok(HttpResponse::status(401, "{\"message\":\"bad credential\"}"))]);
+        let (p, _http, _d) = provider_with(vec![Ok(HttpResponse::status(
+            401,
+            "{\"message\":\"bad credential\"}",
+        ))]);
         let err = block(p.list(Path::new("/repo"), &repo(), "open", 30)).unwrap_err();
         assert_eq!(err.code, "provider_token_invalid");
         let detail = err.detail.unwrap_or_default();
@@ -766,7 +858,9 @@ mod tests {
         let outcome = block(p.reopen(Path::new("/repo"), &repo(), 7));
         assert_eq!(outcome.logs.len(), 1);
         assert!(!outcome.logs[0].command.contains("tok"));
-        assert!(outcome.logs[0].command.starts_with("gitee PATCH /api/v5/repos/o/r/pulls/7"));
+        assert!(outcome.logs[0]
+            .command
+            .starts_with("gitee PATCH /api/v5/repos/o/r/pulls/7"));
     }
 
     #[test]
@@ -774,6 +868,10 @@ mod tests {
         let http = FakeHttpClient::new(vec![Ok(HttpResponse::ok(r#"{"login":"alice"}"#))]);
         let login = block(test_connection(&http, "gitee.com", "tok")).unwrap();
         assert_eq!(login, "alice");
-        assert!(http.last_request().unwrap().url.contains("access_token=tok"));
+        assert!(http
+            .last_request()
+            .unwrap()
+            .url
+            .contains("access_token=tok"));
     }
 }

@@ -73,7 +73,14 @@ pub fn gh_write_log_entry(
     exit_code: i32,
     duration_ms: u64,
 ) -> crate::log::CommandLogEntry {
-    gh_log_entry(common_dir, op_kind, summary_code, argv, exit_code, duration_ms)
+    gh_log_entry(
+        common_dir,
+        op_kind,
+        summary_code,
+        argv,
+        exit_code,
+        duration_ms,
+    )
 }
 
 pub fn log_write(
@@ -93,7 +100,14 @@ pub fn log_write(
             .unwrap_or_else(|_| path.to_string_lossy().to_string()),
         None => "-".to_string(),
     };
-    let entry = gh_log_entry(&repo_path, op_kind, summary_code, argv, exit_code, duration_ms);
+    let entry = gh_log_entry(
+        &repo_path,
+        op_kind,
+        summary_code,
+        argv,
+        exit_code,
+        duration_ms,
+    );
     let _ = state.log_store.append(entry);
 }
 
@@ -135,11 +149,27 @@ pub async fn gh_auth_login(
     let argv = auth::login_args(&host);
     match result {
         Ok(status) => {
-            log_write(&state, None, "gh_auth_login", "gh.log.authLogin", &argv, 0, elapsed);
+            log_write(
+                &state,
+                None,
+                "gh_auth_login",
+                "gh.log.authLogin",
+                &argv,
+                0,
+                elapsed,
+            );
             Ok(status)
         }
         Err(error) => {
-            log_write(&state, None, "gh_auth_login", "gh.log.authLogin", &argv, 1, elapsed);
+            log_write(
+                &state,
+                None,
+                "gh_auth_login",
+                "gh.log.authLogin",
+                &argv,
+                1,
+                elapsed,
+            );
             Err(error)
         }
     }
@@ -164,11 +194,27 @@ pub async fn gh_auth_logout(
     let argv = auth::logout_args(&host, &login);
     match result {
         Ok(status) => {
-            log_write(&state, None, "gh_auth_logout", "gh.log.authLogout", &argv, 0, elapsed);
+            log_write(
+                &state,
+                None,
+                "gh_auth_logout",
+                "gh.log.authLogout",
+                &argv,
+                0,
+                elapsed,
+            );
             Ok(status)
         }
         Err(error) => {
-            log_write(&state, None, "gh_auth_logout", "gh.log.authLogout", &argv, 1, elapsed);
+            log_write(
+                &state,
+                None,
+                "gh_auth_logout",
+                "gh.log.authLogout",
+                &argv,
+                1,
+                elapsed,
+            );
             Err(error)
         }
     }
@@ -187,11 +233,27 @@ pub async fn gh_auth_switch(
     let argv = auth::switch_args(&host, &login);
     match result {
         Ok(status) => {
-            log_write(&state, None, "gh_auth_switch", "gh.log.authSwitch", &argv, 0, elapsed);
+            log_write(
+                &state,
+                None,
+                "gh_auth_switch",
+                "gh.log.authSwitch",
+                &argv,
+                0,
+                elapsed,
+            );
             Ok(status)
         }
         Err(error) => {
-            log_write(&state, None, "gh_auth_switch", "gh.log.authSwitch", &argv, 1, elapsed);
+            log_write(
+                &state,
+                None,
+                "gh_auth_switch",
+                "gh.log.authSwitch",
+                &argv,
+                1,
+                elapsed,
+            );
             Err(error)
         }
     }
@@ -234,20 +296,48 @@ mod tests {
     fn external_url_only_allows_http_and_https() {
         assert!(validate_external_url("https://github.com/o/r/pull/1").is_ok());
         assert!(validate_external_url("http://example.com").is_ok());
-        assert_eq!(validate_external_url("file:///etc/passwd").unwrap_err().code, "gh_invalid_url");
-        assert_eq!(validate_external_url("javascript:alert(1)").unwrap_err().code, "gh_invalid_url");
+        assert_eq!(
+            validate_external_url("file:///etc/passwd")
+                .unwrap_err()
+                .code,
+            "gh_invalid_url"
+        );
+        assert_eq!(
+            validate_external_url("javascript:alert(1)")
+                .unwrap_err()
+                .code,
+            "gh_invalid_url"
+        );
         assert!(validate_external_url("  https://github.com/o/r  ").is_ok());
     }
 
     #[test]
     fn gh_write_log_entry_builds_command_line() {
         let args: Vec<String> = vec![
-            "pr".into(), "create".into(), "--base".into(), "main".into(), "--head".into(),
-            "feat/x".into(), "--title".into(), "T".into(), "--body".into(), "B".into(),
+            "pr".into(),
+            "create".into(),
+            "--base".into(),
+            "main".into(),
+            "--head".into(),
+            "feat/x".into(),
+            "--title".into(),
+            "T".into(),
+            "--body".into(),
+            "B".into(),
         ];
-        let entry = gh_write_log_entry("/repo/.git", "gh_pr_create", "gh.log.prCreate", &args, 0, 12);
+        let entry = gh_write_log_entry(
+            "/repo/.git",
+            "gh_pr_create",
+            "gh.log.prCreate",
+            &args,
+            0,
+            12,
+        );
         assert_eq!(entry.repo_path, "/repo/.git");
-        assert_eq!(entry.command, "gh pr create --base main --head feat/x --title T --body B");
+        assert_eq!(
+            entry.command,
+            "gh pr create --base main --head feat/x --title T --body B"
+        );
         assert_eq!(entry.op_kind, "gh_pr_create");
         assert_eq!(entry.summary.code, "gh.log.prCreate");
         assert_eq!(entry.exit_code, 0);

@@ -2,11 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { ResizableRail, usePaneWidth } from "../components/ResizableRail";
-import {
-  PANE_WIDTHS,
-  defaultPaneWidths,
-  useJustGitStore,
-} from "../store/useJustGitStore";
+import { PANE_WIDTHS, defaultPaneWidths, useJustGitStore } from "../store/useJustGitStore";
 import { dragSeparator } from "./helpers";
 
 const range = { min: 300, max: 720 };
@@ -26,7 +22,7 @@ function setup(props: Partial<Parameters<typeof ResizableRail>[0]> = {}) {
       {...props}
     >
       <div>content</div>
-    </ResizableRail>
+    </ResizableRail>,
   );
   return {
     onResize,
@@ -39,7 +35,7 @@ function setup(props: Partial<Parameters<typeof ResizableRail>[0]> = {}) {
 function pointer(
   separator: HTMLElement,
   type: "pointerdown" | "pointermove" | "pointerup",
-  init: { button?: number; clientX: number }
+  init: { button?: number; clientX: number },
 ) {
   fireEvent(
     separator,
@@ -48,7 +44,7 @@ function pointer(
       clientX: init.clientX,
       bubbles: true,
       cancelable: true,
-    })
+    }),
   );
 }
 

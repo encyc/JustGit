@@ -4,12 +4,7 @@ import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 
 export function CliLogDrawer() {
-  const {
-    cliLogs,
-    loadCliLogs,
-    cliLogExpanded: expanded,
-    setCliLogExpanded,
-  } = useJustGitStore();
+  const { cliLogs, loadCliLogs, cliLogExpanded: expanded, setCliLogExpanded } = useJustGitStore();
   const { t, pick } = useI18n();
   const [search, setSearch] = useState("");
 
@@ -25,9 +20,7 @@ export function CliLogDrawer() {
       l.command.toLowerCase().includes(q) ||
       summary.includes(q) ||
       l.summary.code.toLowerCase().includes(q) ||
-      Object.values(l.summary.params ?? {}).some((v) =>
-        v.toLowerCase().includes(q)
-      )
+      Object.values(l.summary.params ?? {}).some((v) => v.toLowerCase().includes(q))
     );
   });
 
@@ -50,9 +43,7 @@ export function CliLogDrawer() {
               </span>
             </>
           ) : (
-            <span className="text-[11px] text-ink-dim">
-              {t("cli.noCommand")}
-            </span>
+            <span className="text-[11px] text-ink-dim">{t("cli.noCommand")}</span>
           )}
         </div>
         <button
@@ -64,11 +55,7 @@ export function CliLogDrawer() {
           className="flex items-center gap-1 text-[11px] text-ink-muted hover:text-ink shrink-0 px-1.5 py-0.5 rounded hover:bg-elevated transition cursor-pointer"
         >
           <span>{expanded ? t("cli.collapse") : t("cli.expand")}</span>
-          {expanded ? (
-            <ChevronDown className="w-3 h-3" />
-          ) : (
-            <ChevronUp className="w-3 h-3" />
-          )}
+          {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
         </button>
       </div>
 
@@ -91,9 +78,7 @@ export function CliLogDrawer() {
 
           <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2">
             {filteredLogs.length === 0 ? (
-              <div className="text-xs text-ink-dim">
-                {t("cli.historyEmpty")}
-              </div>
+              <div className="text-xs text-ink-dim">{t("cli.historyEmpty")}</div>
             ) : (
               filteredLogs.map((entry) => (
                 <div
@@ -101,9 +86,7 @@ export function CliLogDrawer() {
                   className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-canvas border border-subtle text-xs"
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <code className="font-mono text-lane-2 truncate">
-                      {entry.command}
-                    </code>
+                    <code className="font-mono text-lane-2 truncate">{entry.command}</code>
                     <span className="text-[11px] text-ink-muted shrink-0">
                       {pick(entry.summary)}
                     </span>

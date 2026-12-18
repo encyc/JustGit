@@ -63,7 +63,7 @@ export function ContextMenuHost({
     const y = Math.max(4, Math.min(menu.y, vh - rect.height - 4));
     setPos({ x, y });
     const firstEnabled = el.querySelector<HTMLButtonElement>(
-      'button[role="menuitem"]:not([disabled])'
+      'button[role="menuitem"]:not([disabled])',
     );
     firstEnabled?.focus();
   }, [menu]);
@@ -111,9 +111,7 @@ export function ContextMenuHost({
     >
       {menu.items.map((item) => (
         <div key={item.id}>
-          {item.separatorBefore && (
-            <div className="my-1 h-px bg-subtle" role="separator" />
-          )}
+          {item.separatorBefore && <div className="my-1 h-px bg-subtle" role="separator" />}
           <button
             type="button"
             role="menuitem"
@@ -135,14 +133,12 @@ export function ContextMenuHost({
             )}
             <span className="flex-1 truncate">{item.label}</span>
             {item.shortcut && (
-              <span className="shrink-0 text-[10px] font-mono text-ink-dim">
-                {item.shortcut}
-              </span>
+              <span className="shrink-0 text-[10px] font-mono text-ink-dim">{item.shortcut}</span>
             )}
           </button>
         </div>
       ))}
     </div>,
-    document.body
+    document.body,
   );
 }

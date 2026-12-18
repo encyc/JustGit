@@ -1,8 +1,8 @@
 //! 前端传入的相对路径的唯一校验规则。
 
 use super::adapter::GitError;
-use std::path::{Component, Path, PathBuf};
 use std::io::Write;
+use std::path::{Component, Path, PathBuf};
 
 /// Rejects absolute paths and any `..` / root / prefix component.
 /// Every module that turns a frontend path into a filesystem path goes through here.
@@ -61,19 +61,14 @@ fn resolve_without_symlinked_parents(root: &Path, rel: &str) -> Result<PathBuf, 
 /// Read a worktree entry without following a final symlink. Git stores a
 /// symlink as a blob containing its target path, so that text is the working
 /// representation exposed to the conflict resolver.
-pub fn read_worktree_entry_no_follow(
-    root: &Path,
-    rel: &str,
-) -> Result<Option<String>, GitError> {
+pub fn read_worktree_entry_no_follow(root: &Path, rel: &str) -> Result<Option<String>, GitError> {
     let path = resolve_without_symlinked_parents(root, rel)?;
     match std::fs::symlink_metadata(&path) {
         Ok(meta) if meta.file_type().is_symlink() => {
             let target = std::fs::read_link(&path)?;
             Ok(Some(target.to_string_lossy().into_owned()))
         }
-        Ok(meta) if meta.file_type().is_file() => {
-            Ok(Some(std::fs::read_to_string(&path)?))
-        }
+        Ok(meta) if meta.file_type().is_file() => Ok(Some(std::fs::read_to_string(&path)?)),
         Ok(_) => Ok(None),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error.into()),
@@ -89,9 +84,9 @@ pub fn write_worktree_entry_no_follow(
     content: &str,
 ) -> Result<(), GitError> {
     let path = resolve_without_symlinked_parents(root, rel)?;
-    let parent = path.parent().ok_or_else(|| {
-        GitError::ParseError(format!("worktree path has no parent: {rel}"))
-    })?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| GitError::ParseError(format!("worktree path has no parent: {rel}")))?;
     std::fs::create_dir_all(parent)?;
     // Check again after creating missing parents: a pre-existing symlink is
     // rejected above, and this catches a link introduced while directories

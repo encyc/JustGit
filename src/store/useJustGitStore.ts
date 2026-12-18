@@ -78,10 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   projects: {},
 };
 
-export function projectSettingsFor(
-  settings: Settings,
-  commonDir?: string | null
-): ProjectSettings {
+export function projectSettingsFor(settings: Settings, commonDir?: string | null): ProjectSettings {
   if (!commonDir) return { worktreeRoot: ".worktrees" };
   return settings.projects[commonDir] ?? { worktreeRoot: ".worktrees" };
 }
@@ -165,13 +162,7 @@ function savePaneWidths(widths: PaneWidths) {
 }
 
 export type UpdatePhase =
-  | "idle"
-  | "checking"
-  | "available"
-  | "downloading"
-  | "downloaded"
-  | "upToDate"
-  | "error";
+  "idle" | "checking" | "available" | "downloading" | "downloaded" | "upToDate" | "error";
 
 interface JustGitState {
   gitVersion: GitVersion | null;
@@ -211,10 +202,7 @@ interface JustGitState {
   checkVersion: () => Promise<void>;
   loadSettings: () => Promise<void>;
   updateGlobalSettings: (patch: Partial<GlobalSettings>) => Promise<boolean>;
-  updateProjectSettings: (
-    projectKey: string,
-    patch: Partial<ProjectSettings>
-  ) => Promise<boolean>;
+  updateProjectSettings: (projectKey: string, patch: Partial<ProjectSettings>) => Promise<boolean>;
   resetGlobalSettings: () => Promise<boolean>;
   goHomeProjects: () => void;
   openRepo: (repoPath: string) => Promise<void>;
@@ -249,21 +237,15 @@ let repoContextGeneration = 0;
 let refreshGeneration = 0;
 
 export const useJustGitStore = create<JustGitState>((set, get) => {
-  const errorText = (e: unknown) =>
-    formatApiError(e, get().settings.global.locale);
+  const errorText = (e: unknown) => formatApiError(e, get().settings.global.locale);
 
   // A write outcome already carries the converged snapshot and CLI logs, so a
   // write never needs a follow-up get_repo_snapshot/query_cli_logs round trip.
-  const applyOutcome = (
-    outcome: PlanOutcome,
-    extra: Partial<JustGitState> = {}
-  ) => {
+  const applyOutcome = (outcome: PlanOutcome, extra: Partial<JustGitState> = {}) => {
     // A refresh started before this write must not overwrite its converged
     // snapshot when its older response arrives.
     refreshGeneration += 1;
-    const openLog =
-      get().settings.global.openLogOnApply &&
-      outcome.execution.state === "completed";
+    const openLog = get().settings.global.openLogOnApply && outcome.execution.state === "completed";
     const progress = outcome.execution.cherryPickProgress;
     const cherryPickResult =
       outcome.execution.state === "completed" && progress && progress.length > 0
@@ -455,7 +437,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
             : {
                 updatePhase: "error" as UpdatePhase,
                 updateError: formatApiError(e, get().settings.global.locale),
-              }
+              },
         );
       }
     },
@@ -464,9 +446,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       if (!get().updateInfo) return;
       set({ updatePhase: "downloading", updateProgress: null, updateError: null });
       try {
-        await updaterApi.downloadAndInstallUpdate((ratio) =>
-          set({ updateProgress: ratio })
-        );
+        await updaterApi.downloadAndInstallUpdate((ratio) => set({ updateProgress: ratio }));
         set({ updatePhase: "downloaded", updateProgress: 1 });
       } catch (e) {
         set({
@@ -506,16 +486,14 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           name: baseName(repoPath),
           lastOpenedAt: new Date().toISOString(),
         };
-        const recent = [
-          record,
-          ...get().recentProjects.filter((p) => p.path !== repoPath),
-        ].slice(0, 12);
+        const recent = [record, ...get().recentProjects.filter((p) => p.path !== repoPath)].slice(
+          0,
+          12,
+        );
         saveRecentProjects(recent);
 
         const mainWorktree =
-          snapshot.worktrees.find((w) => w.isMain)?.path ??
-          snapshot.worktrees[0]?.path ??
-          repoPath;
+          snapshot.worktrees.find((w) => w.isMain)?.path ?? snapshot.worktrees[0]?.path ?? repoPath;
 
         set({
           activeView: "workspace",
@@ -616,8 +594,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         (t) =>
           t.source === file.source &&
           t.path === file.path &&
-          (t.source === "wip" ||
-            (file.source !== "wip" && t.hash === file.hash))
+          (t.source === "wip" || (file.source !== "wip" && t.hash === file.hash)),
       );
       set({
         selectedFile: file,
@@ -631,8 +608,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         (t) =>
           t.source === file.source &&
           t.path === file.path &&
-          (t.source === "wip" ||
-            (file.source !== "wip" && t.hash === file.hash))
+          (t.source === "wip" || (file.source !== "wip" && t.hash === file.hash)),
       );
       if (index === -1) return;
       const nextTabs = tabs.filter((_, i) => i !== index);
@@ -641,8 +617,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         !!current &&
         current.source === file.source &&
         current.path === file.path &&
-        (current.source === "wip" ||
-          (file.source !== "wip" && current.hash === file.hash));
+        (current.source === "wip" || (file.source !== "wip" && current.hash === file.hash));
       set({
         diffTabs: nextTabs,
         selectedFile: closingCurrent
@@ -675,29 +650,17 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         const sim = await api.simulatePlan(repoPath, ops);
         if (!sim.canApply) {
           const blocking =
-            sim.steps.find(
-              (s) => s.status === "invalid" || s.status === "blockedByPrevious"
-            ) ?? sim.steps[0];
+            sim.steps.find((s) => s.status === "invalid" || s.status === "blockedByPrevious") ??
+            sim.steps[0];
           const reason = blocking?.message
             ? pickMessage(blocking.message, get().settings.global.locale)
-            : formatApiError(
-                { code: "git_parse_error" },
-                get().settings.global.locale
-              );
+            : formatApiError({ code: "git_parse_error" }, get().settings.global.locale);
           set({ errorBanner: reason });
           return;
         }
-        const outcome = await api.applyPlan(
-          repoPath,
-          sim.fingerprint,
-          ops,
-          activeWorktreePath
-        );
+        const outcome = await api.applyPlan(repoPath, sim.fingerprint, ops, activeWorktreePath);
         applyOutcome(outcome, {
-          toast:
-            outcome.execution.state === "completed"
-              ? { code: "app.toast.completed" }
-              : null,
+          toast: outcome.execution.state === "completed" ? { code: "app.toast.completed" } : null,
         });
       } catch (e) {
         set({ errorBanner: errorText(e) });
@@ -756,7 +719,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         const cliLogs = await api.queryCliLogs(
           repoPath,
           search ?? null,
-          settings.global.cliLogLimit
+          settings.global.cliLogLimit,
         );
         if (context !== repoContextGeneration || get().repoPath !== repoPath) return;
         set({ cliLogs: cliLogs ?? [] });

@@ -164,14 +164,7 @@ impl PrProvider for GitHubProvider {
         head_branch: &'a str,
     ) -> BoxFuture<'a, ProviderWrite<()>> {
         Box::pin(async move {
-            let outcome = pr::close(
-                &self.gh,
-                worktree,
-                repo,
-                number,
-                delete_branch,
-                head_branch,
-            );
+            let outcome = pr::close(&self.gh, worktree, repo, number, delete_branch, head_branch);
             outcome_to_write(outcome.executed, outcome.error)
         })
     }
@@ -252,7 +245,14 @@ pub fn gh_log_entry(
     exit_code: i32,
     duration_ms: u64,
 ) -> crate::log::CommandLogEntry {
-    crate::github::gh_log_entry(repo_path, op_kind, summary_code, args, exit_code, duration_ms)
+    crate::github::gh_log_entry(
+        repo_path,
+        op_kind,
+        summary_code,
+        args,
+        exit_code,
+        duration_ms,
+    )
 }
 
 #[cfg(test)]
@@ -262,10 +262,19 @@ mod tests {
 
     #[test]
     fn github_capabilities_are_full() {
-        let gh = Arc::new(GhClient::with_binary(Some(std::path::PathBuf::from("/gh")), fake_outputs(vec![])));
+        let gh = Arc::new(GhClient::with_binary(
+            Some(std::path::PathBuf::from("/gh")),
+            fake_outputs(vec![]),
+        ));
         let provider = GitHubProvider::new(gh);
         let caps = provider.capabilities();
-        assert!(caps.reviews && caps.inline_comments && caps.checks && caps.draft && caps.ready_for_review);
+        assert!(
+            caps.reviews
+                && caps.inline_comments
+                && caps.checks
+                && caps.draft
+                && caps.ready_for_review
+        );
         assert_eq!(caps.merge_methods, vec!["merge", "squash", "rebase"]);
         assert_eq!(provider.kind(), ProviderKind::Github);
     }
@@ -291,7 +300,9 @@ mod tests {
 
     fn futures_block<F: std::future::Future>(fut: F) -> F::Output {
         // Tests run on a current-thread runtime so no Send requirements leak in.
-        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
         rt.block_on(fut)
     }
 }

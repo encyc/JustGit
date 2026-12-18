@@ -17,12 +17,7 @@ struct DebounceState {
 }
 
 impl DebounceState {
-    fn push(
-        &mut self,
-        paths: impl IntoIterator<Item = String>,
-        now: Instant,
-        delay: Duration,
-    ) {
+    fn push(&mut self, paths: impl IntoIterator<Item = String>, now: Instant, delay: Duration) {
         self.pending.extend(paths);
         self.deadline = Some(now + delay);
     }
@@ -59,10 +54,15 @@ fn is_ignored_path(path: &Path) -> bool {
             _ => None,
         })
         .collect();
-    if comps.iter().any(|c| c == "node_modules" || c == "target" || c == "index.lock") {
+    if comps
+        .iter()
+        .any(|c| c == "node_modules" || c == "target" || c == "index.lock")
+    {
         return true;
     }
-    comps.windows(2).any(|w| w[0] == ".git" && w[1] == "objects")
+    comps
+        .windows(2)
+        .any(|w| w[0] == ".git" && w[1] == "objects")
 }
 
 impl RepoWatcher {
@@ -169,13 +169,23 @@ mod tests {
         let start = Instant::now();
         let mut debounce = DebounceState::default();
         debounce.push(vec!["a.ts".to_string()], start, Duration::from_millis(150));
-        assert!(debounce.take_due(start + Duration::from_millis(100)).is_none());
-        debounce.push(vec!["b.ts".to_string(), "a.ts".to_string()], start + Duration::from_millis(100), Duration::from_millis(150));
-        assert!(debounce.take_due(start + Duration::from_millis(200)).is_none());
+        assert!(debounce
+            .take_due(start + Duration::from_millis(100))
+            .is_none());
+        debounce.push(
+            vec!["b.ts".to_string(), "a.ts".to_string()],
+            start + Duration::from_millis(100),
+            Duration::from_millis(150),
+        );
+        assert!(debounce
+            .take_due(start + Duration::from_millis(200))
+            .is_none());
         assert_eq!(
             debounce.take_due(start + Duration::from_millis(250)),
             Some(vec!["a.ts".to_string(), "b.ts".to_string()])
         );
-        assert!(debounce.take_due(start + Duration::from_millis(300)).is_none());
+        assert!(debounce
+            .take_due(start + Duration::from_millis(300))
+            .is_none());
     }
 }

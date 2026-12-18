@@ -7,9 +7,7 @@ import { TokenProviderSection } from "./TokenProviderSection";
 
 export function ProvidersPanel() {
   const { t } = useI18n();
-  const [credentials, setCredentials] = useState<ProviderCredentialStatus[]>(
-    []
-  );
+  const [credentials, setCredentials] = useState<ProviderCredentialStatus[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,9 +26,7 @@ export function ProvidersPanel() {
 
   return (
     <div data-testid="providers-panel" className="space-y-4">
-      <p className="text-[11px] text-ink-dim leading-relaxed">
-        {t("providers.localTokenNote")}
-      </p>
+      <p className="text-[11px] text-ink-dim leading-relaxed">{t("providers.localTokenNote")}</p>
 
       <div className="space-y-2">
         <h4 className="text-xs font-semibold text-ink">GitHub</h4>

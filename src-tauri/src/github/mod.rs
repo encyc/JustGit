@@ -53,7 +53,6 @@ pub trait GhRunner: Send + Sync {
     ) -> Result<GhOutput, GhRunError>;
 }
 
-
 pub struct GhClient {
     binary: Option<PathBuf>,
     relocate: bool,
@@ -145,8 +144,9 @@ impl GhClient {
     pub fn ensure_min_version(&self) -> Result<(), ApiError> {
         let version = self.version()?;
         if version < MIN_GH_VERSION {
-            return Err(ApiError::new("gh_too_old")
-                .param("required", gh_version_string(MIN_GH_VERSION)));
+            return Err(
+                ApiError::new("gh_too_old").param("required", gh_version_string(MIN_GH_VERSION))
+            );
         }
         Ok(())
     }
@@ -447,7 +447,12 @@ pub mod test_support {
         }
 
         pub fn last_call(&self) -> Vec<String> {
-            self.calls.lock().unwrap().last().cloned().unwrap_or_default()
+            self.calls
+                .lock()
+                .unwrap()
+                .last()
+                .cloned()
+                .unwrap_or_default()
         }
     }
 
@@ -528,7 +533,10 @@ mod tests {
         let c = client(vec![ok("gh version 2.39.0 (2024-01-01)\n")]);
         let err = c.ensure_min_version().unwrap_err();
         assert_eq!(err.code, "gh_too_old");
-        assert_eq!(err.params.get("required").map(String::as_str), Some("2.40.0"));
+        assert_eq!(
+            err.params.get("required").map(String::as_str),
+            Some("2.40.0")
+        );
         let c = client(vec![ok("gh version 2.40.0 (2024-02-01)\n")]);
         assert!(c.ensure_min_version().is_ok());
     }
@@ -553,7 +561,9 @@ mod tests {
         #[derive(Debug, serde::Deserialize)]
         struct Empty {}
         let c = client(vec![ok("not json")]);
-        let err: ApiError = c.run_json::<Empty>(&["pr", "list"], Path::new(".")).unwrap_err();
+        let err: ApiError = c
+            .run_json::<Empty>(&["pr", "list"], Path::new("."))
+            .unwrap_err();
         assert_eq!(err.code, "gh_parse_failed");
     }
 
@@ -571,18 +581,30 @@ mod tests {
     #[test]
     fn missing_binary_reports_gh_not_installed() {
         let c = GhClient::with_binary(None, fake_outputs(vec![]));
-        assert_eq!(c.run(&["--version"], Path::new(".")).unwrap_err().code, "gh_not_installed");
+        assert_eq!(
+            c.run(&["--version"], Path::new(".")).unwrap_err().code,
+            "gh_not_installed"
+        );
         assert_eq!(c.binary().unwrap_err().code, "gh_not_installed");
     }
 
     #[test]
     fn runner_errors_map_to_timeout_and_cancelled() {
         let c = client(vec![Err(GhRunError::Timeout)]);
-        assert_eq!(c.run(&["pr", "list"], Path::new(".")).unwrap_err().code, "gh_timeout");
+        assert_eq!(
+            c.run(&["pr", "list"], Path::new(".")).unwrap_err().code,
+            "gh_timeout"
+        );
         let c = client(vec![Err(GhRunError::Cancelled)]);
-        assert_eq!(c.run(&["pr", "list"], Path::new(".")).unwrap_err().code, "gh_cancelled");
+        assert_eq!(
+            c.run(&["pr", "list"], Path::new(".")).unwrap_err().code,
+            "gh_cancelled"
+        );
         let c = client(vec![Err(GhRunError::Spawn("no such file".into()))]);
-        assert_eq!(c.run(&["pr", "list"], Path::new(".")).unwrap_err().code, "gh_not_installed");
+        assert_eq!(
+            c.run(&["pr", "list"], Path::new(".")).unwrap_err().code,
+            "gh_not_installed"
+        );
     }
 
     #[test]
@@ -624,7 +646,9 @@ mod tests {
             .unwrap();
         let lines = seen.into_inner().unwrap();
         assert!(
-            lines.iter().any(|l| parse_login_code_for_test(l).as_deref() == Some("41E3-DF15")),
+            lines
+                .iter()
+                .any(|l| parse_login_code_for_test(l).as_deref() == Some("41E3-DF15")),
             "code line must reach on_line: {lines:?}"
         );
         assert!(out.stderr.contains("one-time code: 41E3-DF15"));

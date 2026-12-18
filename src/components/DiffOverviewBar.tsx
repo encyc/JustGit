@@ -27,15 +27,11 @@ export function DiffOverviewBar({
   const barRef = useRef<HTMLDivElement>(null);
   const contentHeight = Math.max(1, scrollHeight);
   const thumbHeightPct =
-    clientHeight > 0
-      ? Math.min(100, Math.max(4, (clientHeight / contentHeight) * 100))
-      : 100;
+    clientHeight > 0 ? Math.min(100, Math.max(4, (clientHeight / contentHeight) * 100)) : 100;
   const rawTopPct = scrollHeight > 0 ? (scrollTop / contentHeight) * 100 : 0;
   const topPct = Math.max(0, Math.min(100 - thumbHeightPct, rawTopPct));
   const progressPct = Math.round(Math.max(0, Math.min(100, rawTopPct)));
-  const linesText = visibleLines
-    ? `${visibleLines.start}\u2013${visibleLines.end}`
-    : "";
+  const linesText = visibleLines ? `${visibleLines.start}\u2013${visibleLines.end}` : "";
 
   const jumpTo = (clientY: number) => {
     const rect = barRef.current?.getBoundingClientRect();

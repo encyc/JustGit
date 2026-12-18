@@ -132,8 +132,7 @@ pub trait PrProvider: Send + Sync {
 fn unsupported<T: Send + 'static>(_feature: &'static str) -> BoxFuture<'static, ProviderWrite<T>> {
     Box::pin(async move {
         ProviderWrite::err(
-            ApiError::new("provider_capability_unsupported")
-                .param("feature", _feature),
+            ApiError::new("provider_capability_unsupported").param("feature", _feature),
             Vec::new(),
         )
     })

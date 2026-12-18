@@ -62,7 +62,7 @@ describe("ConflictResolver", () => {
         sessionId: "sess-1",
         state: "aborted",
         totalSteps: 2,
-      })
+      }),
     );
   });
 
@@ -117,7 +117,8 @@ describe("ConflictResolver", () => {
       base: "const v = 1;",
       current: "const v = 2; // current",
       incoming: "const v = 3; // incoming",
-      working: "const a = 0;\n<<<<<<< HEAD\nconst v = 2; // current\n=======\nconst v = 3; // incoming\n>>>>>>> feat/x\nconst b = 9;",
+      working:
+        "const a = 0;\n<<<<<<< HEAD\nconst v = 2; // current\n=======\nconst v = 3; // incoming\n>>>>>>> feat/x\nconst b = 9;",
       isDeleteConflict: false,
     });
     render(<ConflictResolver />);
@@ -125,11 +126,7 @@ describe("ConflictResolver", () => {
     await screen.findByTestId("conflict-hunk-card");
     const fileList = screen.getByText("冲突文件列表").closest("[style]");
     expect(fileList).toHaveStyle({ width: "224px" });
-    dragSeparator(
-      screen.getByRole("separator", { name: /拖动调整冲突文件列表宽度/ }),
-      224,
-      304
-    );
+    dragSeparator(screen.getByRole("separator", { name: /拖动调整冲突文件列表宽度/ }), 224, 304);
     expect(useJustGitStore.getState().paneWidths.conflictFiles).toBe(304);
   });
 
@@ -155,11 +152,9 @@ describe("ConflictResolver", () => {
     await waitFor(() => expect(tauriApi.getConflicts).toHaveBeenCalledTimes(1));
 
     expect(screen.getByTestId("cherry-pick-conflict-progress")).toHaveTextContent(
-      "Cherry-pick 进度：1 / 3"
+      "Cherry-pick 进度：1 / 3",
     );
-    expect(screen.getByTestId("cherry-pick-conflict-progress")).toHaveTextContent(
-      "目标分支：main"
-    );
+    expect(screen.getByTestId("cherry-pick-conflict-progress")).toHaveTextContent("目标分支：main");
     const rows = screen.getAllByTestId("cherry-pick-conflict-row");
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent("已完成");

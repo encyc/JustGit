@@ -57,8 +57,7 @@ vi.mock("../api/github", () => ({
   ghPrReady: vi.fn(),
 }));
 
-const PATCH =
-  "diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n-const b = 2;\n+const b = 3;\n";
+const PATCH = "diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n-const b = 2;\n+const b = 3;\n";
 
 const thread = {
   id: "T1",
@@ -102,12 +101,7 @@ describe("PR review", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "提交审阅" }));
     await waitFor(() =>
-      expect(prApi.prReview).toHaveBeenCalledWith(
-        "/repo",
-        12,
-        "approve",
-        "looks good"
-      )
+      expect(prApi.prReview).toHaveBeenCalledWith("/repo", 12, "approve", "looks good"),
     );
     await waitFor(() => expect(prApi.prView).toHaveBeenCalled());
   });
@@ -128,9 +122,7 @@ describe("PR review", () => {
       target: { value: "please fix" },
     });
     fireEvent.click(screen.getByRole("button", { name: "提交审阅" }));
-    expect(await screen.findByTestId("pr-review-error")).toHaveTextContent(
-      "403 forbidden"
-    );
+    expect(await screen.findByTestId("pr-review-error")).toHaveTextContent("403 forbidden");
     expect(screen.getByTestId("pr-review-modal")).toBeInTheDocument();
   });
 
@@ -158,7 +150,7 @@ describe("PR review", () => {
         path: "a.ts",
         line: 1,
         side: "RIGHT",
-      })
+      }),
     );
     await waitFor(() => expect(prApi.prView).toHaveBeenCalled());
   });
@@ -177,9 +169,7 @@ describe("PR review", () => {
     render(<PrFilesPane worktreePath="/repo" />);
     expect(screen.getByText("nit")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "标记已解决" }));
-    await waitFor(() =>
-      expect(prApi.prResolveThread).toHaveBeenCalledWith("/repo", "T1", true)
-    );
+    await waitFor(() => expect(prApi.prResolveThread).toHaveBeenCalledWith("/repo", "T1", true));
   });
 
   it("replies in an existing thread", async () => {
@@ -203,7 +193,7 @@ describe("PR review", () => {
       expect(prApi.prComment).toHaveBeenCalledWith("/repo", 12, {
         body: "fixed",
         replyToCommentId: 99,
-      })
+      }),
     );
   });
 
@@ -227,9 +217,7 @@ describe("PR review", () => {
     const box = screen.getByRole("textbox", { name: "行内评论" });
     fireEvent.change(box, { target: { value: "nit" } });
     fireEvent.click(screen.getByRole("button", { name: "发表评论" }));
-    expect(await screen.findByTestId("pr-comment-error")).toHaveTextContent(
-      "422 Unprocessable"
-    );
+    expect(await screen.findByTestId("pr-comment-error")).toHaveTextContent("422 Unprocessable");
     expect(box).toHaveValue("nit");
   });
 });
@@ -261,9 +249,7 @@ describe("PR checks list", () => {
     expect(screen.getByTestId("pr-checks")).toHaveTextContent("success");
     fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
     await waitFor(() =>
-      expect(tauriApi.openExternal).toHaveBeenCalledWith(
-        "https://github.com/o/r/actions/runs/1"
-      )
+      expect(tauriApi.openExternal).toHaveBeenCalledWith("https://github.com/o/r/actions/runs/1"),
     );
   });
 });

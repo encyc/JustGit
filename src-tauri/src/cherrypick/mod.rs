@@ -156,11 +156,8 @@ pub fn first_parent_gap(
     if older == newer {
         return Ok(Some(0));
     }
-    let is_ancestor = adapter.run_allow_exit(
-        cwd,
-        &["merge-base", "--is-ancestor", older, newer],
-        envs,
-    )?;
+    let is_ancestor =
+        adapter.run_allow_exit(cwd, &["merge-base", "--is-ancestor", older, newer], envs)?;
     if is_ancestor.code != 0 {
         return Ok(None);
     }
@@ -169,11 +166,13 @@ pub fn first_parent_gap(
     let apart = first_parent_depth(adapter, cwd, &format!("{older}..{newer}"), envs)?;
     // `older` sits on the line exactly when the two depths differ by the
     // number of line commits that are not reachable from it.
-    Ok(if depth_newer >= depth_older && depth_newer - depth_older == apart {
-        Some(apart.saturating_sub(1))
-    } else {
-        None
-    })
+    Ok(
+        if depth_newer >= depth_older && depth_newer - depth_older == apart {
+            Some(apart.saturating_sub(1))
+        } else {
+            None
+        },
+    )
 }
 
 /// `git rev-list --first-parent --count <rev>`: how far down its line `rev` is.
@@ -190,7 +189,11 @@ fn first_parent_depth(
 /// What the picker should list: a branch's own line, or commits the user
 /// pointed at in the graph.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-#[serde(tag = "mode", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "mode",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum CherryPickSource {
     Branch { reference: String },
     Commits { hashes: Vec<String> },
@@ -236,7 +239,11 @@ pub struct CherryPickAnalysis {
     pub apply_order: Vec<String>,
 }
 
-fn resolve_ref(adapter: &GitAdapter, repo_path: &Path, reference: &str) -> Result<String, GitError> {
+fn resolve_ref(
+    adapter: &GitAdapter,
+    repo_path: &Path,
+    reference: &str,
+) -> Result<String, GitError> {
     let out = adapter.run_allow_exit(
         repo_path,
         &[
@@ -249,7 +256,9 @@ fn resolve_ref(adapter: &GitAdapter, repo_path: &Path, reference: &str) -> Resul
         &[],
     )?;
     if out.code != 0 {
-        return Err(GitError::ParseError(format!("unknown revision: {reference}")));
+        return Err(GitError::ParseError(format!(
+            "unknown revision: {reference}"
+        )));
     }
     Ok(out.stdout.trim().to_string())
 }
@@ -325,7 +334,10 @@ pub fn analyze(
                 ],
                 &[],
             )?;
-            (parse_listed(&out.stdout), count.stdout.trim().parse().unwrap_or(0))
+            (
+                parse_listed(&out.stdout),
+                count.stdout.trim().parse().unwrap_or(0),
+            )
         }
         CherryPickSource::Commits { hashes } => {
             let mut args: Vec<&str> = vec!["log", "--no-walk=unsorted", LIST_FORMAT];
@@ -392,9 +404,11 @@ pub fn analyze(
 
     let apply_order = match source {
         CherryPickSource::Branch { .. } => listed_order(&commits),
-        CherryPickSource::Commits { .. } => {
-            topo_order(adapter, repo_path, &commits.iter().map(|c| c.hash.clone()).collect::<Vec<_>>())?
-        }
+        CherryPickSource::Commits { .. } => topo_order(
+            adapter,
+            repo_path,
+            &commits.iter().map(|c| c.hash.clone()).collect::<Vec<_>>(),
+        )?,
     };
 
     describe_parents(adapter, repo_path, &mut parents)?;
@@ -418,7 +432,11 @@ fn listed_order(commits: &[CherryPickCommitInfo]) -> Vec<String> {
 
 /// Ancestor-first order of `hashes`, computed by git over the whole reachable
 /// graph and then narrowed to the given commits.
-fn topo_order(adapter: &GitAdapter, repo_path: &Path, hashes: &[String]) -> Result<Vec<String>, GitError> {
+fn topo_order(
+    adapter: &GitAdapter,
+    repo_path: &Path,
+    hashes: &[String],
+) -> Result<Vec<String>, GitError> {
     if hashes.len() < 2 {
         return Ok(hashes.to_vec());
     }
@@ -572,7 +590,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let adapter = GitAdapter::new();
         adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
-        for (key, value) in [("user.email", "t@justgit.dev"), ("user.name", "JustGit Test")] {
+        for (key, value) in [
+            ("user.email", "t@justgit.dev"),
+            ("user.name", "JustGit Test"),
+        ] {
             adapter.run(&dir, &["config", key, value], &[]).unwrap();
         }
         std::fs::write(dir.join("a.txt"), "a\n").unwrap();
@@ -588,16 +609,32 @@ mod tests {
         adapter.run(&dir, &["commit", "-qm", "f2 b"], &[]).unwrap();
         std::fs::write(dir.join("a.txt"), "a-f1-f3\n").unwrap();
         adapter.run(&dir, &["commit", "-qam", "f3 a"], &[]).unwrap();
-        adapter.run(&dir, &["commit", "-q", "--allow-empty", "-m", "f4 empty"], &[]).unwrap();
+        adapter
+            .run(
+                &dir,
+                &["commit", "-q", "--allow-empty", "-m", "f4 empty"],
+                &[],
+            )
+            .unwrap();
         // main: an unrelated commit, then a merge of a side branch
         adapter.run(&dir, &["switch", "-q", "main"], &[]).unwrap();
         std::fs::write(dir.join("c.txt"), "c-main\n").unwrap();
-        adapter.run(&dir, &["commit", "-qam", "main diverge"], &[]).unwrap();
+        adapter
+            .run(&dir, &["commit", "-qam", "main diverge"], &[])
+            .unwrap();
         adapter.run(&dir, &["switch", "-qc", "side"], &[]).unwrap();
         std::fs::write(dir.join("c.txt"), "c-side\n").unwrap();
-        adapter.run(&dir, &["commit", "-qam", "side c"], &[]).unwrap();
+        adapter
+            .run(&dir, &["commit", "-qam", "side c"], &[])
+            .unwrap();
         adapter.run(&dir, &["switch", "-q", "main"], &[]).unwrap();
-        adapter.run(&dir, &["merge", "-q", "--no-ff", "-m", "merge side", "side"], &[]).unwrap();
+        adapter
+            .run(
+                &dir,
+                &["merge", "-q", "--no-ff", "-m", "merge side", "side"],
+                &[],
+            )
+            .unwrap();
         (tmp, dir)
     }
 
@@ -626,9 +663,13 @@ mod tests {
         let f1 = rev(&dir, "feat~3");
         let short = f1.chars().take(7).collect::<String>();
 
-        let picked = resolve_commits(&adapter, &dir, &[f2.clone(), f1.clone(), short], &[]).unwrap();
+        let picked =
+            resolve_commits(&adapter, &dir, &[f2.clone(), f1.clone(), short], &[]).unwrap();
         assert_eq!(
-            picked.iter().map(|p| p.subject.as_str()).collect::<Vec<_>>(),
+            picked
+                .iter()
+                .map(|p| p.subject.as_str())
+                .collect::<Vec<_>>(),
             vec!["f2 b", "f1 a"]
         );
         assert_eq!(picked[1].oid, f1);
@@ -660,13 +701,19 @@ mod tests {
             mainline_base(&picked, Some(3)),
             Err(MainlineError::OutOfRange { n: 3, count: 2 })
         );
-        assert_eq!(mainline_base(&picked, Some(2)).unwrap(), picked.parents.last().cloned());
+        assert_eq!(
+            mainline_base(&picked, Some(2)).unwrap(),
+            picked.parents.last().cloned()
+        );
 
         let [plain] = resolve_commits(&adapter, &dir, &[rev(&dir, "feat~3")], &[])
             .unwrap()
             .try_into()
             .unwrap();
-        assert_eq!(mainline_base(&plain, None).unwrap(), plain.parents.first().cloned());
+        assert_eq!(
+            mainline_base(&plain, None).unwrap(),
+            plain.parents.first().cloned()
+        );
     }
 
     #[test]
@@ -675,10 +722,26 @@ mod tests {
         let adapter = GitAdapter::new();
         let f1 = rev(&dir, "feat~3");
         let f4 = rev(&dir, "feat");
-        assert_eq!(first_parent_gap(&adapter, &dir, &f1, &f4, &[]).unwrap(), Some(2));
-        assert_eq!(first_parent_gap(&adapter, &dir, &f1, &f1, &[]).unwrap(), Some(0));
+        assert_eq!(
+            first_parent_gap(&adapter, &dir, &f1, &f4, &[]).unwrap(),
+            Some(2)
+        );
+        assert_eq!(
+            first_parent_gap(&adapter, &dir, &f1, &f1, &[]).unwrap(),
+            Some(0)
+        );
         // main's tip is a merge; feat's commits only reach it through the side parent
-        assert_eq!(first_parent_gap(&adapter, &dir, &rev(&dir, "feat~2"), &rev(&dir, "side"), &[]).unwrap(), None);
+        assert_eq!(
+            first_parent_gap(
+                &adapter,
+                &dir,
+                &rev(&dir, "feat~2"),
+                &rev(&dir, "side"),
+                &[]
+            )
+            .unwrap(),
+            None
+        );
     }
 
     #[test]
@@ -698,9 +761,18 @@ mod tests {
         // first-parent line only: the side commit rides on a second parent
         assert_eq!(subjects, vec!["merge side", "main diverge", "init"]);
         // side branched off main after "main diverge", so main only adds the merge
-        assert_eq!(listed.commits[0].inclusion, CherryPickInclusion::NotIncluded);
-        assert_eq!(listed.commits[1].inclusion, CherryPickInclusion::AlreadyIncluded);
-        assert_eq!(listed.commits[2].inclusion, CherryPickInclusion::AlreadyIncluded);
+        assert_eq!(
+            listed.commits[0].inclusion,
+            CherryPickInclusion::NotIncluded
+        );
+        assert_eq!(
+            listed.commits[1].inclusion,
+            CherryPickInclusion::AlreadyIncluded
+        );
+        assert_eq!(
+            listed.commits[2].inclusion,
+            CherryPickInclusion::AlreadyIncluded
+        );
 
         let merge = &listed.commits[0];
         assert_eq!(merge.parents.len(), 2);
@@ -751,9 +823,15 @@ mod tests {
         .unwrap();
         assert_eq!(listed.commits.len(), 2);
         assert_eq!(listed.commits[0].hash, f1);
-        assert_eq!(listed.commits[0].inclusion, CherryPickInclusion::NotIncluded);
+        assert_eq!(
+            listed.commits[0].inclusion,
+            CherryPickInclusion::NotIncluded
+        );
         assert_eq!(listed.commits[1].hash, merge);
-        assert_eq!(listed.commits[1].inclusion, CherryPickInclusion::AlreadyIncluded);
+        assert_eq!(
+            listed.commits[1].inclusion,
+            CherryPickInclusion::AlreadyIncluded
+        );
 
         // a graph selection comes in newest-first; apply order is ancestors first
         let f4 = rev(&dir, "feat");
@@ -767,7 +845,10 @@ mod tests {
             "main",
         )
         .unwrap();
-        assert_eq!(ordered.apply_order, vec![f1.clone(), f2.clone(), f4.clone()]);
+        assert_eq!(
+            ordered.apply_order,
+            vec![f1.clone(), f2.clone(), f4.clone()]
+        );
         assert_eq!(ordered.commits[0].hash, f4);
 
         assert!(analyze(
@@ -788,7 +869,9 @@ mod tests {
         // main gets f1's change through a different commit
         adapter.run(&dir, &["switch", "-q", "main"], &[]).unwrap();
         std::fs::write(dir.join("a.txt"), "a-f1\n").unwrap();
-        adapter.run(&dir, &["commit", "-qam", "same change, other commit"], &[]).unwrap();
+        adapter
+            .run(&dir, &["commit", "-qam", "same change, other commit"], &[])
+            .unwrap();
         let f1 = rev(&dir, "feat~3");
         let f2 = rev(&dir, "feat~2");
         let f4 = rev(&dir, "feat");
@@ -797,6 +880,8 @@ mod tests {
             find_equivalents(&adapter, &dir, "main", &[f1.clone(), f2.clone(), f4]).unwrap(),
             vec![f1]
         );
-        assert!(find_equivalents(&adapter, &dir, "main", &[]).unwrap().is_empty());
+        assert!(find_equivalents(&adapter, &dir, "main", &[])
+            .unwrap()
+            .is_empty());
     }
 }

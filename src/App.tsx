@@ -28,10 +28,7 @@ import {
   ResetModal,
 } from "./components/GuidedModals";
 import { InteractiveRebaseModal } from "./components/InteractiveRebaseModal";
-import {
-  FileHistoryModal,
-  CompareModal,
-} from "./components/InspectorModals";
+import { FileHistoryModal, CompareModal } from "./components/InspectorModals";
 import { CherryPickModal } from "./components/CherryPickModal";
 import { CherryPickResultDialog } from "./components/CherryPickResultDialog";
 
@@ -92,9 +89,7 @@ export default function App() {
     void useJustGitStore.getState().checkForUpdate(true);
     let unlisten: (() => void) | undefined;
     void listen<RepoChangedEvent>("repo-changed", (event) => {
-      const paths = Array.isArray(event?.payload?.paths)
-        ? event.payload.paths
-        : undefined;
+      const paths = Array.isArray(event?.payload?.paths) ? event.payload.paths : undefined;
       void refreshRepo(paths);
     })
       .then((fn) => {
@@ -130,8 +125,7 @@ export default function App() {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
       const theme = settings.global.theme;
-      const resolved =
-        theme === "system" ? (mq.matches ? "dark" : "light") : theme;
+      const resolved = theme === "system" ? (mq.matches ? "dark" : "light") : theme;
       root.dataset.theme = resolved;
     };
     apply();
@@ -209,9 +203,7 @@ export default function App() {
               setWorktreeMoveFrom(path);
               setWorktreeMoveOpen(true);
             }}
-            onOpenCompare={(base, head) =>
-              setCompareRefs({ base, head })
-            }
+            onOpenCompare={(base, head) => setCompareRefs({ base, head })}
             onOpenTagCreate={() => setTagModalOpen(true)}
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenGithubSettings={() => {
@@ -246,9 +238,7 @@ export default function App() {
                       setResetOpen(true);
                     }}
                     onOpenFileHistory={(path) => setFileHistoryPath(path)}
-                    onOpenCompare={(base, head) =>
-                      setCompareRefs({ base, head })
-                    }
+                    onOpenCompare={(base, head) => setCompareRefs({ base, head })}
                   />
                 </ResizableRail>
               )}
@@ -384,9 +374,7 @@ export default function App() {
                     state: t(`app.state.${execution.state}`),
                     error: execution.errorMessage
                       ? ` — ${pick(execution.errorMessage)}${
-                          execution.errorDetail
-                            ? ` (${execution.errorDetail})`
-                            : ""
+                          execution.errorDetail ? ` (${execution.errorDetail})` : ""
                         }`
                       : "",
                   })}
@@ -432,10 +420,7 @@ export default function App() {
         }}
         initialBranch={worktreeBranch}
       />
-      <TagModal
-        isOpen={tagModalOpen}
-        onClose={() => setTagModalOpen(false)}
-      />
+      <TagModal isOpen={tagModalOpen} onClose={() => setTagModalOpen(false)} />
       <FileHistoryModal
         isOpen={fileHistoryPath !== null}
         onClose={() => setFileHistoryPath(null)}
@@ -471,14 +456,8 @@ export default function App() {
         }}
         index={stashBranchIndex}
       />
-      <RemoteManageModal
-        isOpen={remoteManageOpen}
-        onClose={() => setRemoteManageOpen(false)}
-      />
-      <InteractiveRebaseModal
-        isOpen={rebaseIOpen}
-        onClose={() => setRebaseIOpen(false)}
-      />
+      <RemoteManageModal isOpen={remoteManageOpen} onClose={() => setRemoteManageOpen(false)} />
+      <InteractiveRebaseModal isOpen={rebaseIOpen} onClose={() => setRebaseIOpen(false)} />
       <WorktreeMoveModal
         isOpen={worktreeMoveOpen}
         onClose={() => {

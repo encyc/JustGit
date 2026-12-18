@@ -35,7 +35,7 @@ function Conversation({ detail }: { detail: PrDetail }) {
       body: review.body,
     }));
     return [...comments, ...reviews].sort((a, b) =>
-      a.time < b.time ? -1 : a.time > b.time ? 1 : 0
+      a.time < b.time ? -1 : a.time > b.time ? 1 : 0,
     );
   }, [detail.comments, detail.reviews]);
 
@@ -60,9 +60,7 @@ function Conversation({ detail }: { detail: PrDetail }) {
                     {entry.state.toLowerCase()}
                   </span>
                 )}
-                <span className="text-[10px] text-ink-dim">
-                  {entry.time.slice(0, 10)}
-                </span>
+                <span className="text-[10px] text-ink-dim">{entry.time.slice(0, 10)}</span>
               </div>
               {entry.body.trim() && (
                 <div className="text-xs text-ink-muted">
@@ -99,9 +97,7 @@ function Conversation({ detail }: { detail: PrDetail }) {
                   }`}
                 />
                 <span className="text-ink truncate">{check.name}</span>
-                <span className="text-[10px] text-ink-dim">
-                  {check.state.toLowerCase()}
-                </span>
+                <span className="text-[10px] text-ink-dim">{check.state.toLowerCase()}</span>
                 {check.link && (
                   <button
                     type="button"
@@ -131,14 +127,10 @@ function Commits({ detail }: { detail: PrDetail }) {
           data-testid="pr-commit"
           className="flex items-center gap-2 text-[11px] text-ink-muted px-1.5 py-1 rounded hover:bg-surface"
         >
-          <span className="font-mono text-ink-dim shrink-0">
-            {commit.oid.slice(0, 7)}
-          </span>
+          <span className="font-mono text-ink-dim shrink-0">{commit.oid.slice(0, 7)}</span>
           <span className="truncate text-ink">{commit.headline}</span>
           {commit.author && (
-            <span className="ml-auto shrink-0 text-[10px] text-ink-dim">
-              {commit.author}
-            </span>
+            <span className="ml-auto shrink-0 text-[10px] text-ink-dim">{commit.author}</span>
           )}
         </li>
       ))}
@@ -148,14 +140,7 @@ function Commits({ detail }: { detail: PrDetail }) {
 
 export function PrView({ worktreePath }: { worktreePath: string }) {
   const { t, errorText } = useI18n();
-  const {
-    activePrTab,
-    detail,
-    detailLoading,
-    detailError,
-    repoInfo,
-    openPr,
-  } = usePrStore();
+  const { activePrTab, detail, detailLoading, detailError, repoInfo, openPr } = usePrStore();
   const canReviews = repoInfo?.capabilities?.reviews ?? true;
   const openLabelKey =
     repoInfo?.provider === "gitee"
@@ -213,10 +198,7 @@ export function PrView({ worktreePath }: { worktreePath: string }) {
   ];
 
   return (
-    <section
-      data-testid="pr-view"
-      className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas"
-    >
+    <section data-testid="pr-view" className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas">
       <div className="px-3 py-2 border-b border-subtle space-y-1 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <h2 className="text-[13px] font-semibold text-ink truncate">
@@ -249,18 +231,16 @@ export function PrView({ worktreePath }: { worktreePath: string }) {
           </span>
           {canReviews && (
             <div className="ml-auto flex items-center gap-1 shrink-0">
-              {(["comment", "approve", "requestChanges"] as ReviewVerdict[]).map(
-                (verdict) => (
-                  <button
-                    key={verdict}
-                    type="button"
-                    onClick={() => setReviewVerdict(verdict)}
-                    className="px-2 py-1 rounded-[3px] text-[11px] bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
-                  >
-                    {t(`github.review.${verdict}`)}
-                  </button>
-                )
-              )}
+              {(["comment", "approve", "requestChanges"] as ReviewVerdict[]).map((verdict) => (
+                <button
+                  key={verdict}
+                  type="button"
+                  onClick={() => setReviewVerdict(verdict)}
+                  className="px-2 py-1 rounded-[3px] text-[11px] bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
+                >
+                  {t(`github.review.${verdict}`)}
+                </button>
+              ))}
             </div>
           )}
         </div>

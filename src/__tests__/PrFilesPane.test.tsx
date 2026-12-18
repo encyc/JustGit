@@ -91,11 +91,7 @@ describe("PrFilesPane", () => {
     });
     render(<PrFilesPane worktreePath="/repo" />);
 
-    dragSeparator(
-      screen.getByRole("separator", { name: /拖动调整 PR 文件列表宽度/ }),
-      220,
-      320
-    );
+    dragSeparator(screen.getByRole("separator", { name: /拖动调整 PR 文件列表宽度/ }), 220, 320);
     expect(useJustGitStore.getState().paneWidths.prFiles).toBe(320);
   });
 

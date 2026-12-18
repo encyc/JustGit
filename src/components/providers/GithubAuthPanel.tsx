@@ -122,28 +122,18 @@ export function GithubAuthPanel() {
         </button>
       </div>
 
-      {statusLoading && !status && (
-        <p className="text-xs text-ink-dim">{t("github.loading")}</p>
-      )}
-      {statusError && !status && (
-        <p className="text-xs text-danger">{errorText(statusError)}</p>
-      )}
+      {statusLoading && !status && <p className="text-xs text-ink-dim">{t("github.loading")}</p>}
+      {statusError && !status && <p className="text-xs text-danger">{errorText(statusError)}</p>}
 
       {status && !status.installed && (
         <div className="space-y-2">
           <p className="text-xs font-medium text-ink">{t("github.installTitle")}</p>
-          <p className="text-[11px] text-ink-muted leading-relaxed">
-            {t("github.installGuide")}
-          </p>
+          <p className="text-[11px] text-ink-muted leading-relaxed">{t("github.installGuide")}</p>
           <div className="flex items-center gap-2">
             <code className="text-[11px] font-mono bg-canvas border border-subtle rounded px-2 py-1">
               {GH_INSTALL_COMMAND}
             </code>
-            <button
-              type="button"
-              className={smallBtn}
-              onClick={() => copyText(GH_INSTALL_COMMAND)}
-            >
+            <button type="button" className={smallBtn} onClick={() => copyText(GH_INSTALL_COMMAND)}>
               {copied === GH_INSTALL_COMMAND ? t("github.copied") : t("github.copy")}
             </button>
           </div>
@@ -151,9 +141,7 @@ export function GithubAuthPanel() {
       )}
 
       {status?.installed && status.tooOld && (
-        <p className="text-xs text-danger">
-          {t("github.tooOld", { required: MIN_REQUIRED })}
-        </p>
+        <p className="text-xs text-danger">{t("github.tooOld", { required: MIN_REQUIRED })}</p>
       )}
 
       {status?.installed && !status.tooOld && (
@@ -195,8 +183,7 @@ export function GithubAuthPanel() {
                       </span>
                     </div>
                     <div className="text-[10px] text-ink-dim font-mono break-all">
-                      {t("github.scopesLabel")}:{" "}
-                      {account.scopes.join(", ") || "—"}
+                      {t("github.scopesLabel")}: {account.scopes.join(", ") || "—"}
                       {account.tokenMasked ? ` · ${account.tokenMasked}` : ""}
                     </div>
                     {account.source === "plainText" && (
@@ -227,9 +214,7 @@ export function GithubAuthPanel() {
                     <button
                       type="button"
                       className={smallBtn}
-                      onClick={() =>
-                        setConfirmLogout({ host: host.host, login: account.login })
-                      }
+                      onClick={() => setConfirmLogout({ host: host.host, login: account.login })}
                     >
                       {t("github.logout")}
                     </button>
@@ -242,9 +227,7 @@ export function GithubAuthPanel() {
           <div className="flex items-center gap-2 pt-1">
             {loggingIn ? (
               <>
-                <span className="text-[11px] text-ink-muted">
-                  {t("github.loggingIn")}
-                </span>
+                <span className="text-[11px] text-ink-muted">{t("github.loggingIn")}</span>
                 <button
                   type="button"
                   className={smallBtn}
@@ -268,36 +251,23 @@ export function GithubAuthPanel() {
 
           {loggingIn && loginCode && (
             <div className="rounded border border-subtle bg-surface px-3 py-2 space-y-1">
-              <p className="text-[11px] text-ink-muted">
-                {t("github.loginCodeHint")}
-              </p>
+              <p className="text-[11px] text-ink-muted">{t("github.loginCodeHint")}</p>
               <div className="flex items-center gap-2">
-                <code
-                  data-testid="gh-login-code"
-                  className="text-sm font-mono text-ink"
-                >
+                <code data-testid="gh-login-code" className="text-sm font-mono text-ink">
                   {loginCode}
                 </code>
-                <button
-                  type="button"
-                  className={smallBtn}
-                  onClick={() => copyText(loginCode)}
-                >
+                <button type="button" className={smallBtn} onClick={() => copyText(loginCode)}>
                   {copied === loginCode ? t("github.copied") : t("github.copy")}
                 </button>
               </div>
               <div className="flex items-center gap-1.5">
-                <p className="text-[10px] text-ink-dim">
-                  {t("github.loginFallback")}
-                </p>
+                <p className="text-[10px] text-ink-dim">{t("github.loginFallback")}</p>
                 <button
                   type="button"
                   className={smallBtn}
                   onClick={() => copyText("gh auth login")}
                 >
-                  {copied === "gh auth login"
-                    ? t("github.copied")
-                    : t("github.copy")}
+                  {copied === "gh auth login" ? t("github.copied") : t("github.copy")}
                 </button>
               </div>
             </div>
@@ -324,11 +294,7 @@ export function GithubAuthPanel() {
               {t("github.logoutConfirmBody")}
             </p>
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className={smallBtn}
-                onClick={() => setConfirmLogout(null)}
-              >
+              <button type="button" className={smallBtn} onClick={() => setConfirmLogout(null)}>
                 {t("common.cancel")}
               </button>
               <button

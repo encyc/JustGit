@@ -12,11 +12,7 @@ import {
   RotateCcw,
   XCircle,
 } from "lucide-react";
-import {
-  getConflicts,
-  getConflictStages,
-  resolveConflictFile,
-} from "../api/tauri";
+import { getConflicts, getConflictStages, resolveConflictFile } from "../api/tauri";
 import type { ConflictFileSummary, ConflictStages } from "../types/git";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
@@ -67,9 +63,7 @@ function CodeLines({
 }) {
   if (lines.length === 0) {
     return (
-      <div className="px-3 py-2 text-[11.5px] italic text-ink-dim">
-        {emptyLabel ?? "(empty)"}
-      </div>
+      <div className="px-3 py-2 text-[11.5px] italic text-ink-dim">{emptyLabel ?? "(empty)"}</div>
     );
   }
   return (
@@ -105,24 +99,20 @@ export function ConflictResolver() {
   const [viewMode, setViewMode] = useState<ViewMode>("hunks");
   const [showBase, setShowBase] = useState(false);
   const [resultText, setResultText] = useState("");
-  const [hunkResolutions, setHunkResolutions] = useState<
-    Record<number, HunkResolution>
-  >({});
+  const [hunkResolutions, setHunkResolutions] = useState<Record<number, HunkResolution>>({});
   const [editingHunkId, setEditingHunkId] = useState<number | null>(null);
-  const [expandedContexts, setExpandedContexts] = useState<
-    Record<number, boolean>
-  >({});
+  const [expandedContexts, setExpandedContexts] = useState<Record<number, boolean>>({});
   const [rollbackConfirm, setRollbackConfirm] = useState(false);
-  const [busyAction, setBusyAction] = useState<
-    "resolve" | "continue" | "abort" | "exit" | null
-  >(null);
+  const [busyAction, setBusyAction] = useState<"resolve" | "continue" | "abort" | "exit" | null>(
+    null,
+  );
 
   const loadConflicts = async () => {
     if (!worktreePath) return;
     const list = await getConflicts(worktreePath);
     setFiles(list);
     setSelectedFile((prev) =>
-      prev && list.some((f) => f.path === prev) ? prev : (list[0]?.path ?? null)
+      prev && list.some((f) => f.path === prev) ? prev : (list[0]?.path ?? null),
     );
   };
 
@@ -131,8 +121,7 @@ export function ConflictResolver() {
   // index moving, so the stop itself is part of the reload key.
   const conflictedKey = (execution?.conflictedFiles ?? []).join("|");
   const conflictedCommit =
-    execution?.cherryPickProgress?.find((p) => p.status === "conflicted")
-      ?.hash ?? "";
+    execution?.cherryPickProgress?.find((p) => p.status === "conflicted")?.hash ?? "";
   const conflictStamp = `${execution?.currentIndex ?? 0}:${conflictedKey}:${conflictedCommit}`;
 
   useEffect(() => {
@@ -158,27 +147,17 @@ export function ConflictResolver() {
     });
   }, [worktreePath, selectedFile, conflictStamp]);
 
-  const segments = useMemo(
-    () => parseConflictSegments(stages?.working ?? ""),
-    [stages?.working]
-  );
+  const segments = useMemo(() => parseConflictSegments(stages?.working ?? ""), [stages?.working]);
 
   const conflictHunks = useMemo(
     () =>
       segments
-        .filter(
-          (seg): seg is { kind: "conflict"; hunk: ConflictHunk } =>
-            seg.kind === "conflict"
-        )
+        .filter((seg): seg is { kind: "conflict"; hunk: ConflictHunk } => seg.kind === "conflict")
         .map((seg) => seg.hunk),
-    [segments]
+    [segments],
   );
 
-  const applyHunkChoice = (
-    hunk: ConflictHunk,
-    choice: HunkChoice,
-    customText?: string
-  ) => {
+  const applyHunkChoice = (hunk: ConflictHunk, choice: HunkChoice, customText?: string) => {
     const next: Record<number, HunkResolution> = {
       ...hunkResolutions,
       [hunk.id]: { choice, customText },
@@ -210,9 +189,7 @@ export function ConflictResolver() {
     } else if (choice === "incoming") {
       setResultText(stages.incoming ?? "");
     } else {
-      setResultText(
-        `${stages.current ?? ""}\n${stages.incoming ?? ""}`.trim()
-      );
+      setResultText(`${stages.current ?? ""}\n${stages.incoming ?? ""}`.trim());
     }
   };
 
@@ -278,18 +255,12 @@ export function ConflictResolver() {
   const cherryPickProgress = execution?.cherryPickProgress ?? null;
   const cherryPickDone = cherryPickProgress
     ? cherryPickProgress.filter(
-        (p) =>
-          p.status === "applied" ||
-          p.status === "skipped" ||
-          p.status === "staged"
+        (p) => p.status === "applied" || p.status === "skipped" || p.status === "staged",
       ).length
     : 0;
 
   return (
-    <div
-      data-testid="conflict-resolver"
-      className="flex flex-col h-full bg-canvas"
-    >
+    <div data-testid="conflict-resolver" className="flex flex-col h-full bg-canvas">
       {/* Clean top bar inside the floating workspace island */}
       <div className="h-[46px] px-4 border-b border-subtle bg-surface/60 flex items-center justify-between gap-3 shrink-0 select-none">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -425,9 +396,7 @@ export function ConflictResolver() {
                     <span className="shrink-0 font-mono text-[10px] mt-0.5">
                       {commit.hash.slice(0, 7)}
                     </span>
-                    <span className="truncate flex-1 min-w-0">
-                      {commit.subject}
-                    </span>
+                    <span className="truncate flex-1 min-w-0">{commit.subject}</span>
                     <span
                       className={`shrink-0 text-[10px] ${
                         commit.status === "applied"
@@ -479,9 +448,7 @@ export function ConflictResolver() {
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div className="space-y-1.5">
-                <h3 className="text-[15px] font-semibold text-ink">
-                  {t("conflict.allResolved")}
-                </h3>
+                <h3 className="text-[15px] font-semibold text-ink">{t("conflict.allResolved")}</h3>
                 <p className="text-[12.5px] text-ink-muted leading-relaxed">
                   {t("conflict.allResolvedHint")}
                 </p>
@@ -716,9 +683,7 @@ export function ConflictResolver() {
                       const hunk = seg.hunk;
                       const res = hunkResolutions[hunk.id];
                       const isEditing = editingHunkId === hunk.id;
-                      const resolvedLines = res
-                        ? resolveHunkLines(hunk, res)
-                        : null;
+                      const resolvedLines = res ? resolveHunkLines(hunk, res) : null;
 
                       return (
                         <div
@@ -733,15 +698,11 @@ export function ConflictResolver() {
                           {/* Hunk header */}
                           <div
                             className={`px-3 py-2 border-b flex flex-wrap items-center justify-between gap-2 ${
-                              res
-                                ? "bg-lane-2/10 border-lane-2/25"
-                                : "bg-wip/10 border-wip/25"
+                              res ? "bg-lane-2/10 border-lane-2/25" : "bg-wip/10 border-wip/25"
                             }`}
                           >
                             <div className="flex items-center gap-2 text-[12px] font-semibold">
-                              <span
-                                className={res ? "text-lane-2" : "text-wip"}
-                              >
+                              <span className={res ? "text-lane-2" : "text-wip"}>
                                 {t("conflict.hunkLabel", {
                                   index: hunk.id,
                                   total: conflictHunks.length,
@@ -767,9 +728,7 @@ export function ConflictResolver() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  applyHunkChoice(hunk, "incoming")
-                                }
+                                onClick={() => applyHunkChoice(hunk, "incoming")}
                                 className={`h-[26px] px-2.5 rounded-[6px] text-[11.5px] font-medium border transition cursor-pointer ${
                                   res?.choice === "incoming"
                                     ? "bg-lane-1 text-white border-transparent"
@@ -793,10 +752,7 @@ export function ConflictResolver() {
                                 type="button"
                                 onClick={() => {
                                   const seed = (
-                                    resolvedLines ?? [
-                                      ...hunk.currentLines,
-                                      ...hunk.incomingLines,
-                                    ]
+                                    resolvedLines ?? [...hunk.currentLines, ...hunk.incomingLines]
                                   ).join("\n");
                                   setEditingHunkId(hunk.id);
                                   applyHunkChoice(hunk, "custom", seed);
@@ -821,21 +777,13 @@ export function ConflictResolver() {
                           {isEditing ? (
                             <textarea
                               value={res?.customText ?? ""}
-                              onChange={(e) =>
-                                applyHunkChoice(hunk, "custom", e.target.value)
-                              }
-                              rows={Math.max(
-                                4,
-                                (res?.customText ?? "").split("\n").length + 1
-                              )}
+                              onChange={(e) => applyHunkChoice(hunk, "custom", e.target.value)}
+                              rows={Math.max(4, (res?.customText ?? "").split("\n").length + 1)}
                               className="w-full bg-canvas p-3 font-mono text-[12px] leading-[19px] text-ink outline-none resize-y"
                             />
                           ) : resolvedLines ? (
                             <div className="bg-canvas/90">
-                              <CodeLines
-                                lines={resolvedLines}
-                                language={language}
-                              />
+                              <CodeLines lines={resolvedLines} language={language} />
                             </div>
                           ) : (
                             <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-subtle">
@@ -843,19 +791,13 @@ export function ConflictResolver() {
                                 <div className="px-3 py-1 text-[11px] font-medium text-lane-0 border-b border-subtle/60 bg-lane-0/8 truncate">
                                   Current · {hunk.currentLabel}
                                 </div>
-                                <CodeLines
-                                  lines={hunk.currentLines}
-                                  language={language}
-                                />
+                                <CodeLines lines={hunk.currentLines} language={language} />
                               </div>
                               <div className="bg-lane-1/5 min-w-0">
                                 <div className="px-3 py-1 text-[11px] font-medium text-lane-1 border-b border-subtle/60 bg-lane-1/8 truncate">
                                   Incoming · {hunk.incomingLabel}
                                 </div>
-                                <CodeLines
-                                  lines={hunk.incomingLines}
-                                  language={language}
-                                />
+                                <CodeLines lines={hunk.incomingLines} language={language} />
                               </div>
                             </div>
                           )}
@@ -934,12 +876,8 @@ export function ConflictResolver() {
       {rollbackConfirm && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-[2px] flex items-center justify-center z-50 p-4">
           <div className="linear-popover rounded-[12px] max-w-md w-full p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-danger">
-              {t("conflict.rollbackTitle")}
-            </h3>
-            <p className="text-xs text-ink-muted leading-relaxed">
-              {t("conflict.rollbackBody")}
-            </p>
+            <h3 className="text-sm font-semibold text-danger">{t("conflict.rollbackTitle")}</h3>
+            <p className="text-xs text-ink-muted leading-relaxed">{t("conflict.rollbackBody")}</p>
             <div className="flex justify-end gap-2 pt-1">
               <button
                 onClick={() => setRollbackConfirm(false)}

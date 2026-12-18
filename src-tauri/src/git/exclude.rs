@@ -31,7 +31,10 @@ pub fn ensure_worktree_excluded(
         return Ok(());
     }
     let pattern = format!("/{}/", parent.to_string_lossy().replace('\\', "/"));
-    let exclude_path = adapter.get_common_dir(repo_path)?.join("info").join("exclude");
+    let exclude_path = adapter
+        .get_common_dir(repo_path)?
+        .join("info")
+        .join("exclude");
     if let Some(parent_dir) = exclude_path.parent() {
         std::fs::create_dir_all(parent_dir)?;
     }
@@ -59,7 +62,10 @@ pub fn append_ignore_entry(
     local_only: bool,
 ) -> Result<PathBuf, GitError> {
     let target = if local_only {
-        adapter.get_common_dir(repo_path)?.join("info").join("exclude")
+        adapter
+            .get_common_dir(repo_path)?
+            .join("info")
+            .join("exclude")
     } else {
         let worktrees = adapter.list_worktrees(repo_path)?;
         worktrees

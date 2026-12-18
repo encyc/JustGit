@@ -1,8 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  useJustGitStore,
-  projectSettingsFor,
-} from "../../store/useJustGitStore";
+import { useJustGitStore, projectSettingsFor } from "../../store/useJustGitStore";
 import { useI18n } from "../../i18n/useI18n";
 
 /**
@@ -20,13 +17,11 @@ export function normalizeWorktreeRoot(raw: string): string | null {
 }
 
 export function WorktreeTab() {
-  const { repoPath, snapshot, settings, updateProjectSettings } =
-    useJustGitStore();
+  const { repoPath, snapshot, settings, updateProjectSettings } = useJustGitStore();
   const { t } = useI18n();
   const commonDir = snapshot?.commonDir ?? repoPath ?? "";
   const current = projectSettingsFor(settings, commonDir);
-  const mainRoot =
-    snapshot?.worktrees.find((w) => w.isMain)?.path ?? repoPath ?? "~";
+  const mainRoot = snapshot?.worktrees.find((w) => w.isMain)?.path ?? repoPath ?? "~";
 
   const [root, setRoot] = useState(current.worktreeRoot);
   const [error, setError] = useState<string | null>(null);
@@ -61,10 +56,7 @@ export function WorktreeTab() {
 
   return (
     <div className="space-y-2">
-      <label
-        htmlFor="worktree-root-input"
-        className="text-xs font-medium text-ink block"
-      >
+      <label htmlFor="worktree-root-input" className="text-xs font-medium text-ink block">
         {t("projectSettings.worktreeRoot")}
       </label>
       <input
@@ -83,9 +75,7 @@ export function WorktreeTab() {
           example: `${mainRoot}/${root.trim() || ".worktrees"}/feat-login`,
         })}
       </p>
-      <p className="text-[11px] text-ink-dim leading-relaxed">
-        {t("projectSettings.excludeHint")}
-      </p>
+      <p className="text-[11px] text-ink-dim leading-relaxed">{t("projectSettings.excludeHint")}</p>
       {error && <p className="text-[11px] text-danger">{error}</p>}
       {saved && (
         <p data-testid="worktree-saved" className="text-[11px] text-lane-2">

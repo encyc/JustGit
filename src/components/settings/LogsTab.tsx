@@ -11,10 +11,7 @@ export function LogsTab() {
 
   return (
     <div className="space-y-5">
-      <SettingRow
-        label={t("settings.logs.limit")}
-        hint={t("settings.logs.limitHint")}
-      >
+      <SettingRow label={t("settings.logs.limit")} hint={t("settings.logs.limitHint")}>
         <SegmentedControl
           value={global.cliLogLimit}
           options={LIMITS.map((n) => ({ value: n, label: String(n) }))}
@@ -23,15 +20,10 @@ export function LogsTab() {
         />
       </SettingRow>
 
-      <SettingRow
-        label={t("settings.logs.openOnApply")}
-        hint={t("settings.logs.openOnApplyHint")}
-      >
+      <SettingRow label={t("settings.logs.openOnApply")} hint={t("settings.logs.openOnApplyHint")}>
         <Switch
           checked={global.openLogOnApply}
-          onChange={(openLogOnApply) =>
-            void updateGlobalSettings({ openLogOnApply })
-          }
+          onChange={(openLogOnApply) => void updateGlobalSettings({ openLogOnApply })}
           label={t("settings.logs.openOnApply")}
         />
       </SettingRow>

@@ -138,9 +138,7 @@ const readySimulation = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
-  vi.mocked(tauriApi.applyPlan).mockResolvedValue(
-    planOutcome(makeSnapshot(), { sessionId: "s" })
-  );
+  vi.mocked(tauriApi.applyPlan).mockResolvedValue(planOutcome(makeSnapshot(), { sessionId: "s" }));
   vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(makeSnapshot());
   vi.mocked(tauriApi.fetchCommitFiles).mockResolvedValue([]);
   vi.mocked(tauriApi.fetchDiff).mockResolvedValue("");
@@ -171,7 +169,7 @@ describe("Right-click context menus", () => {
         onOpenMerge={onOpenMerge}
         onOpenWorktreeAdd={onOpenWorktreeAdd}
         onOpenBranchCreate={onOpenBranchCreate}
-      />
+      />,
     );
     fireEvent.click(screen.getByTestId("context-branch-trigger"));
 
@@ -209,19 +207,14 @@ describe("Right-click context menus", () => {
             force: false,
           },
         }),
-      ])
+      ]),
     );
   });
 
   it("opens worktree menu with switch, merge target, and remove actions", async () => {
     const onOpenMerge = vi.fn();
     const onOpenWorktreeMove = vi.fn();
-    render(
-      <WorktreePopover
-        onOpenMerge={onOpenMerge}
-        onOpenWorktreeMove={onOpenWorktreeMove}
-      />
-    );
+    render(<WorktreePopover onOpenMerge={onOpenMerge} onOpenWorktreeMove={onOpenWorktreeMove} />);
     fireEvent.click(screen.getByTestId("context-worktree-trigger"));
 
     const row = screen.getByTitle("/repo-wt");
@@ -244,13 +237,11 @@ describe("Right-click context menus", () => {
             force: false,
           },
         }),
-      ])
+      ]),
     );
 
     fireEvent.contextMenu(within(screen.getByTestId("worktree-list")).getByTitle("/repo"));
-    expect(
-      screen.getByRole("menuitem", { name: "移除此 Worktree…" })
-    ).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "移除此 Worktree…" })).toBeDisabled();
 
     // lock and move ride the same menu; locking queues the exact op
     fireEvent.contextMenu(screen.getByTitle("/repo-wt"));
@@ -260,7 +251,7 @@ describe("Right-click context menus", () => {
         expect.objectContaining({
           kind: { type: "worktreeLock", path: "/repo-wt", locked: true },
         }),
-      ])
+      ]),
     );
 
     // the lock selection closes the popover; reopen it for the move entry
@@ -303,7 +294,7 @@ describe("Right-click context menus", () => {
             commits: ["aaa1111"],
           },
         }),
-      ])
+      ]),
     );
 
     fireEvent.contextMenu(screen.getByText("init repo"));
@@ -355,12 +346,7 @@ describe("Right-click context menus", () => {
       type: "commit",
       hash: "ccc3333",
     });
-    expect(tauriApi.searchCommits).toHaveBeenCalledWith(
-      "/repo",
-      "login",
-      50,
-      0
-    );
+    expect(tauriApi.searchCommits).toHaveBeenCalledWith("/repo", "login", 50, 0);
   });
 
   it("executes a rebase from the branch menu onto the clicked branch", async () => {
@@ -368,13 +354,11 @@ describe("Right-click context menus", () => {
     fireEvent.click(screen.getByTestId("context-branch-trigger"));
 
     fireEvent.contextMenu(screen.getByText("feat/a"));
-    fireEvent.click(
-      screen.getByRole("menuitem", { name: "把 main 变基到此分支" })
-    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "把 main 变基到此分支" }));
     await waitFor(() =>
       expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
         expect.objectContaining({ kind: { type: "rebase", upstream: "feat/a" } }),
-      ])
+      ]),
     );
   });
 
@@ -395,9 +379,7 @@ describe("Right-click context menus", () => {
     fireEvent.contextMenu(row);
     expect(screen.getByRole("menuitem", { name: "查看 Diff" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "勾选此文件以提交" }));
-    expect(
-      screen.getByLabelText("选择 src/a.ts")
-    ).toBeChecked();
+    expect(screen.getByLabelText("选择 src/a.ts")).toBeChecked();
 
     fireEvent.contextMenu(row);
     fireEvent.click(screen.getByRole("menuitem", { name: "查看 Diff" }));
@@ -466,9 +448,7 @@ describe("Right-click context menus", () => {
     render(<ChangesSection onOpenFileHistory={onOpenFileHistory} />);
 
     fireEvent.contextMenu(screen.getByText("a.ts"));
-    fireEvent.click(
-      screen.getByRole("menuitem", { name: "查看此文件的提交历史…" })
-    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "查看此文件的提交历史…" }));
     expect(onOpenFileHistory).toHaveBeenCalledWith("src/a.ts");
   });
 
@@ -525,20 +505,14 @@ describe("Right-click context menus", () => {
       name: "在此处新建分支…",
     });
     fireEvent.click(buttons[buttons.length - 1]);
-    expect(onOpenBranchCreate).toHaveBeenCalledWith(
-      "aaa1111aaa1111aaa1111aaa1111aaa1111aaa1111"
-    );
+    expect(onOpenBranchCreate).toHaveBeenCalledWith("aaa1111aaa1111aaa1111aaa1111aaa1111aaa1111");
   });
 
   it("renders tags and executes their push and confirmed deletion", async () => {
     const snap = makeSnapshot();
-    snap.tags = [
-      { name: "v1", oid: "ddd4444", annotated: true, targetOid: "aaa1111" },
-    ];
+    snap.tags = [{ name: "v1", oid: "ddd4444", annotated: true, targetOid: "aaa1111" }];
     snap.remotes = ["origin"];
-    vi.mocked(tauriApi.applyPlan).mockResolvedValue(
-      planOutcome(snap, { sessionId: "s" })
-    );
+    vi.mocked(tauriApi.applyPlan).mockResolvedValue(planOutcome(snap, { sessionId: "s" }));
     useJustGitStore.setState({ snapshot: snap });
     render(<TagsSection />);
 
@@ -546,9 +520,7 @@ describe("Right-click context menus", () => {
 
     // push executes against the first remote
     fireEvent.contextMenu(screen.getByText("v1"));
-    fireEvent.click(
-      screen.getByRole("menuitem", { name: "推送此 Tag" })
-    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "推送此 Tag" }));
     await waitFor(() =>
       expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
         expect.objectContaining({
@@ -558,14 +530,12 @@ describe("Right-click context menus", () => {
             tag: "v1",
           },
         }),
-      ])
+      ]),
     );
 
     // deletion asks for confirmation first
     fireEvent.contextMenu(screen.getByText("v1"));
-    fireEvent.click(
-      screen.getByRole("menuitem", { name: "删除此 Tag…" })
-    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "删除此 Tag…" }));
     expect(screen.getByText("删除标签 v1？")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("confirm-tag-delete"));
     await waitFor(() =>
@@ -576,14 +546,12 @@ describe("Right-click context menus", () => {
             name: "v1",
           },
         }),
-      ])
+      ]),
     );
   });
 
   it("opens commit file context menu for compare, history, restore, revert, and reveal", async () => {
-    vi.mocked(tauriApi.fetchCommitFiles).mockResolvedValue([
-      { path: "src/app.ts", status: "M" },
-    ]);
+    vi.mocked(tauriApi.fetchCommitFiles).mockResolvedValue([{ path: "src/app.ts", status: "M" }]);
     const onOpenFileHistory = vi.fn();
     render(<GitGraph onOpenFileHistory={onOpenFileHistory} />);
 
@@ -616,11 +584,7 @@ describe("Right-click context menus", () => {
     expect(screen.getByText("恢复文件到 aaa1111？")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("confirm-commit-file-action"));
     await waitFor(() =>
-      expect(tauriApi.restoreFileFromCommit).toHaveBeenCalledWith(
-        "/repo",
-        "aaa1111",
-        "src/app.ts"
-      )
+      expect(tauriApi.restoreFileFromCommit).toHaveBeenCalledWith("/repo", "aaa1111", "src/app.ts"),
     );
 
     // 5. Revert this commit's changes to file (with confirmation)
@@ -629,11 +593,7 @@ describe("Right-click context menus", () => {
     expect(screen.getByText("撤销 aaa1111 对该文件的改动？")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("confirm-commit-file-action"));
     await waitFor(() =>
-      expect(tauriApi.revertFileInCommit).toHaveBeenCalledWith(
-        "/repo",
-        "aaa1111",
-        "src/app.ts"
-      )
+      expect(tauriApi.revertFileInCommit).toHaveBeenCalledWith("/repo", "aaa1111", "src/app.ts"),
     );
   });
 });

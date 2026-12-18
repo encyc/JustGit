@@ -1,9 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useState,
-  type RefObject,
-} from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 import { X } from "lucide-react";
 import { fetchBlame, fetchFileContent } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
@@ -12,13 +7,7 @@ import { useI18n } from "../i18n/useI18n";
 import { highlightLines, languageForPath } from "../utils/highlight";
 import type { BlameLine, FileContentPreview } from "../types/git";
 
-export type PreviewKind =
-  | "markdown"
-  | "json"
-  | "jsonl"
-  | "csv"
-  | "tsv"
-  | "text";
+export type PreviewKind = "markdown" | "json" | "jsonl" | "csv" | "tsv" | "text";
 
 export function previewKindForPath(path: string): PreviewKind {
   const ext = path.toLowerCase().split(".").pop() ?? "";
@@ -50,16 +39,12 @@ function SourceLines({
   if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
   const highlighted = useMemo(
     () => (language ? highlightLines(normalized, language) : null),
-    [normalized, language]
+    [normalized, language],
   );
   return (
     <div className="font-mono leading-[1.55]">
       {lines.map((line, i) => (
-        <div
-          key={i}
-          data-source-line={sourceLines ? i + 1 : undefined}
-          className="flex"
-        >
+        <div key={i} data-source-line={sourceLines ? i + 1 : undefined} className="flex">
           <span className="w-[42px] pr-3 shrink-0 text-right text-ink-dim select-none">
             {i + 1}
           </span>
@@ -70,10 +55,7 @@ function SourceLines({
               dangerouslySetInnerHTML={{ __html: highlighted[i] || " " }}
             />
           ) : (
-            <span
-              data-testid="source-line-text"
-              className="whitespace-pre-wrap break-all flex-1"
-            >
+            <span data-testid="source-line-text" className="whitespace-pre-wrap break-all flex-1">
               {line || " "}
             </span>
           )}
@@ -96,9 +78,7 @@ function BlameLines({ lines }: { lines: BlameLine[] }) {
             style={{ color: isZero(line.commitHash) ? "#888" : "#4fc1ff" }}
             title={`${line.summary} · ${line.author}`}
           >
-            {isZero(line.commitHash)
-              ? t("blame.uncommitted")
-              : line.commitHash.slice(0, 7)}
+            {isZero(line.commitHash) ? t("blame.uncommitted") : line.commitHash.slice(0, 7)}
           </span>
           <span className="w-[110px] shrink-0 pr-2 truncate select-none text-[0.9em] text-ink-dim">
             {isZero(line.commitHash) ? "" : line.author}
@@ -106,10 +86,7 @@ function BlameLines({ lines }: { lines: BlameLine[] }) {
           <span className="w-[34px] pr-3 shrink-0 text-right text-ink-dim select-none">
             {line.lineNo}
           </span>
-          <span
-            data-testid="blame-line-text"
-            className="whitespace-pre-wrap break-all flex-1"
-          >
+          <span data-testid="blame-line-text" className="whitespace-pre-wrap break-all flex-1">
             {line.content || " "}
           </span>
         </div>
@@ -125,19 +102,9 @@ interface FilePreviewPaneProps {
   contentRef: RefObject<HTMLDivElement | null>;
 }
 
-export function FilePreviewPane({
-  onClose,
-  scrollRef,
-  contentRef,
-}: FilePreviewPaneProps) {
-  const {
-    selectedFile,
-    repoPath,
-    activeWorktreePath,
-    repoRevision,
-    snapshot,
-    settings,
-  } = useJustGitStore();
+export function FilePreviewPane({ onClose, scrollRef, contentRef }: FilePreviewPaneProps) {
+  const { selectedFile, repoPath, activeWorktreePath, repoRevision, snapshot, settings } =
+    useJustGitStore();
   const { t, errorText } = useI18n();
   const [preview, setPreview] = useState<FileContentPreview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -152,8 +119,7 @@ export function FilePreviewPane({
 
   // blame reads the viewed version: the worktree for wip targets, the commit
   // for historical ones. A new selection closes the blame.
-  const blameHash =
-    selectedFile?.source === "commit" ? selectedFile.hash : null;
+  const blameHash = selectedFile?.source === "commit" ? selectedFile.hash : null;
 
   useEffect(() => {
     setBlameOn(false);
@@ -197,7 +163,7 @@ export function FilePreviewPane({
 
     const request = fetchFileContent(
       selectedFile,
-      rootFor(selectedFile, { repoPath, worktreePath: activeWorktreePath })
+      rootFor(selectedFile, { repoPath, worktreePath: activeWorktreePath }),
     );
 
     void request
@@ -232,42 +198,22 @@ export function FilePreviewPane({
   const body = useMemo(() => {
     if (!selectedFile) return null;
     if (loading) {
-      return (
-        <div className="p-3 text-xs text-ink-dim">
-          {t("preview.loading")}
-        </div>
-      );
+      return <div className="p-3 text-xs text-ink-dim">{t("preview.loading")}</div>;
     }
     if (error) {
       return <div className="p-3 text-xs text-danger">{error}</div>;
     }
     if (!preview || !preview.exists) {
-      return (
-        <div className="p-3 text-xs text-ink-dim">
-          {t("preview.missing")}
-        </div>
-      );
+      return <div className="p-3 text-xs text-ink-dim">{t("preview.missing")}</div>;
     }
     if (preview.binary) {
-      return (
-        <div className="p-3 text-xs text-ink-dim">
-          {t("preview.binary")}
-        </div>
-      );
+      return <div className="p-3 text-xs text-ink-dim">{t("preview.binary")}</div>;
     }
     if (content === null) {
-      return (
-        <div className="p-3 text-xs text-ink-dim">
-          {t("preview.unsupported")}
-        </div>
-      );
+      return <div className="p-3 text-xs text-ink-dim">{t("preview.unsupported")}</div>;
     }
     if (content === "") {
-      return (
-        <div className="p-3 text-xs text-ink-dim">
-          {t("preview.empty")}
-        </div>
-      );
+      return <div className="p-3 text-xs text-ink-dim">{t("preview.empty")}</div>;
     }
 
     if (kind === "markdown") {
@@ -304,11 +250,7 @@ export function FilePreviewPane({
     if (kind === "csv" || kind === "tsv") {
       const rows = parseDelimited(content, kind === "csv" ? "," : "\t");
       if (rows.length === 0) {
-        return (
-          <div className="p-3 text-xs text-ink-dim">
-            {t("preview.empty")}
-          </div>
-        );
+        return <div className="p-3 text-xs text-ink-dim">{t("preview.empty")}</div>;
       }
       const [header, ...bodyRows] = rows;
       return (
@@ -346,31 +288,13 @@ export function FilePreviewPane({
     }
 
     if (blameOn && blameLoading) {
-      return (
-        <div className="text-xs text-ink-dim">{t("reflog.loading")}</div>
-      );
+      return <div className="text-xs text-ink-dim">{t("reflog.loading")}</div>;
     }
     if (blameOn && blame !== null && blame.length > 0) {
       return <BlameLines lines={blame} />;
     }
-    return (
-      <SourceLines
-        content={content}
-        sourceLines
-        language={languageForPath(selectedPath)}
-      />
-    );
-  }, [
-    selectedFile,
-    loading,
-    error,
-    preview,
-    content,
-    kind,
-    t,
-    blameOn,
-    blame,
-  ]);
+    return <SourceLines content={content} sourceLines language={languageForPath(selectedPath)} />;
+  }, [selectedFile, loading, error, preview, content, kind, t, blameOn, blame]);
 
   const zoomBtn =
     "h-[18px] w-[20px] rounded-[2px] text-[11px] leading-none text-ink-muted hover:text-ink hover:bg-elevated cursor-pointer";
@@ -393,9 +317,7 @@ export function FilePreviewPane({
               data-testid="blame-toggle"
               onClick={() => setBlameOn((v) => !v)}
               className={`h-[18px] px-1.5 rounded-[2px] text-[10px] font-medium cursor-pointer ${
-                blameOn
-                  ? "bg-accent text-white"
-                  : "text-ink-muted hover:text-ink hover:bg-elevated"
+                blameOn ? "bg-accent text-white" : "text-ink-muted hover:text-ink hover:bg-elevated"
               }`}
             >
               blame

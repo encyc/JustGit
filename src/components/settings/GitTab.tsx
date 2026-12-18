@@ -11,10 +11,7 @@ export function GitTab() {
 
   return (
     <div className="space-y-5">
-      <SettingRow
-        label={t("settings.git.fetchPrune")}
-        hint={t("settings.git.fetchPruneHint")}
-      >
+      <SettingRow label={t("settings.git.fetchPrune")} hint={t("settings.git.fetchPruneHint")}>
         <Switch
           checked={global.fetchPrune}
           onChange={(fetchPrune) => void updateGlobalSettings({ fetchPrune })}
@@ -22,10 +19,7 @@ export function GitTab() {
         />
       </SettingRow>
 
-      <SettingRow
-        label={t("settings.git.pullMode")}
-        hint={t("settings.git.pullModeHint")}
-      >
+      <SettingRow label={t("settings.git.pullMode")} hint={t("settings.git.pullModeHint")}>
         <select
           value={global.pullMode}
           onChange={(e) =>
@@ -50,9 +44,7 @@ export function GitTab() {
       >
         <Switch
           checked={global.pushSetUpstream}
-          onChange={(pushSetUpstream) =>
-            void updateGlobalSettings({ pushSetUpstream })
-          }
+          onChange={(pushSetUpstream) => void updateGlobalSettings({ pushSetUpstream })}
           label={t("settings.git.pushSetUpstream")}
         />
       </SettingRow>
@@ -63,9 +55,7 @@ export function GitTab() {
       >
         <Switch
           checked={global.stashIncludeUntracked}
-          onChange={(stashIncludeUntracked) =>
-            void updateGlobalSettings({ stashIncludeUntracked })
-          }
+          onChange={(stashIncludeUntracked) => void updateGlobalSettings({ stashIncludeUntracked })}
           label={t("settings.git.stashIncludeUntracked")}
         />
       </SettingRow>

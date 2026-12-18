@@ -56,12 +56,7 @@ describe("parseUnifiedDiff", () => {
 describe("sideBySideRows", () => {
   it("pairs deletions and additions, keeping context rows aligned", () => {
     const parsed = parseUnifiedDiff(
-      "@@ -1,4 +1,4 @@\n" +
-        " same\n" +
-        "-old1\n" +
-        "-old2\n" +
-        "+new1\n" +
-        " same2\n"
+      "@@ -1,4 +1,4 @@\n" + " same\n" + "-old1\n" + "-old2\n" + "+new1\n" + " same2\n",
     );
     const rows = sideBySideRows(parsed.hunks[0]);
     expect(rows).toHaveLength(4);
@@ -98,7 +93,7 @@ describe("sideBySideRows", () => {
         " line6",
         "-removed7",
         " line8",
-      ].join("\n")
+      ].join("\n"),
     );
     expect(parsed.hunks).toHaveLength(1);
     expect(countChangeBlocks(parsed)).toBe(3);
@@ -112,7 +107,7 @@ describe("sideBySideRows", () => {
         "-old2",
         "+new2",
         "",
-      ].join("\n")
+      ].join("\n"),
     );
     expect(buildChangeBlockPatch("src/a.ts", parsed, 1)).toBe(
       [
@@ -122,7 +117,7 @@ describe("sideBySideRows", () => {
         "@@ -4,0 +5,1 @@",
         "+added5",
         "",
-      ].join("\n")
+      ].join("\n"),
     );
     expect(buildChangeBlockPatch("src/a.ts", parsed, 2)).toBe(
       [
@@ -132,7 +127,7 @@ describe("sideBySideRows", () => {
         "@@ -6,1 +6,0 @@",
         "-removed7",
         "",
-      ].join("\n")
+      ].join("\n"),
     );
   });
 });

@@ -35,7 +35,7 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
 
 /** Download and install the update announced by the last `checkForUpdate`. */
 export async function downloadAndInstallUpdate(
-  onProgress: (ratio: number | null) => void
+  onProgress: (ratio: number | null) => void,
 ): Promise<void> {
   if (!pending) throw new Error("no pending update");
   let total = 0;

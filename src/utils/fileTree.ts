@@ -10,19 +10,15 @@ export interface TreeNode<T> {
  * Group flat repo-relative file entries into a VSCode-like folder tree.
  * Directories come before files, each sorted alphabetically.
  */
-export function buildFileTree<T extends { path: string }>(
-  files: T[]
-): TreeNode<T>[] {
+export function buildFileTree<T extends { path: string }>(files: T[]): TreeNode<T>[] {
   const roots: TreeNode<T>[] = [];
 
   const findOrCreateDir = (
     parentChildren: TreeNode<T>[],
     name: string,
-    path: string
+    path: string,
   ): TreeNode<T> => {
-    let dir = parentChildren.find(
-      (n) => n.type === "dir" && n.name === name && n.path === path
-    );
+    let dir = parentChildren.find((n) => n.type === "dir" && n.name === name && n.path === path);
     if (!dir) {
       dir = { name, path, type: "dir", children: [] };
       parentChildren.push(dir);
@@ -70,7 +66,7 @@ export function buildFileTree<T extends { path: string }>(
 export function flattenTree<T>(
   nodes: TreeNode<T>[],
   collapsedDirs: Set<string>,
-  depth = 0
+  depth = 0,
 ): { node: TreeNode<T>; depth: number }[] {
   const rows: { node: TreeNode<T>; depth: number }[] = [];
   for (const node of nodes) {

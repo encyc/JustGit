@@ -101,26 +101,18 @@ describe("PrMergeBox", () => {
         state: "MERGED",
         mergeable: "MERGEABLE",
         mergeStateStatus: "CLEAN",
-      })
+      }),
     );
     render(<PrMergeBox worktreePath="/repo" />);
     fireEvent.click(screen.getByRole("button", { name: "合并 PR" }));
     expect(screen.getByTestId("pr-merge-confirm")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "确认合并" }));
     await waitFor(() =>
-      expect(prApi.prMerge).toHaveBeenCalledWith(
-        "/repo",
-        12,
-        "squash",
-        false,
-        "feat/login"
-      )
+      expect(prApi.prMerge).toHaveBeenCalledWith("/repo", 12, "squash", false, "feat/login"),
     );
     await waitFor(() => expect(prApi.prView).toHaveBeenCalled());
     await waitFor(() => expect(tauriApi.queryCliLogs).toHaveBeenCalled());
-    await waitFor(() =>
-      expect(usePrStore.getState().detail?.state).toBe("MERGED")
-    );
+    await waitFor(() => expect(usePrStore.getState().detail?.state).toBe("MERGED"));
   });
 
   it("disables merging and explains why when the PR is not mergeable", () => {
@@ -153,9 +145,7 @@ describe("PrMergeBox", () => {
     render(<PrMergeBox worktreePath="/repo" />);
     fireEvent.click(screen.getByRole("button", { name: "合并 PR" }));
     fireEvent.click(screen.getByRole("button", { name: "确认合并" }));
-    expect(await screen.findByTestId("pr-merge-error")).toHaveTextContent(
-      "branch protection"
-    );
+    expect(await screen.findByTestId("pr-merge-error")).toHaveTextContent("branch protection");
     expect(usePrStore.getState().detail?.state).toBe("OPEN");
   });
 
@@ -169,12 +159,7 @@ describe("PrMergeBox", () => {
     fireEvent.click(screen.getByRole("button", { name: "关闭 PR" }));
     fireEvent.click(screen.getByRole("button", { name: "确认关闭" }));
     await waitFor(() =>
-      expect(prApi.prClose).toHaveBeenCalledWith(
-        "/repo",
-        12,
-        false,
-        "feat/login"
-      )
+      expect(prApi.prClose).toHaveBeenCalledWith("/repo", 12, false, "feat/login"),
     );
   });
 
@@ -187,9 +172,7 @@ describe("PrMergeBox", () => {
     });
     const { rerender } = render(<PrMergeBox worktreePath="/repo" />);
     fireEvent.click(screen.getByRole("button", { name: "重新打开" }));
-    await waitFor(() =>
-      expect(prApi.prReopen).toHaveBeenCalledWith("/repo", 12)
-    );
+    await waitFor(() => expect(prApi.prReopen).toHaveBeenCalledWith("/repo", 12));
 
     usePrStore.setState({
       activePrTab: 12,
@@ -197,9 +180,7 @@ describe("PrMergeBox", () => {
     });
     rerender(<PrMergeBox worktreePath="/repo" />);
     fireEvent.click(screen.getByRole("button", { name: "标记为可审阅" }));
-    await waitFor(() =>
-      expect(prApi.prReady).toHaveBeenCalledWith("/repo", 12)
-    );
+    await waitFor(() => expect(prApi.prReady).toHaveBeenCalledWith("/repo", 12));
   });
 });
 
@@ -216,8 +197,6 @@ describe("PrMergeBox fork pull requests", () => {
       }),
     });
     render(<PrMergeBox worktreePath="/repo" />);
-    expect(
-      screen.queryByText(/删除远端分支|Delete the remote branch/)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/删除远端分支|Delete the remote branch/)).not.toBeInTheDocument();
   });
 });

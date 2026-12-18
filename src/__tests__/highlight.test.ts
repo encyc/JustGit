@@ -85,11 +85,9 @@ describe("highlightToHtml", () => {
 
   it("escapes the text when the language is unknown or null", () => {
     expect(highlightToHtml("<script>a & b</script>", null)).toBe(
-      "&lt;script&gt;a &amp; b&lt;/script&gt;"
+      "&lt;script&gt;a &amp; b&lt;/script&gt;",
     );
-    expect(highlightToHtml("<b>hi</b>", "not-a-language")).toBe(
-      "&lt;b&gt;hi&lt;/b&gt;"
-    );
+    expect(highlightToHtml("<b>hi</b>", "not-a-language")).toBe("&lt;b&gt;hi&lt;/b&gt;");
   });
 
   it("highlights every language the app registers", () => {
@@ -115,7 +113,7 @@ describe("highlightToHtml", () => {
       ["css", "a { color: red; }", "hljs-attribute"],
       ["scss", "$x: 1;", "hljs-variable"],
       ["less", "@x: 1;", "hljs-variable"],
-      ["xml", "<a href=\"x\">y</a>", "hljs-tag"],
+      ["xml", '<a href="x">y</a>', "hljs-tag"],
       ["sql", "SELECT * FROM t;", "hljs-keyword"],
       ["dockerfile", "FROM node:20", "hljs-keyword"],
       ["makefile", "all:\n\techo hi", "hljs-section"],
@@ -133,9 +131,7 @@ describe("highlightToHtml", () => {
 
 describe("splitHighlightedLines", () => {
   it("closes and reopens a token that spans lines", () => {
-    const lines = splitHighlightedLines(
-      '<span class="hljs-comment">/* a\nb */</span> tail'
-    );
+    const lines = splitHighlightedLines('<span class="hljs-comment">/* a\nb */</span> tail');
     expect(lines).toEqual([
       '<span class="hljs-comment">/* a</span>',
       '<span class="hljs-comment">b */</span> tail',
@@ -163,9 +159,7 @@ describe("highlightLines", () => {
     expect(lines[3]).toContain("hljs-keyword");
     // Every line is a closed, self-contained snippet.
     for (const line of lines) {
-      expect((line.match(/<span/g) ?? []).length).toBe(
-        (line.match(/<\/span>/g) ?? []).length
-      );
+      expect((line.match(/<span/g) ?? []).length).toBe((line.match(/<\/span>/g) ?? []).length);
     }
   });
 

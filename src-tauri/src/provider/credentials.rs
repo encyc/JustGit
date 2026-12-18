@@ -180,9 +180,17 @@ mod tests {
     fn set_get_remove_roundtrip_and_masking() {
         let dir = TempDir::new().unwrap();
         let store = ProviderCredentialStore::new(dir.path().join("provider_credentials.json"));
-        store.set(ProviderKind::Gitee, "Gitee.com", "secret-token-1234").unwrap();
-        assert_eq!(store.get(ProviderKind::Gitee, "gitee.com").as_deref(), Some("secret-token-1234"));
-        assert_eq!(store.get(ProviderKind::Gitee, "GITEE.COM").as_deref(), Some("secret-token-1234"));
+        store
+            .set(ProviderKind::Gitee, "Gitee.com", "secret-token-1234")
+            .unwrap();
+        assert_eq!(
+            store.get(ProviderKind::Gitee, "gitee.com").as_deref(),
+            Some("secret-token-1234")
+        );
+        assert_eq!(
+            store.get(ProviderKind::Gitee, "GITEE.COM").as_deref(),
+            Some("secret-token-1234")
+        );
         assert_eq!(store.get(ProviderKind::Gitlab, "gitee.com"), None);
 
         let status = store.list_status();
@@ -200,11 +208,17 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let store = ProviderCredentialStore::new(dir.path().join("provider_credentials.json"));
         assert_eq!(
-            store.set(ProviderKind::Gitee, "gitee.com", "   ").unwrap_err().code,
+            store
+                .set(ProviderKind::Gitee, "gitee.com", "   ")
+                .unwrap_err()
+                .code,
             "provider_token_empty"
         );
         assert_eq!(
-            store.set(ProviderKind::Gitee, "  ", "tok").unwrap_err().code,
+            store
+                .set(ProviderKind::Gitee, "  ", "tok")
+                .unwrap_err()
+                .code,
             "provider_host_required"
         );
     }
@@ -216,7 +230,9 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("provider_credentials.json");
         let store = ProviderCredentialStore::new(path.clone());
-        store.set(ProviderKind::Gitlab, "gitlab.com", "glpat-abcdef").unwrap();
+        store
+            .set(ProviderKind::Gitlab, "gitlab.com", "glpat-abcdef")
+            .unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
     }

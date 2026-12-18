@@ -52,7 +52,13 @@ fn flag(f: &str, meaning: Message) -> FlagExplanation {
 pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
     let argv = invocations(op);
     match &op.kind {
-        OperationKind::Commit { files, amend, allow_empty, sign, .. } => {
+        OperationKind::Commit {
+            files,
+            amend,
+            allow_empty,
+            sign,
+            ..
+        } => {
             if *amend {
                 let mut commands = Vec::new();
                 if !files.is_empty() {
@@ -68,11 +74,7 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                     amend_flags.push(flag("-S", msg("cli.commit.flagSign")));
                 }
                 amend_flags.push(flag("-m", msg("cli.commit.flagM")));
-                commands.push(spec(
-                    amend_cmd,
-                    msg("cli.commit.amendSummary"),
-                    amend_flags,
-                ));
+                commands.push(spec(amend_cmd, msg("cli.commit.amendSummary"), amend_flags));
                 OperationExplanation {
                     title: if files.is_empty() {
                         msg("cli.commit.amendRewordTitle")
@@ -85,16 +87,17 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 }
             } else {
                 // An empty commit carries no paths: a single command.
-                let offset = if *allow_empty && files.is_empty() { 0 } else { 1 };
+                let offset = if *allow_empty && files.is_empty() {
+                    0
+                } else {
+                    1
+                };
                 let mut commit_flags = Vec::new();
                 if *sign {
                     commit_flags.push(flag("-S", msg("cli.commit.flagSign")));
                 }
                 if offset == 0 {
-                    commit_flags.push(flag(
-                        "--allow-empty",
-                        msg("cli.commit.flagAllowEmpty"),
-                    ));
+                    commit_flags.push(flag("--allow-empty", msg("cli.commit.flagAllowEmpty")));
                 }
                 commit_flags.push(flag("-m", msg("cli.commit.flagM")));
                 let mut commands = Vec::new();
@@ -105,7 +108,11 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                         vec![flag("--", msg("cli.commit.addFlagSep"))],
                     ));
                 }
-                commands.push(spec(&argv[offset], msg("cli.commit.commitSummary"), commit_flags));
+                commands.push(spec(
+                    &argv[offset],
+                    msg("cli.commit.commitSummary"),
+                    commit_flags,
+                ));
                 OperationExplanation {
                     title: msg("cli.commit.title").param("count", files.len()),
                     consequence: msg("cli.commit.consequence"),
@@ -290,10 +297,7 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                     msg("cli.fetch.title").param("remote", r.clone()),
                     msg("cli.fetch.consequence").param("remote", r),
                 ),
-                None => (
-                    msg("cli.fetchAll.title"),
-                    msg("cli.fetchAll.consequence"),
-                ),
+                None => (msg("cli.fetchAll.title"), msg("cli.fetchAll.consequence")),
             };
             OperationExplanation {
                 title,
@@ -359,8 +363,7 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
         }
         OperationKind::TagDelete { name } => OperationExplanation {
             title: msg("cli.tagDelete.title").param("name", name),
-            consequence: msg("cli.tagDelete.consequence")
-                .param("name", name),
+            consequence: msg("cli.tagDelete.consequence").param("name", name),
             reversibility: Reversibility::Destructive,
             commands: vec![spec(
                 &argv[0],
@@ -379,7 +382,10 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
             commands: vec![spec(
                 &argv[0],
                 msg("cli.tagPush.summary"),
-                vec![flag("refs/tags/…:refs/tags/…", msg("cli.tagPush.flagRefspec"))],
+                vec![flag(
+                    "refs/tags/…:refs/tags/…",
+                    msg("cli.tagPush.flagRefspec"),
+                )],
             )],
         },
         OperationKind::Push {
@@ -542,16 +548,18 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
             commands: vec![spec(
                 &argv[0],
                 msg("cli.reset.summary"),
-                vec![flag(mode.flag(), msg(match mode {
-                    ResetMode::Soft => "cli.reset.flagSoft",
-                    ResetMode::Mixed => "cli.reset.flagMixed",
-                    ResetMode::Hard => "cli.reset.flagHard",
-                }))],
+                vec![flag(
+                    mode.flag(),
+                    msg(match mode {
+                        ResetMode::Soft => "cli.reset.flagSoft",
+                        ResetMode::Mixed => "cli.reset.flagMixed",
+                        ResetMode::Hard => "cli.reset.flagHard",
+                    }),
+                )],
             )],
         },
         OperationKind::Rebase { upstream } => OperationExplanation {
-            title: msg("cli.rebase.title")
-                .param("branch", upstream),
+            title: msg("cli.rebase.title").param("branch", upstream),
             consequence: msg("cli.rebase.consequence").param("upstream", upstream),
             reversibility: Reversibility::RecoverableViaReflog,
             commands: vec![spec(
@@ -563,8 +571,12 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
         OperationKind::SetUpstream { branch, upstream } => {
             let (title, consequence, flags) = match upstream {
                 Some(u) => (
-                    msg("cli.setUpstream.title").param("branch", branch).param("upstream", u),
-                    msg("cli.setUpstream.consequence").param("branch", branch).param("upstream", u),
+                    msg("cli.setUpstream.title")
+                        .param("branch", branch)
+                        .param("upstream", u),
+                    msg("cli.setUpstream.consequence")
+                        .param("branch", branch)
+                        .param("upstream", u),
                     vec![flag("-u", msg("cli.setUpstream.flagU"))],
                 ),
                 None => (
@@ -584,11 +596,7 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
             title: msg("cli.worktreePrune.title"),
             consequence: msg("cli.worktreePrune.consequence"),
             reversibility: Reversibility::Safe,
-            commands: vec![spec(
-                &argv[0],
-                msg("cli.worktreePrune.summary"),
-                vec![],
-            )],
+            commands: vec![spec(&argv[0], msg("cli.worktreePrune.summary"), vec![])],
         },
         OperationKind::StashBranch { name, index } => OperationExplanation {
             title: msg("cli.stashBranch.title")
@@ -609,8 +617,12 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
         OperationKind::ConfigSet { key, value } => {
             let (title, consequence, flags) = match value {
                 Some(v) => (
-                    msg("cli.configSet.title").param("key", key).param("value", v),
-                    msg("cli.configSet.consequence").param("key", key).param("value", v),
+                    msg("cli.configSet.title")
+                        .param("key", key)
+                        .param("value", v),
+                    msg("cli.configSet.consequence")
+                        .param("key", key)
+                        .param("value", v),
                     vec![],
                 ),
                 None => (
@@ -642,23 +654,18 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
             for step in steps {
                 match step {
                     RebaseStep::Drop { .. } => {}
-                    RebaseStep::Pick { .. } | RebaseStep::Squash { .. } | RebaseStep::Fixup { .. } | RebaseStep::Reword { .. } => {
-                        commands.push(spec(
-                            &argv[ai],
-                            msg("cli.rebaseI.pickSummary"),
-                            vec![],
-                        ));
+                    RebaseStep::Pick { .. }
+                    | RebaseStep::Squash { .. }
+                    | RebaseStep::Fixup { .. }
+                    | RebaseStep::Reword { .. } => {
+                        commands.push(spec(&argv[ai], msg("cli.rebaseI.pickSummary"), vec![]));
                         ai += 1;
                     }
                 }
                 match step {
                     RebaseStep::Squash { .. } | RebaseStep::Fixup { .. } => {
                         // --no-commit pick, then the marker cleanup.
-                        commands.push(spec(
-                            &argv[ai],
-                            msg("cli.rebaseI.quitSummary"),
-                            vec![],
-                        ));
+                        commands.push(spec(&argv[ai], msg("cli.rebaseI.quitSummary"), vec![]));
                         ai += 1;
                     }
                     _ => {}
@@ -754,9 +761,9 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
         },
         OperationKind::CheckoutCommit { hash } => OperationExplanation {
             title: msg("cli.checkoutCommit.title")
-                .param("hash", &hash.chars().take(7).collect::<String>()),
+                .param("hash", hash.chars().take(7).collect::<String>()),
             consequence: msg("cli.checkoutCommit.consequence")
-                .param("hash", &hash.chars().take(7).collect::<String>()),
+                .param("hash", hash.chars().take(7).collect::<String>()),
             reversibility: Reversibility::Safe,
             commands: vec![spec(
                 &argv[0],
@@ -787,11 +794,14 @@ pub fn explain_operation(op: &GitOperation) -> OperationExplanation {
                 commands: vec![spec(
                     &argv[0],
                     summary,
-                    vec![flag(flag_name, msg(if *locked {
-                        "cli.worktreeLock.flag"
-                    } else {
-                        "cli.worktreeUnlock.flag"
-                    }))],
+                    vec![flag(
+                        flag_name,
+                        msg(if *locked {
+                            "cli.worktreeLock.flag"
+                        } else {
+                            "cli.worktreeUnlock.flag"
+                        }),
+                    )],
                 )],
             }
         }
@@ -914,9 +924,15 @@ mod tests {
             .collect();
         assert_eq!(
             flag_codes,
-            vec!["cli.cherryPick.flagAllowEmpty", "cli.cherryPick.flagMainline"]
+            vec![
+                "cli.cherryPick.flagAllowEmpty",
+                "cli.cherryPick.flagMainline"
+            ]
         );
-        assert_eq!(exp.commands[1].args, vec!["commit", "--amend", "-m", "feat: reworded"]);
+        assert_eq!(
+            exp.commands[1].args,
+            vec!["commit", "--amend", "-m", "feat: reworded"]
+        );
 
         let staged = explain_operation(&op(OperationKind::CherryPick {
             commits: vec!["aaa1111".into(), "bbb2222".into()],
@@ -929,7 +945,10 @@ mod tests {
         assert_eq!(staged.commands.len(), 2);
         assert_eq!(staged.commands[0].flags[0].flag, "--no-commit");
         assert!(staged.commands[1].flags.is_empty());
-        assert_eq!(staged.consequence.code, "cli.cherryPick.consequenceNoCommit");
+        assert_eq!(
+            staged.consequence.code,
+            "cli.cherryPick.consequenceNoCommit"
+        );
     }
 
     /// Every operation kind's explanation shows exactly the argv the executor runs.
@@ -1093,9 +1112,7 @@ mod tests {
                 target: "aaa1111".into(),
                 message: None,
             },
-            OperationKind::TagDelete {
-                name: "v1".into(),
-            },
+            OperationKind::TagDelete { name: "v1".into() },
             OperationKind::TagPush {
                 remote: "origin".into(),
                 tag: "v1".into(),
@@ -1155,9 +1172,15 @@ mod tests {
             OperationKind::RebaseInteractive {
                 upstream: "main".into(),
                 steps: vec![
-                    RebaseStep::Pick { hash: "aaa1111".into() },
-                    RebaseStep::Drop { hash: "bbb2222".into() },
-                    RebaseStep::Fixup { hash: "ccc3333".into() },
+                    RebaseStep::Pick {
+                        hash: "aaa1111".into(),
+                    },
+                    RebaseStep::Drop {
+                        hash: "bbb2222".into(),
+                    },
+                    RebaseStep::Fixup {
+                        hash: "ccc3333".into(),
+                    },
                     RebaseStep::Reword {
                         hash: "ddd4444".into(),
                         message: "feat: reworded".into(),
@@ -1170,7 +1193,9 @@ mod tests {
             },
             OperationKind::RebaseInteractive {
                 upstream: "main".into(),
-                steps: vec![RebaseStep::Pick { hash: "aaa1111".into() }],
+                steps: vec![RebaseStep::Pick {
+                    hash: "aaa1111".into(),
+                }],
             },
             OperationKind::PatchApply {
                 files: vec![
@@ -1184,7 +1209,11 @@ mod tests {
             let expected = invocations(&operation);
             let exp = explain_operation(&operation);
             let shown: Vec<Vec<String>> = exp.commands.iter().map(|c| c.args.clone()).collect();
-            assert_eq!(shown, expected, "explanation drifted for {:?}", operation.kind);
+            assert_eq!(
+                shown, expected,
+                "explanation drifted for {:?}",
+                operation.kind
+            );
         }
     }
 }

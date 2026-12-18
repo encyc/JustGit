@@ -26,17 +26,15 @@ export interface OverviewBand {
  */
 export function buildOverviewBands(
   rows: OverviewRowMeasure[],
-  contentHeight: number
+  contentHeight: number,
 ): OverviewBand[] {
   if (contentHeight <= 0) return [];
   const bands: OverviewBand[] = [];
-  let group: { top: number; bottom: number; add: boolean; del: boolean } | null =
-    null;
+  let group: { top: number; bottom: number; add: boolean; del: boolean } | null = null;
 
   const flush = () => {
     if (!group) return;
-    const type: OverviewMarkerType =
-      group.add && group.del ? "change" : group.add ? "add" : "del";
+    const type: OverviewMarkerType = group.add && group.del ? "change" : group.add ? "add" : "del";
     bands.push({
       topPct: (group.top / contentHeight) * 100,
       heightPct: ((group.bottom - group.top) / contentHeight) * 100,
@@ -75,7 +73,7 @@ export function buildOverviewBands(
 export function visibleLineRange(
   rows: OverviewRowMeasure[],
   scrollTop: number,
-  clientHeight: number
+  clientHeight: number,
 ): { start: number; end: number } | null {
   let start: number | null = null;
   let end: number | null = null;

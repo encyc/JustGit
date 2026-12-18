@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -32,7 +25,6 @@ import { ResizableRail, usePaneWidth } from "./ResizableRail";
 import { useDiffOverview } from "./useDiffOverview";
 import { useScrollSync } from "./useScrollSync";
 
-
 export function DiffViewer() {
   const {
     selectedFile,
@@ -50,12 +42,8 @@ export function DiffViewer() {
   const [rawDiff, setRawDiff] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"inline" | "split">(
-    settings.global.diffViewMode
-  );
-  const [fullFile, setFullFile] = useState(
-    settings.global.diffScope === "full"
-  );
+  const [viewMode, setViewMode] = useState<"inline" | "split">(settings.global.diffViewMode);
+  const [fullFile, setFullFile] = useState(settings.global.diffScope === "full");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [wipSide, setWipSide] = useState<"unstaged" | "staged">("unstaged");
   const [diffRevision, setDiffRevision] = useState(0);
@@ -73,27 +61,22 @@ export function DiffViewer() {
 
   const wipEntry =
     selectedFile?.source === "wip"
-      ? snapshot?.activeStatus.files.find((f) => f.path === selectedFile.path) ?? null
+      ? (snapshot?.activeStatus.files.find((f) => f.path === selectedFile.path) ?? null)
       : null;
-  const hasStaged =
-    !!wipEntry && wipEntry.indexStatus !== "." && wipEntry.indexStatus !== "?";
+  const hasStaged = !!wipEntry && wipEntry.indexStatus !== "." && wipEntry.indexStatus !== "?";
   const hasUnstaged =
     !!wipEntry && wipEntry.worktreeStatus !== "." && wipEntry.worktreeStatus !== "?";
-  const isUntracked =
-    !!wipEntry && (wipEntry.untracked || wipEntry.worktreeStatus === "?");
+  const isUntracked = !!wipEntry && (wipEntry.untracked || wipEntry.worktreeStatus === "?");
   const showingStaged =
     selectedFile?.source === "wip" &&
-    (hasStaged && hasUnstaged
-      ? wipSide === "staged"
-      : isStagedOnly(snapshot, selectedFile.path));
-  const canHunkAction =
-    selectedFile?.source === "wip" && !isUntracked && !!wipEntry;
+    (hasStaged && hasUnstaged ? wipSide === "staged" : isStagedOnly(snapshot, selectedFile.path));
+  const canHunkAction = selectedFile?.source === "wip" && !isUntracked && !!wipEntry;
 
   useEffect(() => {
     setWipSide(
       selectedFile?.source === "wip" && isStagedOnly(snapshot, selectedFile.path)
         ? "staged"
-        : "unstaged"
+        : "unstaged",
     );
     // Reset side preference when switching to another file.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -117,7 +100,7 @@ export function DiffViewer() {
       {
         staged: showingStaged,
         fullContext: fullFile,
-      }
+      },
     );
 
     void request
@@ -159,20 +142,14 @@ export function DiffViewer() {
     visibleLines,
     updateScrollMetrics,
     jumpToRatio: handleOverviewJump,
-  } = useDiffOverview(scrollRef, contentRef, [
-    rawDiff,
-    viewMode,
-    fullFile,
-    loading,
-    previewOpen,
-  ]);
+  } = useDiffOverview(scrollRef, contentRef, [rawDiff, viewMode, fullFile, loading, previewOpen]);
 
   // The diff and its preview scroll together: whichever moves brings the other
   // to the same source line.
   useScrollSync(
     { scroll: scrollRef, content: contentRef },
     { scroll: previewScrollRef, content: previewContentRef },
-    [previewOpen, selectedPath, rawDiff, viewMode, fullFile]
+    [previewOpen, selectedPath, rawDiff, viewMode, fullFile],
   );
 
   /** Content-space top (px from the start of the scrolled content) of each hunk. */
@@ -183,7 +160,7 @@ export function DiffViewer() {
     const scrollRect = scroll.getBoundingClientRect();
     return Array.from(
       content.querySelectorAll<HTMLElement>("[data-diff-hunk]"),
-      (el) => el.getBoundingClientRect().top - scrollRect.top + scroll.scrollTop
+      (el) => el.getBoundingClientRect().top - scrollRect.top + scroll.scrollTop,
     );
   }, []);
 
@@ -199,11 +176,11 @@ export function DiffViewer() {
         rect.top - scrollRect.top + scroll.scrollTop,
         rect.height,
         scroll.clientHeight,
-        scroll.scrollHeight
+        scroll.scrollHeight,
       );
       updateScrollMetrics();
     },
-    [updateScrollMetrics]
+    [updateScrollMetrics],
   );
 
   const syncActiveHunk = useCallback(() => {
@@ -211,12 +188,7 @@ export function DiffViewer() {
     if (!scroll) return;
     const tops = measureHunkTops();
     if (tops.length === 0) return;
-    const index = activeHunkAt(
-      tops,
-      scroll.scrollTop,
-      scroll.clientHeight,
-      scroll.scrollHeight
-    );
+    const index = activeHunkAt(tops, scroll.scrollTop, scroll.clientHeight, scroll.scrollHeight);
     if (index !== activeHunkRef.current) {
       activeHunkRef.current = index;
       setActiveHunk(index);
@@ -231,7 +203,7 @@ export function DiffViewer() {
       setActiveHunk(target);
       centerHunk(target);
     },
-    [centerHunk, changeCount]
+    [centerHunk, changeCount],
   );
 
   // A newly opened diff starts with its first change in the middle of the
@@ -239,16 +211,13 @@ export function DiffViewer() {
   // the reader was on centred.
   useLayoutEffect(() => {
     if (loading || error || changeCount === 0) return;
-    const hash =
-      selectedFile?.source === "commit" ? selectedFile.hash : "";
+    const hash = selectedFile?.source === "commit" ? selectedFile.hash : "";
     const key = `${selectedFile?.source ?? ""}\u0000${hash}\u0000${
       selectedPath ?? ""
     }\u0000${fullFile ? "full" : "diff"}\u0000${rawDiff}`;
     const fresh = centeredFor.current !== key;
     centeredFor.current = key;
-    const target = fresh
-      ? 0
-      : Math.min(activeHunkRef.current, changeCount - 1);
+    const target = fresh ? 0 : Math.min(activeHunkRef.current, changeCount - 1);
     activeHunkRef.current = target;
     setActiveHunk(target);
     centerHunk(target);
@@ -292,7 +261,7 @@ export function DiffViewer() {
         setBusyHunk(null);
       }
     },
-    [selectedFile, busyHunk, repoPath, activeWorktreePath, parsed, refreshRepo, errorText]
+    [selectedFile, busyHunk, repoPath, activeWorktreePath, parsed, refreshRepo, errorText],
   );
 
   const renderChangeActions = useCallback(
@@ -358,7 +327,7 @@ export function DiffViewer() {
         </div>
       );
     },
-    [canHunkAction, busyHunk, showingStaged, handleHunkPatch, t]
+    [canHunkAction, busyHunk, showingStaged, handleHunkPatch, t],
   );
 
   const pathSegments = selectedPath
@@ -366,17 +335,12 @@ export function DiffViewer() {
     : [];
 
   return (
-    <section
-      data-testid="diff-viewer"
-      className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas"
-    >
+    <section data-testid="diff-viewer" className="flex-1 min-w-0 min-h-0 flex flex-col bg-canvas">
       <div className="h-[38px] px-3 border-b border-subtle/70 bg-canvas flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-0.5 text-[11px] text-ink-muted min-w-0">
           {selectedFile ? (
             <>
-              <span className="truncate max-w-[180px]">
-                {baseName(repoPath)}
-              </span>
+              <span className="truncate max-w-[180px]">{baseName(repoPath)}</span>
               {selectedFile.source === "commit" && (
                 <>
                   <ChevronRight className="w-3 h-3 shrink-0 text-ink-dim" />
@@ -398,9 +362,7 @@ export function DiffViewer() {
                   <ChevronRight className="w-3 h-3 shrink-0 text-ink-dim" />
                   <span
                     className={`truncate ${
-                      i === pathSegments.length - 1
-                        ? "text-ink"
-                        : "text-ink-muted"
+                      i === pathSegments.length - 1 ? "text-ink" : "text-ink-muted"
                     }`}
                   >
                     {segment}
@@ -549,41 +511,37 @@ export function DiffViewer() {
 
       <div className="flex-1 min-h-0 min-w-0 flex">
         <div className="flex-1 min-w-0 min-h-0 flex">
-        <div
-          ref={scrollRef}
-          onScroll={handleScroll}
-          data-testid="diff-scroll-container"
-          className="flex-1 min-w-0 min-h-0 overflow-auto bg-canvas"
-        >
-        {!selectedFile ? (
-          <div className="h-full flex flex-col items-center justify-center gap-2 text-ink-dim">
-            <FileDiff className="w-9 h-9 opacity-50" />
-            <span className="text-[13px]">{t("diff.selectFile")}</span>
-            <span className="text-[11px]">{t("editor.welcome")}</span>
+          <div
+            ref={scrollRef}
+            onScroll={handleScroll}
+            data-testid="diff-scroll-container"
+            className="flex-1 min-w-0 min-h-0 overflow-auto bg-canvas"
+          >
+            {!selectedFile ? (
+              <div className="h-full flex flex-col items-center justify-center gap-2 text-ink-dim">
+                <FileDiff className="w-9 h-9 opacity-50" />
+                <span className="text-[13px]">{t("diff.selectFile")}</span>
+                <span className="text-[11px]">{t("editor.welcome")}</span>
+              </div>
+            ) : loading ? (
+              <div className="p-4 text-xs text-ink-dim">{t("diff.loading")}</div>
+            ) : error ? (
+              <div className="p-4 text-xs text-danger">{error}</div>
+            ) : parsed.isBinary ? (
+              <div className="p-4 text-xs text-ink-dim">{t("diff.binary")}</div>
+            ) : parsed.hunks.length === 0 ? (
+              <div className="p-4 text-xs text-ink-dim">{t("diff.empty")}</div>
+            ) : (
+              <DiffContent
+                parsed={parsed}
+                viewMode={viewMode}
+                contentRef={contentRef}
+                language={languageForPath(selectedPath)}
+                renderChangeActions={canHunkAction ? renderChangeActions : undefined}
+              />
+            )}
           </div>
-        ) : loading ? (
-          <div className="p-4 text-xs text-ink-dim">{t("diff.loading")}</div>
-        ) : error ? (
-          <div className="p-4 text-xs text-danger">{error}</div>
-        ) : parsed.isBinary ? (
-          <div className="p-4 text-xs text-ink-dim">{t("diff.binary")}</div>
-        ) : parsed.hunks.length === 0 ? (
-          <div className="p-4 text-xs text-ink-dim">{t("diff.empty")}</div>
-        ) : (
-          <DiffContent
-            parsed={parsed}
-            viewMode={viewMode}
-            contentRef={contentRef}
-            language={languageForPath(selectedPath)}
-            renderChangeActions={canHunkAction ? renderChangeActions : undefined}
-          />
-        )}
-        </div>
-        {selectedFile &&
-          !loading &&
-          !error &&
-          !parsed.isBinary &&
-          parsed.hunks.length > 0 && (
+          {selectedFile && !loading && !error && !parsed.isBinary && parsed.hunks.length > 0 && (
             <DiffOverviewBar
               markers={overviewBands}
               scrollTop={scrollMetrics.scrollTop}

@@ -145,9 +145,7 @@ export function PrThreadBlock({
     <div
       data-testid="pr-thread"
       className={`mx-3 my-1 rounded border px-2 py-1.5 space-y-1 text-[11px] ${
-        thread.isResolved
-          ? "border-subtle bg-surface/40 opacity-70"
-          : "border-warn/40 bg-warn/5"
+        thread.isResolved ? "border-subtle bg-surface/40 opacity-70" : "border-warn/40 bg-warn/5"
       }`}
     >
       {thread.comments.map((comment) => (
@@ -171,9 +169,7 @@ export function PrThreadBlock({
           onClick={() => void toggleResolve()}
           className={btnClass}
         >
-          {thread.isResolved
-            ? t("github.thread.unresolve")
-            : t("github.thread.resolve")}
+          {thread.isResolved ? t("github.thread.unresolve") : t("github.thread.resolve")}
         </button>
       </div>
       {replyOpen && (

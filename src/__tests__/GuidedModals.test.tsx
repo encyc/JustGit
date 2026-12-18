@@ -39,13 +39,9 @@ vi.mock("../api/tauri", () => ({
   saveSettings: vi.fn(),
 }));
 
-function makeSnapshot(overrides?: {
-  branch?: string;
-  checkedOutIn?: string | null;
-}): RepoSnapshot {
+function makeSnapshot(overrides?: { branch?: string; checkedOutIn?: string | null }): RepoSnapshot {
   const branch = overrides?.branch ?? "master";
-  const checkedOutIn =
-    overrides?.checkedOutIn === undefined ? "/repo" : overrides.checkedOutIn;
+  const checkedOutIn = overrides?.checkedOutIn === undefined ? "/repo" : overrides.checkedOutIn;
   return {
     repoPath: "/repo",
     commonDir: "/repo/.git",
@@ -86,7 +82,10 @@ const readySimulation = {
       diffSummary: [],
       explanation: {
         title: { code: "cli.merge.noff.title", params: { source: "feat/x", target: "master" } },
-        consequence: { code: "cli.merge.noff.consequence", params: { source: "feat/x", target: "master" } },
+        consequence: {
+          code: "cli.merge.noff.consequence",
+          params: { source: "feat/x", target: "master" },
+        },
         reversibility: "safe" as const,
         commands: [],
       },
@@ -100,9 +99,7 @@ const readySimulation = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
-  vi.mocked(tauriApi.applyPlan).mockResolvedValue(
-    planOutcome(makeSnapshot(), { sessionId: "s" })
-  );
+  vi.mocked(tauriApi.applyPlan).mockResolvedValue(planOutcome(makeSnapshot(), { sessionId: "s" }));
   vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(makeSnapshot());
   vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
   useJustGitStore.setState({
@@ -136,10 +133,9 @@ describe("MergeModal", () => {
     const applyBtn = screen.getByRole("button", { name: "立即 Apply" });
     expect(applyBtn).toBeDisabled();
 
-    fireEvent.change(
-      screen.getByPlaceholderText("填写 Squash 合并后的单一提交说明..."),
-      { target: { value: "feat: squash feat/x" } }
-    );
+    fireEvent.change(screen.getByPlaceholderText("填写 Squash 合并后的单一提交说明..."), {
+      target: { value: "feat: squash feat/x" },
+    });
     expect(applyBtn).toBeEnabled();
     fireEvent.click(applyBtn);
 
@@ -154,7 +150,7 @@ describe("MergeModal", () => {
             squashMessage: "feat: squash feat/x",
           }),
         }),
-      ])
+      ]),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
@@ -177,8 +173,8 @@ describe("MergeModal", () => {
               strategy: "noFf",
             }),
           }),
-        ])
-      )
+        ]),
+      ),
     );
     await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -193,9 +189,7 @@ describe("MergeModal", () => {
     const onClose = vi.fn();
     render(<MergeModal isOpen={true} onClose={onClose} />);
 
-    expect(
-      screen.getByText(/尚未在任何 Worktree 中检出/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/尚未在任何 Worktree 中检出/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "前置切分支步骤" }));
     await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalled());
     const ops = vi.mocked(tauriApi.simulatePlan).mock.calls[0][1];
@@ -222,7 +216,7 @@ describe("MergeModal", () => {
             targetBranch: "master",
           }),
         }),
-      ])
+      ]),
     );
   });
 });
@@ -250,8 +244,8 @@ describe("BranchCreateModal", () => {
               startPoint: "master",
             },
           }),
-        ])
-      )
+        ]),
+      ),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
@@ -263,9 +257,7 @@ describe("WorktreeAddModal", () => {
     render(<WorktreeAddModal isOpen={true} onClose={onClose} />);
 
     const pathInput = screen.getByPlaceholderText("Worktree 目录路径");
-    await waitFor(() =>
-      expect(pathInput).toHaveValue("/repo/.worktrees/new-branch")
-    );
+    await waitFor(() => expect(pathInput).toHaveValue("/repo/.worktrees/new-branch"));
     fireEvent.change(screen.getByPlaceholderText("分支名称，例如: feat/agent-1"), {
       target: { value: "feat/agent-1" },
     });
@@ -285,8 +277,8 @@ describe("WorktreeAddModal", () => {
               startPoint: "HEAD",
             },
           }),
-        ])
-      )
+        ]),
+      ),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
@@ -317,20 +309,14 @@ describe("WorktreeAddModal", () => {
 describe("ResetModal", () => {
   it("defaults to mixed, switches modes with hints, and applies the reset", async () => {
     const onClose = vi.fn();
-    render(
-      <ResetModal isOpen={true} onClose={onClose} initialTarget="aaa1111" />
-    );
+    render(<ResetModal isOpen={true} onClose={onClose} initialTarget="aaa1111" />);
 
     expect(screen.getByText(/master/)).toBeInTheDocument();
     expect(screen.getByText(/aaa1111/)).toBeInTheDocument();
-    expect(screen.getByTestId("reset-mode-mixed").className).toContain(
-      "border-preview"
-    );
+    expect(screen.getByTestId("reset-mode-mixed").className).toContain("border-preview");
     // picking hard surfaces the dirty-worktree warning
     fireEvent.click(screen.getByTestId("reset-mode-hard"));
-    expect(
-      screen.getByText(/--hard 要求工作区干净/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/--hard 要求工作区干净/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
     await waitFor(() =>
@@ -342,7 +328,7 @@ describe("ResetModal", () => {
             mode: "hard",
           },
         }),
-      ])
+      ]),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
@@ -356,7 +342,7 @@ describe("ResetModal", () => {
       "/repo",
       fingerprint,
       [expect.objectContaining({ kind: { type: "reset", target: "bbb2222", mode: "mixed" } })],
-      "/repo"
+      "/repo",
     );
   });
 
@@ -391,7 +377,7 @@ describe("TagModal", () => {
             message: "release",
           },
         }),
-      ])
+      ]),
     );
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
