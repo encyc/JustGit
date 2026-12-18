@@ -19,7 +19,7 @@ import {
   useContextMenu,
   type ContextMenuItem,
 } from "./ContextMenu";
-import type { OperationKind, PullMode, StashEntry } from "../types/git";
+import type { OperationKind, StashEntry } from "../types/git";
 
 export function RemoteStashPanel({
   onOpenBranchCreate,
@@ -45,9 +45,9 @@ export function RemoteStashPanel({
   );
   const [prune, setPrune] = useState(settings.global.fetchPrune);
   const [fetchTags, setFetchTags] = useState(false);
-  const [pullMode, setPullMode] = useState<PullMode>(
-    settings.global.pullMode
-  );
+  // The pull strategy comes from Settings → Git; the panel no longer
+  // overrides it per use.
+  const pullMode = settings.global.pullMode;
   /** The remote branch queued for deletion, confirmed first. */
   const [confirmRemoteDelete, setConfirmRemoteDelete] = useState<{
     remote: string;
@@ -78,10 +78,6 @@ export function RemoteStashPanel({
       setRemote(remotes[0]);
     }
   }, [remotes, remote]);
-
-  useEffect(() => {
-    setPullMode(settings.global.pullMode);
-  }, [settings.global.pullMode]);
 
   const [busyOp, setBusyOp] = useState<string | null>(null);
 
@@ -207,6 +203,21 @@ export function RemoteStashPanel({
               </button>
               <button
                 type="button"
+                disabled={!canSync || busyOp !== null}
+                aria-busy={busyOp === "pull"}
+                title={t("sidebar.pullTitle")}
+                onClick={() => void run({ type: "pull", remote, mode: pullMode })}
+                className={`${btn} flex-1 justify-center`}
+              >
+                {busyOp === "pull" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                {t("sidebar.pull")}
+              </button>
+              <button
+                type="button"
                 disabled={!canSync || !currentBranch || busyOp !== null}
                 aria-busy={busyOp === "push"}
                 title={t("sidebar.pushTitle")}
@@ -228,37 +239,6 @@ export function RemoteStashPanel({
                 )}
                 {t("sidebar.push")}
               </button>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                disabled={!canSync || busyOp !== null}
-                aria-busy={busyOp === "pull"}
-                title={t("sidebar.pullTitle")}
-                onClick={() => void run({ type: "pull", remote, mode: pullMode })}
-                className={btn}
-              >
-                {busyOp === "pull" ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
-                ) : (
-                  <Download className="w-3.5 h-3.5" />
-                )}
-                {t("sidebar.pull")}
-              </button>
-              <select
-                value={pullMode}
-                onChange={(e) => setPullMode(e.target.value as PullMode)}
-                title={t("settings.git.pullModeHint")}
-                data-testid="pull-mode-select"
-                aria-label={t("settings.git.pullMode")}
-                className="flex-1 min-w-0 h-[28px] rounded-[6px] bg-canvas border border-subtle px-1 text-[11px] text-ink outline-none focus:border-lane-0 cursor-pointer"
-              >
-                {(["merge", "ffOnly", "rebase"] as const).map((m) => (
-                  <option key={m} value={m}>
-                    {t(`settings.git.pullMode.${m}`)}
-                  </option>
-                ))}
-              </select>
             </div>
           </>
         )}

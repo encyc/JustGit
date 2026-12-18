@@ -163,44 +163,30 @@ describe("RemoteStashPanel", () => {
     );
   });
 
-  it("sends the ff-only flag on pull and toggles it locally", async () => {
+  it("sends the pull strategy from settings on pull", async () => {
     vi.mocked(tauriApi.simulatePlan).mockResolvedValue({
       fingerprint: { branchHeads: {}, worktreeStatuses: {} },
       steps: [],
       virtualCommits: [],
       virtualRefs: {},
-      canApply: true,
+      canApply: false,
+    });
+    useJustGitStore.setState({
+      settings: {
+        ...DEFAULT_SETTINGS,
+        global: { ...DEFAULT_SETTINGS.global, pullMode: "ffOnly" },
+      },
     });
     render(<RemoteStashPanel />);
 
-    // defaults to merge
-    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
     await waitFor(() =>
-      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
-        "/repo",
-        [expect.objectContaining({ kind: expect.objectContaining({ type: "pull", mode: "merge" }) })]
-      )
+      expect(screen.getByRole("button", { name: "Pull" })).toBeEnabled()
     );
-
-    fireEvent.change(screen.getByTestId("pull-mode-select"), {
-      target: { value: "ffOnly" },
-    });
     fireEvent.click(screen.getByRole("button", { name: "Pull" }));
     await waitFor(() =>
       expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
         "/repo",
         [expect.objectContaining({ kind: expect.objectContaining({ type: "pull", mode: "ffOnly" }) })]
-      )
-    );
-
-    fireEvent.change(screen.getByTestId("pull-mode-select"), {
-      target: { value: "rebase" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
-    await waitFor(() =>
-      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
-        "/repo",
-        [expect.objectContaining({ kind: expect.objectContaining({ type: "pull", mode: "rebase" }) })]
       )
     );
   });
