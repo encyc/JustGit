@@ -560,6 +560,41 @@ impl PlanExecutor {
         Ok(())
     }
 
+    /// Only a journal whose completed steps all have exact, one-for-one undo
+    /// records can be compared with the pre-plan fingerprint. Several operations
+    /// deliberately have no undo (stage, tag delete, remote delete...) or are
+    /// partial (commit's mixed reset keeps worktree edits but not the index;
+    /// worktree add cannot drop a branch it created). Treating those ordinary
+    /// rollbacks as a crash mismatch would leave every such session stuck in
+    /// Recovery with no API to acknowledge or clear it.
+    fn rollback_fingerprint_is_verifiable(journal: &ExecutionJournal) -> bool {
+        let completed_steps = match journal.state {
+            ExecutionState::Completed => journal.operations.len(),
+            ExecutionState::Executing
+            | ExecutionState::ConflictPaused
+            | ExecutionState::Failed
+            | ExecutionState::Recovery => {
+                journal.pending_step_index.unwrap_or(journal.current_index)
+            }
+            ExecutionState::Aborted | ExecutionState::Idle => return false,
+        };
+        if journal.undo_records.len() != completed_steps {
+            return false;
+        }
+        journal.undo_records.iter().all(|record| match record.kind {
+            UndoKind::Commit
+            | UndoKind::BranchDelete
+            | UndoKind::RemoteBranchDelete
+            | UndoKind::TagDelete
+            | UndoKind::TagPush
+            | UndoKind::WorktreePrune
+            | UndoKind::StashClear
+            | UndoKind::RemoteDelete => false,
+            UndoKind::WorktreeAdd => record.created_branch.is_none(),
+            _ => true,
+        })
+    }
+
     pub async fn rollback_whole_plan(
         &self,
         repo_path: &Path,
@@ -1010,17 +1045,19 @@ impl PlanExecutor {
             journal.save(&self.journal_dir)?;
         }
 
-        if let Some(expected) = journal.initial_fingerprint.clone() {
-            let actual =
-                SimulationEngine::new(self.adapter.clone()).compute_fingerprint(repo_path)?;
-            if actual != expected {
-                journal.state = ExecutionState::Recovery;
-                journal.error_message = Some(msg("exec.error.checkpointMismatch"));
-                journal.error_detail = journal
-                    .pending_step_index
-                    .map(|index| format!("unrecorded effect at step {}", index + 1));
-                journal.save(&self.journal_dir)?;
-                return Ok(self.snapshot(&journal, vec![]));
+        if Self::rollback_fingerprint_is_verifiable(&journal) {
+            if let Some(expected) = journal.initial_fingerprint.clone() {
+                let actual =
+                    SimulationEngine::new(self.adapter.clone()).compute_fingerprint(repo_path)?;
+                if actual != expected {
+                    journal.state = ExecutionState::Recovery;
+                    journal.error_message = Some(msg("exec.error.checkpointMismatch"));
+                    journal.error_detail = journal
+                        .pending_step_index
+                        .map(|index| format!("unrecorded effect at step {}", index + 1));
+                    journal.save(&self.journal_dir)?;
+                    return Ok(self.snapshot(&journal, vec![]));
+                }
             }
         }
 
@@ -6470,5 +6507,128 @@ mod tests {
             .unwrap()
             .iter()
             .any(|branch| branch.name == "unrecorded-crash-effect"));
+    }
+
+    #[tokio::test]
+    async fn completed_non_undoable_operations_do_not_turn_rollback_into_recovery() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        adapter.run(&dir, &["branch", "feature"], &[]).unwrap();
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "delete".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::BranchDelete {
+                        branch: "feature".into(),
+                        force: true,
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+
+        let rolled = executor.rollback_whole_plan(&dir).await.unwrap();
+
+        assert_eq!(rolled.state, ExecutionState::Aborted);
+    }
+
+    #[tokio::test]
+    async fn completed_stage_only_plan_still_rolls_back_to_aborted() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, _adapter, executor, sim) = fixture_repo(&tmp);
+        std::fs::write(dir.join("a.txt"), "changed\n").unwrap();
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "stage".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Stage {
+                        files: vec!["a.txt".into()],
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+
+        let rolled = executor.rollback_whole_plan(&dir).await.unwrap();
+
+        assert_eq!(rolled.state, ExecutionState::Aborted);
+    }
+
+    #[tokio::test]
+    async fn completed_commit_with_pre_staged_changes_still_rolls_back_to_aborted() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        std::fs::write(dir.join("a.txt"), "staged\n").unwrap();
+        adapter.run(&dir, &["add", "a.txt"], &[]).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "commit".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::Commit {
+                        files: vec!["b.txt".into()],
+                        message: "add b".into(),
+                        amend: false,
+                        allow_empty: false,
+                        sign: false,
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+
+        let rolled = executor.rollback_whole_plan(&dir).await.unwrap();
+
+        assert_eq!(rolled.state, ExecutionState::Aborted);
+    }
+
+    #[tokio::test]
+    async fn completed_worktree_add_that_created_a_branch_still_rolls_back_to_aborted() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        let wt = tmp.path().join("feature-wt");
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "worktree".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::WorktreeAdd {
+                        path: wt.clone(),
+                        branch: "feature-wt".into(),
+                        create_branch: true,
+                        start_point: Some("main".into()),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+
+        let rolled = executor.rollback_whole_plan(&dir).await.unwrap();
+
+        assert_eq!(rolled.state, ExecutionState::Aborted);
+        assert!(adapter
+            .list_branches(&dir)
+            .unwrap()
+            .iter()
+            .any(|branch| branch.name == "feature-wt"));
     }
 }

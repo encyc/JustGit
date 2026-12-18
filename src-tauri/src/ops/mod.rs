@@ -47,10 +47,22 @@ pub fn squash_commit_message(source_branch: &str, squash_message: Option<&str>) 
 /// Branch and remote names travel as git arguments, so nothing git could read
 /// as an option or a range may pass through.
 pub fn ensure_ref_name(name: &str) -> Result<(), GitError> {
+    let invalid_char = name.chars().any(|c| {
+        c.is_whitespace() || c.is_control() || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+    });
+    let invalid_component = name
+        .split('/')
+        .any(|component| component.is_empty() || component.starts_with('.'));
     let ok = !name.is_empty()
         && !name.starts_with('-')
+        && !name.starts_with('+')
         && !name.contains("..")
-        && !name.chars().any(|c| c.is_whitespace() || c.is_control());
+        && !name.contains("@{")
+        && name != "@"
+        && !name.ends_with('.')
+        && !name.ends_with(".lock")
+        && !invalid_char
+        && !invalid_component;
     if ok {
         Ok(())
     } else {
@@ -677,6 +689,33 @@ mod tests {
             files: vec!["../outside".into()],
         }))
         .is_err());
+        assert!(validate(&op(OperationKind::Push {
+            remote: "origin".into(),
+            branch: "+main".into(),
+            set_upstream: false,
+        }))
+        .is_err());
+        for bad in [
+            ":main",
+            "main:other",
+            "*",
+            "main?",
+            "main[0]",
+            "main\\x",
+            "main~1",
+            "main^",
+            "main@{1}",
+            "main.lock",
+            "foo/.bar",
+            "foo//bar",
+            "foo/",
+            "foo.",
+        ] {
+            assert!(ensure_ref_name(bad).is_err(), "{bad} should be rejected");
+        }
+        for good in ["feat/x", "release-1.2", "main", "topic/sub", "foo+bar"] {
+            assert!(ensure_ref_name(good).is_ok(), "{good} should be allowed");
+        }
         assert!(validate(&op(OperationKind::BranchCreate {
             name: "feat/x".into(),
             start_point: "main".into(),
