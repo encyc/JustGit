@@ -8,6 +8,8 @@ export interface DiffContentProps {
   viewMode: "inline" | "split";
   contentRef?: Ref<HTMLDivElement>;
   renderAfterLine?: (line: DiffLine, side: "left" | "right") => ReactNode;
+  /** Optional per-line action rendered in the row's left gutter, revealed on hover. */
+  renderLineAction?: (line: DiffLine, side: "left" | "right") => ReactNode;
   /** Optional action bar rendered immediately above each contiguous change block. */
   renderChangeActions?: (changeIndex: number) => ReactNode;
   /** highlight.js language of the file, or null to render plain text. */
@@ -60,6 +62,7 @@ export function DiffContent({
   contentRef,
   renderAfterLine,
   renderChangeActions,
+  renderLineAction,
   language = null,
 }: DiffContentProps) {
   const { t } = useI18n();
@@ -103,8 +106,13 @@ export function DiffContent({
                       data-kind={line.type === "add" || line.type === "del" ? line.type : undefined}
                       data-line={line.newLine ?? undefined}
                       data-source-line={line.newLine ?? undefined}
-                      className={`flex items-start ${lineClass(line.type)}`}
+                      className={`group flex items-start ${lineClass(line.type)}`}
                     >
+                      {renderLineAction && (
+                        <span className="w-[16px] h-[20px] shrink-0 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                          {renderLineAction(line, "right")}
+                        </span>
+                      )}
                       <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
                         {line.oldLine ?? ""}
                       </span>
@@ -181,7 +189,7 @@ export function DiffContent({
                     data-kind={rowKind}
                     data-line={row.right?.newLine ?? row.left?.newLine ?? undefined}
                     data-source-line={row.right?.newLine ?? row.left?.newLine ?? undefined}
-                    className="flex items-stretch border-b border-subtle/20"
+                    className="group flex items-stretch border-b border-subtle/20"
                   >
                     {[row.left, row.right].map((cell, side) => (
                       <div
@@ -192,6 +200,11 @@ export function DiffContent({
                       >
                         {cell ? (
                           <>
+                            {renderLineAction && (
+                              <span className="w-[16px] h-[20px] shrink-0 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                {renderLineAction(cell, side === 1 ? "right" : "left")}
+                              </span>
+                            )}
                             <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
                               {cell.type === "add" ? (cell.newLine ?? "") : (cell.oldLine ?? "")}
                             </span>

@@ -109,6 +109,31 @@ describe("PrFilesPane", () => {
   });
 });
 
+describe("PrFilesPane inline comment trigger", () => {
+  it("keeps the add-comment trigger inside the diff row and opens the composer", () => {
+    usePrStore.setState({
+      activePrTab: 12,
+      detail: prDetail({
+        number: 12,
+        files: [{ path: "a.ts", additions: 1, deletions: 1 }],
+      }),
+      diffText: "diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n-const b = 2;\n+const b = 3;\n",
+    });
+    render(<PrFilesPane worktreePath="/repo" />);
+
+    const triggers = screen.getAllByTestId("pr-add-comment");
+    expect(triggers.length).toBe(2);
+    for (const trigger of triggers) {
+      expect(trigger.closest('[data-testid="diff-line"]')).not.toBeNull();
+    }
+
+    fireEvent.click(triggers[1]);
+    expect(screen.getByTestId("pr-inline-comment")).toBeInTheDocument();
+    // The open composer replaces its own trigger instead of adding another row.
+    expect(screen.getAllByTestId("pr-add-comment").length).toBe(1);
+  });
+});
+
 describe("PrFilesPane minimap", () => {
   it("renders the diff overview bar beside the PR file diff", () => {
     usePrStore.setState({
