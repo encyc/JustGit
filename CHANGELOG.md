@@ -24,6 +24,41 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### Security
+
+- Conflict-file reads and resolutions no longer follow symlinks outside the
+  worktree, and direct Git file edits now share the operation executor's
+  per-repository write lock. Operation inputs are validated before execution,
+  including option-like refs, path escapes, invalid object ids and Push
+  refspecs, and the unused terminal command was removed.
+
+### Fixed
+
+- File history actions now restore and revert files correctly when the path is
+  absent from the chosen commit (including root commits), and Patch export
+  writes exactly the selected commits with non-colliding names.
+- `pull --rebase` and interactive rebase conflicts now resume the right phase:
+  reword, squash and fixup are applied once after resolution, and an upstream
+  that advanced independently is no longer rejected by interactive-rebase
+  preflight.
+- Interrupted sessions recover more safely: journal writes are atomic, already
+  completed undo records are skipped on retry, and rollback refuses to claim
+  success when an exact checkpoint no longer matches.
+- Stale repository reads can no longer replace newer snapshots, write outcomes
+  or settings; Diff and Blame refresh after repository changes; the watcher
+  coalesces trailing events without dropping the final one; a failed settings
+  load blocks overwriting the file with in-memory defaults.
+
+### Changed
+
+- Removed the remaining dead plan-queue store/actions and obsolete copy; the
+  CLI drawer now shows executed-command history only and README/feature-matrix
+  claims match the actual single-operation preflight flow.
+- Added the frontend/Rust IPC name contract, Biome and rustfmt/clippy gates,
+  release verification, and a Windows Rust test leg.
+
 ## [0.1.15] - 2026-12-18
 
 ### Added
@@ -387,7 +422,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.15...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/encyc/JustGit/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/encyc/JustGit/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/encyc/JustGit/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/encyc/JustGit/compare/v0.1.12...v0.1.13

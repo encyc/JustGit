@@ -21,6 +21,34 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### 安全
+
+- 冲突文件的读取与解决不再跟随 Worktree 外的符号链接；直接修改 Git 的文件
+  操作也会取得与操作执行器相同的仓库写锁。执行前会校验操作参数，包括看起来
+  像选项的引用、路径逃逸、无效对象 ID 与 Push refspec，并移除了未使用的终端
+  命令入口。
+
+### 修复
+
+- 文件历史操作现在能正确恢复或回退「在所选提交中不存在」的文件（包括根提交）；
+  Patch 导出只写出所选提交，且多选文件名不再冲突。
+- `pull --rebase` 与交互式 Rebase 的冲突现在从正确阶段续跑：解决后 reword、
+  squash、fixup 只应用一次；upstream 独立前进时也不会被交互式 Rebase 预检误拒。
+- 中断恢复更可靠：journal 原子写入，重试时跳过已完成 undo，检查点无法精确匹配时
+  回滚不会误报成功。
+- 过期的仓库读取不会再覆盖较新的快照、写入结果或设置；Diff 与 Blame 会在仓库
+  变化后刷新；watcher 合并尾部事件而不丢失最后一次改动；设置加载失败后不再用
+  内存默认值覆盖原设置文件。
+
+### 变更
+
+- 移除残留的计划队列 store / 操作与旧文案；CLI 抽屉只显示已执行命令历史，
+  README 与功能矩阵的说明与实际「单次操作预检」流程一致。
+- 新增前后端 IPC 名称契约、Biome 与 rustfmt/clippy 门禁、发布验证，以及
+  Windows Rust 测试任务。
+
 ## [0.1.15] - 2026-12-18
 
 ### 新增
@@ -312,7 +340,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.15...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/encyc/JustGit/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/encyc/JustGit/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/encyc/JustGit/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/encyc/JustGit/compare/v0.1.12...v0.1.13
