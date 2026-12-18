@@ -202,6 +202,9 @@ interface JustGitState {
   terminalOpen: boolean;
   setTerminalOpen: (open: boolean) => void;
   snapshot: RepoSnapshot | null;
+  /** Monotonic version of the snapshot; hashes of file content are not enough
+   * to tell that an external edit happened without changing HEAD. */
+  repoRevision: number;
   planQueue: GitOperation[];
   simulation: SimulationResult | null;
   simulating: boolean;
@@ -250,6 +253,8 @@ interface JustGitState {
   rollbackWholePlan: () => Promise<void>;
   loadCliLogs: (search?: string) => Promise<void>;
   settingsError: string | null;
+  /** Set when the first getSettings failed; prevents writing partial defaults. */
+  settingsLoadFailed: boolean;
   clearSettingsError: () => void;
   updatePhase: UpdatePhase;
   updateInfo: UpdateInfo | null;
@@ -263,6 +268,8 @@ interface JustGitState {
 }
 
 let simTimer: ReturnType<typeof setTimeout> | null = null;
+let repoContextGeneration = 0;
+let refreshGeneration = 0;
 
 function scheduleSimulation(run: () => Promise<void>) {
   if (simTimer) clearTimeout(simTimer);
@@ -281,6 +288,9 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     outcome: PlanOutcome,
     extra: Partial<JustGitState> = {}
   ) => {
+    // A refresh started before this write must not overwrite its converged
+    // snapshot when its older response arrives.
+    refreshGeneration += 1;
     const openLog =
       get().settings.global.openLogOnApply &&
       outcome.execution.state === "completed";
@@ -295,6 +305,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     set({
       execution: outcome.execution,
       snapshot: outcome.snapshot,
+      repoRevision: get().repoRevision + 1,
       cliLogs: outcome.logs ?? [],
       errorBanner: null,
       cherryPickResult,
@@ -323,6 +334,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     planSidebarOpen: true,
     terminalOpen: false,
     snapshot: null,
+    repoRevision: 0,
     planQueue: [],
     simulation: null,
     simulating: false,
@@ -332,6 +344,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     staleWarning: null,
     errorBanner: null,
     settingsError: null,
+    settingsLoadFailed: false,
     updatePhase: "idle" as UpdatePhase,
     updateInfo: null as UpdateInfo | null,
     updateProgress: null as number | null,
@@ -359,14 +372,22 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
               global: { ...DEFAULT_SETTINGS.global, ...loaded.global },
               projects: loaded.projects ?? {},
             },
+            settingsLoadFailed: false,
+            settingsError: null,
           });
         }
-      } catch {
-        // keep defaults when settings file/SDK is unavailable
+      } catch (e) {
+        // Keep the in-memory defaults for rendering, but do not let a later
+        // partial update overwrite the real settings file with those defaults.
+        set({
+          settingsLoadFailed: true,
+          settingsError: errorText(e),
+        });
       }
     },
 
     updateGlobalSettings: async (patch) => {
+      if (get().settingsLoadFailed) return false;
       const prev = get().settings;
       const next: Settings = {
         ...prev,
@@ -391,6 +412,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     updateProjectSettings: async (projectKey, patch) => {
+      if (get().settingsLoadFailed) return false;
       const prev = get().settings;
       const current = projectSettingsFor(prev, projectKey);
       const next: Settings = {
@@ -416,6 +438,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     resetGlobalSettings: async () => {
+      if (get().settingsLoadFailed) return false;
       const prev = get().settings;
       const next: Settings = {
         ...prev,
@@ -504,11 +527,18 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
 
     setCliLogExpanded: (expanded) => set({ cliLogExpanded: expanded }),
 
-    goHomeProjects: () => set({ activeView: "projects" }),
+    goHomeProjects: () => {
+      repoContextGeneration += 1;
+      refreshGeneration += 1;
+      set({ activeView: "projects" });
+    },
 
     openRepo: async (repoPath: string) => {
+      const request = ++repoContextGeneration;
+      refreshGeneration += 1;
       try {
         const snapshot = await api.openRepository(repoPath);
+        if (request !== repoContextGeneration) return;
         const record: ProjectRecord = {
           path: repoPath,
           name: baseName(repoPath),
@@ -535,8 +565,9 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           diffTabs: [],
           focusedBranch: null,
           planSidebarOpen: true,
-    terminalOpen: false,
+          terminalOpen: false,
           snapshot,
+          repoRevision: get().repoRevision + 1,
           execution: snapshot.recovery,
           planQueue: [],
           simulation: null,
@@ -546,7 +577,9 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         });
         await get().loadCliLogs();
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (request === repoContextGeneration) {
+          set({ errorBanner: errorText(e) });
+        }
       }
     },
 
@@ -559,6 +592,8 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     refreshRepo: async (changedPaths) => {
       const { repoPath, activeWorktreePath, planQueue, snapshot } = get();
       if (!repoPath) return;
+      const context = repoContextGeneration;
+      const request = ++refreshGeneration;
       try {
         // A watcher event that touches only worktree files cannot have moved
         // any ref, so refreshing the active status is enough.
@@ -568,29 +603,49 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           changedPaths.every((p) => !/[\\/]\.git([\\/]|$)/.test(p));
         if (worktreeFilesOnly && snapshot && activeWorktreePath) {
           const activeStatus = await api.getWorktreeStatus(activeWorktreePath);
-          set({ snapshot: { ...snapshot, activeStatus } });
+          if (context !== repoContextGeneration || request !== refreshGeneration) return;
+          set({
+            snapshot: { ...snapshot, activeStatus },
+            repoRevision: get().repoRevision + 1,
+          });
         } else {
           const fresh = await api.getRepoSnapshot(repoPath, activeWorktreePath);
-          set({ snapshot: fresh, execution: fresh.recovery ?? get().execution });
+          if (context !== repoContextGeneration || request !== refreshGeneration) return;
+          set({
+            snapshot: fresh,
+            execution: fresh.recovery ?? get().execution,
+            repoRevision: get().repoRevision + 1,
+          });
         }
         if (planQueue.length > 0) {
           scheduleSimulation(() => get().runSimulation());
         }
         await get().loadCliLogs();
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration && request === refreshGeneration) {
+          set({ errorBanner: errorText(e) });
+        }
       }
     },
 
     setActiveWorktree: async (path: string) => {
       const { repoPath } = get();
+      const context = ++repoContextGeneration;
+      refreshGeneration += 1;
       set({ activeWorktreePath: path, selectedFile: null, diffTabs: [] });
       if (!repoPath) return;
       try {
         const snapshot = await api.getRepoSnapshot(repoPath, path);
-        set({ snapshot, selectedTarget: defaultTargetFor(snapshot) });
+        if (context !== repoContextGeneration) return;
+        set({
+          snapshot,
+          selectedTarget: defaultTargetFor(snapshot),
+          repoRevision: get().repoRevision + 1,
+        });
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) {
+          set({ errorBanner: errorText(e) });
+        }
       }
     },
 
@@ -847,12 +902,14 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
 
     loadCliLogs: async (search) => {
       const { repoPath, settings } = get();
+      const context = repoContextGeneration;
       try {
         const cliLogs = await api.queryCliLogs(
           repoPath,
           search ?? null,
           settings.global.cliLogLimit
         );
+        if (context !== repoContextGeneration || get().repoPath !== repoPath) return;
         set({ cliLogs: cliLogs ?? [] });
       } catch {
         // ignore initial load error

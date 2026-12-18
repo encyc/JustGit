@@ -134,6 +134,7 @@ export function FilePreviewPane({
     selectedFile,
     repoPath,
     activeWorktreePath,
+    repoRevision,
     snapshot,
     settings,
   } = useJustGitStore();
@@ -221,6 +222,7 @@ export function FilePreviewPane({
     selectedFile,
     repoPath,
     activeWorktreePath,
+    repoRevision,
     snapshot?.activeStatus.headOid,
     settings.global.locale,
   ]);

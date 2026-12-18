@@ -137,6 +137,9 @@ describe("useJustGitStore", () => {
       errorBanner: null,
       staleWarning: null,
       toast: null,
+      repoRevision: 0,
+      settingsLoadFailed: false,
+      settingsError: null,
       sidebarOpen: true,
       paneWidths: defaultPaneWidths(),
     });
@@ -633,5 +636,66 @@ describe("useJustGitStore", () => {
     useJustGitStore.getState().removeRecentProject("/a");
     expect(useJustGitStore.getState().recentProjects.map((p) => p.path)).toEqual(["/b"]);
     expect(localStorage.getItem("justgit:recent-projects")).toContain("/b");
+  });
+
+  it("ignores an older refresh response that arrives after a newer one", async () => {
+    const before = makeSnapshot("/repo", true);
+    useJustGitStore.setState({ snapshot: before, repoRevision: 0 });
+    let resolveFirst!: (value: typeof before.activeStatus) => void;
+    let resolveSecond!: (value: typeof before.activeStatus) => void;
+    vi.mocked(tauriApi.getWorktreeStatus)
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (resolveFirst = resolve))
+      )
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (resolveSecond = resolve))
+      );
+    const first = useJustGitStore.getState().refreshRepo(["/repo/src/a.ts"]);
+    const second = useJustGitStore.getState().refreshRepo(["/repo/src/b.ts"]);
+    const newer = { ...before.activeStatus, files: [] };
+    resolveSecond(newer);
+    await second;
+    resolveFirst({ ...before.activeStatus, files: [...before.activeStatus.files] });
+    await first;
+
+    expect(useJustGitStore.getState().snapshot?.activeStatus).toEqual(newer);
+    expect(useJustGitStore.getState().repoRevision).toBeGreaterThan(0);
+  });
+
+  it("an older openRepo response cannot switch the active repository", async () => {
+    let resolveFirst!: (value: RepoSnapshot) => void;
+    vi.mocked(tauriApi.openRepository)
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (resolveFirst = resolve))
+      )
+      .mockResolvedValueOnce(makeSnapshot("/repoB"));
+
+    const first = useJustGitStore.getState().openRepo("/repoA");
+    const second = useJustGitStore.getState().openRepo("/repoB");
+    await second;
+    resolveFirst(makeSnapshot("/repoA"));
+    await first;
+
+    expect(useJustGitStore.getState().repoPath).toBe("/repoB");
+    expect(useJustGitStore.getState().snapshot?.repoPath).toBe("/repoB");
+  });
+
+  it("a failed settings load blocks updates instead of overwriting with defaults", async () => {
+    vi.mocked(tauriApi.getSettings).mockRejectedValue({
+      code: "io_error",
+      detail: "unreadable",
+    });
+    await useJustGitStore.getState().loadSettings();
+    expect(useJustGitStore.getState().settingsLoadFailed).toBe(true);
+    expect(useJustGitStore.getState().settingsError).toContain("unreadable");
+    const before = useJustGitStore.getState().settings.global.theme;
+
+    const ok = await useJustGitStore
+      .getState()
+      .updateGlobalSettings({ theme: before === "dark" ? "light" : "dark" });
+
+    expect(ok).toBe(false);
+    expect(tauriApi.saveSettings).not.toHaveBeenCalled();
+    expect(useJustGitStore.getState().settings.global.theme).toBe(before);
   });
 });
