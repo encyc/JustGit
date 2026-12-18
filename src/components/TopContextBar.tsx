@@ -286,7 +286,7 @@ export function TopContextBar({
               aria-label={t("sidebar.remoteStash")}
               data-testid="remote-popover"
               data-tauri-drag-region="false"
-              className="linear-popover absolute right-0 top-[calc(100%+6px)] z-[90] w-[350px] max-h-[70vh] overflow-y-auto rounded-[10px] p-2.5 select-none"
+              className="linear-popover absolute right-0 top-[calc(100%+6px)] z-[90] w-[380px] max-h-[70vh] overflow-y-auto rounded-[10px] p-2.5 select-none"
             >
               <div className="px-1.5 pb-2 mb-1.5 border-b border-subtle flex items-center gap-1.5 text-[12px] font-medium text-ink">
                 <Cloud className="w-4 h-4 text-lane-5" />

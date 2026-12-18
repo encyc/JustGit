@@ -131,8 +131,8 @@ export function BranchPopover({
         title={currentBranch ?? t("sidebar.detached")}
         onClick={() => setOpen((v) => !v)}
         className={`h-[30px] max-w-[220px] px-2.5 rounded-[7px] flex items-center gap-1.5 text-[12.5px] font-medium transition cursor-pointer border ${open
-            ? "bg-elevated border-strong text-ink"
-            : "bg-elevated/75 border-subtle text-ink hover:bg-elevated hover:border-strong"
+          ? "bg-elevated border-strong text-ink"
+          : "bg-elevated/75 border-subtle text-ink hover:bg-elevated hover:border-strong"
           }`}
       >
         <GitBranch className="w-3.5 h-3.5 shrink-0 text-accent" />
@@ -160,7 +160,7 @@ export function BranchPopover({
           aria-label={t("sidebar.branches")}
           data-testid="branch-popover"
           data-tauri-drag-region="false"
-          className="linear-popover absolute left-0 top-[calc(100%+6px)] z-[90] w-[350px] max-h-[70vh] rounded-[10px] flex flex-col overflow-hidden select-none"
+          className="linear-popover absolute left-0 top-[calc(100%+6px)] z-[90] w-[380px] max-h-[70vh] rounded-[10px] flex flex-col overflow-hidden select-none"
         >
           <div className="p-2.5 border-b border-subtle space-y-2">
             <div className="flex items-center justify-between text-[12px] font-medium text-ink px-0.5">
@@ -375,19 +375,19 @@ export function BranchPopover({
                       : t("sidebar.focusTitle")
                   }
                   className={`group h-[32px] px-2.5 flex items-center justify-between gap-2 rounded-[7px] text-[12px] cursor-pointer border transition ${focused
-                      ? "bg-[var(--sel-bg)] border-[var(--sel-border)] text-[var(--sel-fg)]"
-                      : isCurrent
-                        ? "bg-canvas/85 border-subtle text-ink"
-                        : "border-transparent text-ink-muted hover:bg-canvas/75 hover:text-ink"
+                    ? "bg-[var(--sel-bg)] border-[var(--sel-border)] text-[var(--sel-fg)]"
+                    : isCurrent
+                      ? "bg-canvas/85 border-subtle text-ink"
+                      : "border-transparent text-ink-muted hover:bg-canvas/75 hover:text-ink"
                     }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${isCurrent
-                          ? "bg-lane-0"
-                          : focused
-                            ? "bg-accent"
-                            : "border border-ink-dim/70 bg-transparent"
+                        ? "bg-lane-0"
+                        : focused
+                          ? "bg-accent"
+                          : "border border-ink-dim/70 bg-transparent"
                         }`}
                     />
                     <span className="truncate font-mono text-[12px]">
