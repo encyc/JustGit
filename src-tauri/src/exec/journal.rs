@@ -1,8 +1,10 @@
 use crate::i18n::{deserialize_message_option, deserialize_message_vec, Message};
 use crate::models::{GitOperation, MergeStrategy};
+use crate::sim::RepoFingerprint;
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -169,6 +171,9 @@ pub struct StepUndoRecord {
     /// which the rollback puts back with `stash store`.
     #[serde(default)]
     pub stash_oid: Option<String>,
+    /// This compensation has been applied and journaled; a retry must skip it.
+    #[serde(default)]
+    pub done: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -203,6 +208,17 @@ pub struct ExecutionJournal {
     pub error_detail: Option<String>,
     #[serde(default, deserialize_with = "deserialize_message_vec")]
     pub warnings: Vec<Message>,
+    /// Index and pre-step fingerprint recorded before a step executes. They
+    /// stay set on conflict/failure so rollback can detect an effect that was
+    /// never captured in `undo_records` before a crash.
+    #[serde(default)]
+    pub pending_step_index: Option<usize>,
+    #[serde(default)]
+    pub pending_step_fingerprint: Option<RepoFingerprint>,
+    /// Repository fingerprint immediately before this plan started. A full
+    /// rollback is only successful when the repository is back here.
+    #[serde(default)]
+    pub initial_fingerprint: Option<RepoFingerprint>,
 }
 
 impl ExecutionJournal {
@@ -216,7 +232,13 @@ impl ExecutionJournal {
         std::fs::create_dir_all(journal_dir)?;
         let path = Self::file_path(journal_dir, &self.common_dir);
         let json = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
-        std::fs::write(path, json)
+        let mut temp = tempfile::Builder::new()
+            .prefix(".journal-")
+            .tempfile_in(journal_dir)?;
+        temp.write_all(json.as_bytes())?;
+        temp.as_file().sync_all()?;
+        temp.persist(&path).map_err(|error| error.error)?;
+        Ok(())
     }
 
     pub fn load(journal_dir: &Path, common_dir: &Path) -> Result<Option<Self>, std::io::Error> {
@@ -235,5 +257,77 @@ impl ExecutionJournal {
             std::fs::remove_file(path)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use tempfile::TempDir;
+
+    fn legacy_journal() -> ExecutionJournal {
+        serde_json::from_value(json!({
+            "sessionId": "legacy",
+            "commonDir": "/repo",
+            "state": "completed",
+            "operations": [],
+            "currentIndex": 0,
+            "activeWorktree": null,
+            "activePreHead": null,
+            "activeTargetBranch": null,
+            "activeSquashMessage": null,
+            "activeMergeStrategy": null,
+            "undoRecords": []
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn journal_save_is_atomic_round_trip_and_leaves_no_temp_files() {
+        let tmp = TempDir::new().unwrap();
+        let journal_dir = tmp.path().join("journals");
+        let mut journal = legacy_journal();
+        journal.save(&journal_dir).unwrap();
+        journal.current_index = 1;
+        journal.save(&journal_dir).unwrap();
+
+        let loaded = ExecutionJournal::load(&journal_dir, Path::new("/repo"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(loaded.current_index, 1);
+        assert_eq!(std::fs::read_dir(&journal_dir).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn old_journal_json_defaults_new_progress_fields() {
+        let value = json!({
+            "sessionId": "legacy",
+            "commonDir": "/repo",
+            "state": "completed",
+            "operations": [],
+            "currentIndex": 0,
+            "activeWorktree": null,
+            "activePreHead": null,
+            "activeTargetBranch": null,
+            "activeSquashMessage": null,
+            "activeMergeStrategy": null,
+            "undoRecords": [{
+                "opId": "one",
+                "worktreePath": "/repo",
+                "kind": "branchCreate",
+                "preHead": null,
+                "targetBranch": null,
+                "previousBranch": null,
+                "createdBranch": "old-branch",
+                "createdWorktree": null,
+                "resetMode": null,
+                "stashOid": null
+            }]
+        });
+        let journal: ExecutionJournal = serde_json::from_value(value).unwrap();
+        assert!(!journal.undo_records[0].done);
+        assert_eq!(journal.pending_step_index, None);
+        assert_eq!(journal.pending_step_fingerprint, None);
     }
 }

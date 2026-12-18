@@ -802,6 +802,8 @@ const zhCN = {
     "新建的 Worktree `{{path}}` 存在未提交改动，已保留以防数据丢失。",
   "exec.error.abortConflict": "中止当前冲突失败，请手动检查仓库状态。",
   "exec.error.rollback": "回滚失败，请手动检查仓库状态。",
+  "exec.error.checkpointMismatch":
+    "检测到已中断步骤留下了未记录的仓库变化，回滚未完成；请手动检查仓库状态。",
   legacy: "{{text}}",
   // File actions (stage / unstage / stash / discard)
   "menu.file.stage": "暂存此文件（Stage）",
@@ -2255,6 +2257,8 @@ const enUS = {
     "Failed to abort the active conflict; inspect the repository state manually.",
   "exec.error.rollback":
     "Rollback failed; inspect the repository state manually.",
+  "exec.error.checkpointMismatch":
+    "An interrupted step left an unrecorded repository change, so rollback is incomplete. Inspect the repository state manually.",
   legacy: "{{text}}",
   // File actions (stage / unstage / stash / discard)
   "menu.file.stage": "Stage this file",

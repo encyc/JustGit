@@ -209,6 +209,7 @@ impl PlanExecutor {
             session_id: Uuid::new_v4().to_string(),
             common_dir: common_dir.clone(),
             state: ExecutionState::Executing,
+            initial_fingerprint: Some(actual_fp),
             operations: ops,
             current_index: 0,
             active_worktree: None,
@@ -221,6 +222,8 @@ impl PlanExecutor {
             cherry_pick_progress: None,
             completed_cherry_pick: None,
             undo_records: Vec::new(),
+            pending_step_index: None,
+            pending_step_fingerprint: None,
             error_message: None,
             error_detail: None,
             warnings: Vec::new(),
@@ -396,6 +399,8 @@ impl PlanExecutor {
                         return Ok(self.snapshot(&journal, files));
                     }
                     StepOutcome::Done => {
+                        journal.pending_step_index = None;
+                        journal.pending_step_fingerprint = None;
                         journal.current_index += 1;
                         journal.state = ExecutionState::Executing;
                         journal.active_worktree = None;
@@ -466,9 +471,12 @@ impl PlanExecutor {
                 created_worktree: None,
                 reset_mode: None,
                 stash_oid: None,
+                done: false,
             });
         }
 
+        journal.pending_step_index = None;
+        journal.pending_step_fingerprint = None;
         journal.current_index += 1;
         journal.state = ExecutionState::Executing;
         journal.active_worktree = None;
@@ -496,6 +504,8 @@ impl PlanExecutor {
 
         self.abort_active_git_op(&active_wt, &journal)?;
         self.rewind_partial_sequence(&active_wt, &mut journal)?;
+        journal.pending_step_index = None;
+        journal.pending_step_fingerprint = None;
         journal.state = ExecutionState::Aborted;
         journal.save(&self.journal_dir)?;
         Ok(self.snapshot(&journal, vec![]))
@@ -553,8 +563,13 @@ impl PlanExecutor {
         }
 
         // Reverse compensating rollback
-        for rec in journal.undo_records.iter().rev() {
-            let res: Result<(), ExecError> = match rec.kind {
+        for index in (0..journal.undo_records.len()).rev() {
+            if journal.undo_records[index].done {
+                continue;
+            }
+            let rec = journal.undo_records[index].clone();
+            let res: Result<(), ExecError> = (|| -> Result<(), ExecError> {
+                match rec.kind {
                 UndoKind::Commit => {
                     if let Some(ref head) = rec.pre_head {
                         self.run_logged(
@@ -934,7 +949,8 @@ impl PlanExecutor {
                     }
                     Ok(())
                 }
-            };
+                }
+            })();
 
             if let Err(e) = res {
                 journal.state = ExecutionState::Recovery;
@@ -944,8 +960,26 @@ impl PlanExecutor {
                 journal.save(&self.journal_dir)?;
                 return Ok(self.snapshot(&journal, vec![]));
             }
+            journal.undo_records[index].done = true;
+            journal.save(&self.journal_dir)?;
         }
 
+        if let Some(expected) = journal.initial_fingerprint.clone() {
+            let actual =
+                SimulationEngine::new(self.adapter.clone()).compute_fingerprint(repo_path)?;
+            if actual != expected {
+                journal.state = ExecutionState::Recovery;
+                journal.error_message = Some(msg("exec.error.checkpointMismatch"));
+                journal.error_detail = journal
+                    .pending_step_index
+                    .map(|index| format!("unrecorded effect at step {}", index + 1));
+                journal.save(&self.journal_dir)?;
+                return Ok(self.snapshot(&journal, vec![]));
+            }
+        }
+
+        journal.pending_step_index = None;
+        journal.pending_step_fingerprint = None;
         journal.state = ExecutionState::Aborted;
         journal.save(&self.journal_dir)?;
         Ok(self.snapshot(&journal, vec![]))
@@ -1070,9 +1104,16 @@ impl PlanExecutor {
             // carries into the next one.
             journal.active_cherry_pick = None;
             journal.cherry_pick_progress = None;
+            journal.pending_step_index = Some(journal.current_index);
+            journal.pending_step_fingerprint = Some(
+                SimulationEngine::new(self.adapter.clone()).compute_fingerprint(repo_path)?,
+            );
+            journal.save(&self.journal_dir)?;
             let op = journal.operations[journal.current_index].clone();
             match self.execute_single_op(repo_path, &op, journal) {
                 Ok(StepOutcome::Done) => {
+                    journal.pending_step_index = None;
+                    journal.pending_step_fingerprint = None;
                     journal.current_index += 1;
                     journal.save(&self.journal_dir)?;
                 }
@@ -1095,6 +1136,8 @@ impl PlanExecutor {
                     );
                     let (message, detail) = ApiError::from(e).into_message();
                     if leaves_no_state {
+                        journal.pending_step_index = None;
+                        journal.pending_step_fingerprint = None;
                         journal.state = ExecutionState::Aborted;
                         journal.error_message = Some(message);
                         journal.error_detail = detail;
@@ -1111,6 +1154,8 @@ impl PlanExecutor {
             }
         }
         journal.state = ExecutionState::Completed;
+        journal.pending_step_index = None;
+        journal.pending_step_fingerprint = None;
         journal.active_worktree = None;
         journal.save(&self.journal_dir)?;
         Ok(self.snapshot(journal, vec![]))
@@ -1175,6 +1220,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1198,6 +1244,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1215,6 +1262,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1238,6 +1286,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1279,6 +1328,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1396,6 +1446,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1425,6 +1476,7 @@ impl PlanExecutor {
                     created_worktree: Some(path.clone()),
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1497,6 +1549,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1758,6 +1811,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1795,6 +1849,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: Some(*mode),
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1843,6 +1898,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1887,6 +1943,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -1962,6 +2019,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: Some(stash_oid),
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -2012,6 +2070,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -2132,6 +2191,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -2161,6 +2221,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -2200,6 +2261,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -2227,6 +2289,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -2269,6 +2332,7 @@ impl PlanExecutor {
                     created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -2298,6 +2362,7 @@ impl PlanExecutor {
                     created_worktree: Some(path.clone()),
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -2330,6 +2395,7 @@ impl PlanExecutor {
                     created_worktree: Some(to.clone()),
                     reset_mode: None,
                     stash_oid: None,
+                    done: false,
                 });
                 Ok(StepOutcome::Done)
             }
@@ -2495,6 +2561,7 @@ impl PlanExecutor {
                 created_worktree: None,
                 reset_mode: None,
                 stash_oid: None,
+                done: false,
             });
         }
         Ok(StepOutcome::Done)
@@ -2711,6 +2778,7 @@ impl PlanExecutor {
             created_worktree: None,
                     reset_mode: None,
                     stash_oid: None,
+            done: false,
         });
         Ok(CherryOutcome::Done)
     }
@@ -2735,6 +2803,8 @@ impl PlanExecutor {
                 Ok(self.snapshot(journal, files))
             }
             CherryOutcome::Done => {
+                journal.pending_step_index = None;
+                journal.pending_step_fingerprint = None;
                 journal.current_index += 1;
                 journal.state = ExecutionState::Executing;
                 journal.active_worktree = None;
@@ -5245,6 +5315,9 @@ mod tests {
             cherry_pick_progress: None,
             completed_cherry_pick: None,
             undo_records: vec![],
+            pending_step_index: None,
+            pending_step_fingerprint: None,
+            initial_fingerprint: None,
             error_message: None,
             error_detail: None,
             warnings: vec![],
@@ -5497,5 +5570,72 @@ mod tests {
         assert_eq!(subjects.lines().collect::<Vec<_>>(), vec!["combined"]);
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "merged\n");
         assert_eq!(std::fs::read_to_string(dir.join("x.txt")).unwrap(), "x\n");
+    }
+
+    fn undo_record(op_id: &str, dir: &Path, kind: UndoKind) -> StepUndoRecord {
+        StepUndoRecord {
+            op_id: op_id.into(),
+            worktree_path: dir.to_path_buf(),
+            kind,
+            pre_head: None,
+            target_branch: None,
+            previous_branch: None,
+            created_branch: None,
+            created_worktree: None,
+            reset_mode: None,
+            stash_oid: None,
+            done: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn rollback_skips_done_undo_and_marks_remaining_records() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, _sim) = fixture_repo(&tmp);
+        let journal_dir = tmp.path().join("journals");
+        adapter.run(&dir, &["branch", "to-undo"], &[]).unwrap();
+        let mut journal = journal_with_state(&dir, ExecutionState::Failed);
+        let mut already_done = undo_record("already-done", &dir, UndoKind::BranchCreate);
+        already_done.created_branch = Some("missing-branch".into());
+        already_done.done = true;
+        let mut remaining = undo_record("remaining", &dir, UndoKind::BranchCreate);
+        remaining.created_branch = Some("to-undo".into());
+        journal.undo_records = vec![already_done, remaining];
+        journal.save(&journal_dir).unwrap();
+
+        let snap = executor.rollback_whole_plan(&dir).await.unwrap();
+        assert_eq!(snap.state, ExecutionState::Aborted);
+        assert!(!adapter
+            .list_branches(&dir)
+            .unwrap()
+            .iter()
+            .any(|branch| branch.name == "to-undo"));
+        let loaded = ExecutionJournal::load(&journal_dir, &adapter.get_common_dir(&dir).unwrap())
+            .unwrap()
+            .unwrap();
+        assert!(loaded.undo_records.iter().all(|record| record.done));
+    }
+
+    #[tokio::test]
+    async fn rollback_refuses_aborted_when_a_pending_step_checkpoint_differs() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        let journal_dir = tmp.path().join("journals");
+        let mut journal = journal_with_state(&dir, ExecutionState::Executing);
+        journal.initial_fingerprint = Some(sim.compute_fingerprint(&dir).unwrap());
+        journal.pending_step_index = Some(0);
+        journal.pending_step_fingerprint = Some(sim.compute_fingerprint(&dir).unwrap());
+        journal.save(&journal_dir).unwrap();
+        adapter.run(&dir, &["branch", "unrecorded-crash-effect"], &[]).unwrap();
+
+        let snap = executor.rollback_whole_plan(&dir).await.unwrap();
+
+        assert_eq!(snap.state, ExecutionState::Recovery);
+        assert!(snap.error_message.is_some());
+        assert!(adapter
+            .list_branches(&dir)
+            .unwrap()
+            .iter()
+            .any(|branch| branch.name == "unrecorded-crash-effect"));
     }
 }
