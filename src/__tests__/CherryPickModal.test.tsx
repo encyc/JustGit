@@ -151,11 +151,8 @@ beforeEach(() => {
     repoPath: "/repo",
     activeWorktreePath: "/repo",
     snapshot: makeSnapshot(),
-    planQueue: [],
-    simulation: null,
     execution: null,
     errorBanner: null,
-    staleWarning: null,
     toast: null,
     cherryPickResult: null,
     settings: {

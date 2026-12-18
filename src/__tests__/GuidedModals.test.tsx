@@ -109,11 +109,8 @@ beforeEach(() => {
     repoPath: "/repo",
     activeWorktreePath: "/repo",
     snapshot: makeSnapshot(),
-    planQueue: [],
-    simulation: null,
     execution: null,
     errorBanner: null,
-    staleWarning: null,
     toast: null,
     settings: {
       version: 1,
@@ -192,7 +189,6 @@ describe("MergeModal", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: makeSnapshot({ branch: "master", checkedOutIn: null }),
-      planQueue: [],
     });
     const onClose = vi.fn();
     render(<MergeModal isOpen={true} onClose={onClose} />);

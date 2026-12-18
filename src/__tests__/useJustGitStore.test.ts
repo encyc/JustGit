@@ -131,11 +131,8 @@ describe("useJustGitStore", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       selectedTarget: { type: "wip" },
-      planQueue: [],
-      simulation: null,
       execution: null,
       errorBanner: null,
-      staleWarning: null,
       toast: null,
       repoRevision: 0,
       settingsLoadFailed: false,
@@ -188,20 +185,6 @@ describe("useJustGitStore", () => {
       plan: 560,
       preview: 360,
     });
-  });
-
-  it("queues operations and triggers debounced simulatePlan", async () => {
-    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
-
-    useJustGitStore.getState().addOperation({
-      id: "op-1",
-      worktreePath: "/repo",
-      kind: { type: "branchCreate", name: "feat/x", startPoint: "main" },
-    });
-
-    expect(useJustGitStore.getState().planQueue).toHaveLength(1);
-    await new Promise((r) => setTimeout(r, 200));
-    expect(tauriApi.simulatePlan).toHaveBeenCalledTimes(1);
   });
 
   it("openRepo records the recent project and selects WIP when dirty", async () => {
@@ -424,7 +407,8 @@ describe("useJustGitStore", () => {
     expect(useJustGitStore.getState().cliLogExpanded).toBe(true);
   });
 
-  it("openLogOnApply expands the log drawer after applyPlan and continueAfterConflict", async () => {
+  it("openLogOnApply expands the log drawer after executeNow and continueAfterConflict", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
     vi.mocked(tauriApi.applyPlan).mockResolvedValue(
       planOutcome(makeSnapshot("/repo", false), { sessionId: "s1" })
     );
@@ -434,20 +418,16 @@ describe("useJustGitStore", () => {
     const store = useJustGitStore.getState();
     useJustGitStore.setState({
       cliLogExpanded: false,
-      planQueue: [
-        {
-          id: "op-1",
-          worktreePath: "/repo",
-          kind: { type: "commit", files: ["a.ts"], message: "feat: a" },
-        },
-      ],
-      simulation: readySimulation as never,
       settings: {
         ...store.settings,
         global: { ...store.settings.global, openLogOnApply: true },
       },
     });
-    await useJustGitStore.getState().applyPlan();
+    await useJustGitStore.getState().executeNow({
+      id: "op-1",
+      worktreePath: "/repo",
+      kind: { type: "commit", files: ["a.ts"], message: "feat: a" },
+    });
     expect(useJustGitStore.getState().cliLogExpanded).toBe(true);
 
     useJustGitStore.setState({ cliLogExpanded: false });

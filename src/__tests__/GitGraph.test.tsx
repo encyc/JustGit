@@ -135,22 +135,6 @@ describe("GitGraph", () => {
       diffTabs: [],
       focusedBranch: null,
       snapshot: makeSnapshot(1),
-      simulation: {
-        fingerprint: { branchHeads: {}, worktreeStatuses: {} },
-        steps: [],
-        virtualCommits: [
-          {
-            hash: "v8888888",
-            shortHash: "v888888",
-            parents: ["aaaaaaa1"],
-            message: "预览提交",
-            branch: "main",
-            stepId: "op-1",
-          },
-        ],
-        virtualRefs: { main: "v8888888" },
-        canApply: true,
-      },
     });
   });
 
@@ -317,7 +301,7 @@ describe("GitGraph", () => {
   it("shows empty state when there are no commits", () => {
     const snap = makeSnapshot(0);
     snap.commits = [];
-    useJustGitStore.setState({ snapshot: snap, simulation: null });
+    useJustGitStore.setState({ snapshot: snap });
     render(<GitGraph />);
     expect(screen.getByText("当前仓库还没有提交记录。")).toBeInTheDocument();
   });

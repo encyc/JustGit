@@ -20,7 +20,6 @@ import type {
   RepoSnapshot,
   SelectedDiffFile,
   Settings,
-  SimulationResult,
 } from "../types/git";
 
 export type AppView = "projects" | "workspace";
@@ -110,14 +109,6 @@ function saveRecentProjects(list: ProjectRecord[]) {
   }
 }
 
-function isApiError(value: unknown, code: string): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { code?: unknown }).code === code
-  );
-}
-
 function loadSidebarOpen(): boolean {
   try {
     return globalThis.localStorage?.getItem(SIDEBAR_KEY) !== "0";
@@ -198,21 +189,16 @@ interface JustGitState {
   setSidebarOpen: (open: boolean) => void;
   paneWidths: PaneWidths;
   setPaneWidth: (id: PaneId, width: number) => void;
-  planSidebarOpen: boolean;
   terminalOpen: boolean;
   setTerminalOpen: (open: boolean) => void;
   snapshot: RepoSnapshot | null;
   /** Monotonic version of the snapshot; hashes of file content are not enough
    * to tell that an external edit happened without changing HEAD. */
   repoRevision: number;
-  planQueue: GitOperation[];
-  simulation: SimulationResult | null;
-  simulating: boolean;
   execution: ExecutionSnapshot | null;
   cliLogs: CommandLogEntry[];
   cliLogExpanded: boolean;
   setCliLogExpanded: (expanded: boolean) => void;
-  staleWarning: string | null;
   errorBanner: string | null;
   toast: Message | null;
   /** Outcome of the last completed cherry-pick step, shown in a result dialog. */
@@ -239,14 +225,6 @@ interface JustGitState {
   selectFile: (file: SelectedDiffFile | null) => void;
   closeDiffTab: (file: SelectedDiffFile) => void;
   setFocusedBranch: (branch: string | null) => void;
-  setPlanSidebarOpen: (open: boolean) => void;
-  addOperation: (op: GitOperation) => void;
-  prependOperations: (ops: GitOperation[]) => void;
-  removeOperation: (id: string) => void;
-  reorderOperation: (index: number, direction: -1 | 1) => void;
-  clearPlan: () => void;
-  runSimulation: () => Promise<void>;
-  applyPlan: () => Promise<void>;
   executeNow: (op: GitOperation | GitOperation[]) => Promise<void>;
   continueAfterConflict: () => Promise<void>;
   abortCurrentStep: () => Promise<void>;
@@ -267,16 +245,8 @@ interface JustGitState {
   clearToast: () => void;
 }
 
-let simTimer: ReturnType<typeof setTimeout> | null = null;
 let repoContextGeneration = 0;
 let refreshGeneration = 0;
-
-function scheduleSimulation(run: () => Promise<void>) {
-  if (simTimer) clearTimeout(simTimer);
-  simTimer = setTimeout(() => {
-    void run();
-  }, 150);
-}
 
 export const useJustGitStore = create<JustGitState>((set, get) => {
   const errorText = (e: unknown) =>
@@ -312,9 +282,6 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       ...(openLog ? { cliLogExpanded: true } : {}),
       ...extra,
     });
-    if (get().planQueue.length > 0) {
-      scheduleSimulation(() => get().runSimulation());
-    }
   };
 
   return {
@@ -331,17 +298,12 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     focusedBranch: null,
     sidebarOpen: loadSidebarOpen(),
     paneWidths: loadPaneWidths(),
-    planSidebarOpen: true,
     terminalOpen: false,
     snapshot: null,
     repoRevision: 0,
-    planQueue: [],
-    simulation: null,
-    simulating: false,
     execution: null,
     cliLogs: [],
     cliLogExpanded: false,
-    staleWarning: null,
     errorBanner: null,
     settingsError: null,
     settingsLoadFailed: false,
@@ -564,14 +526,10 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           selectedFile: null,
           diffTabs: [],
           focusedBranch: null,
-          planSidebarOpen: true,
           terminalOpen: false,
           snapshot,
           repoRevision: get().repoRevision + 1,
           execution: snapshot.recovery,
-          planQueue: [],
-          simulation: null,
-          staleWarning: null,
           errorBanner: null,
           cherryPickResult: null,
         });
@@ -590,7 +548,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     refreshRepo: async (changedPaths) => {
-      const { repoPath, activeWorktreePath, planQueue, snapshot } = get();
+      const { repoPath, activeWorktreePath, snapshot } = get();
       if (!repoPath) return;
       const context = repoContextGeneration;
       const request = ++refreshGeneration;
@@ -616,9 +574,6 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
             execution: fresh.recovery ?? get().execution,
             repoRevision: get().repoRevision + 1,
           });
-        }
-        if (planQueue.length > 0) {
-          scheduleSimulation(() => get().runSimulation());
         }
         await get().loadCliLogs();
       } catch (e) {
@@ -709,108 +664,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       set({ paneWidths });
     },
 
-    setPlanSidebarOpen: (open) => set({ planSidebarOpen: open }),
     setTerminalOpen: (open) => set({ terminalOpen: open }),
-
-    addOperation: (op) => {
-      set((s) => ({
-        planQueue: [...s.planQueue, op],
-        planSidebarOpen: true,
-    terminalOpen: false,
-        staleWarning: null,
-      }));
-      scheduleSimulation(() => get().runSimulation());
-    },
-
-    prependOperations: (ops) => {
-      set((s) => ({
-        planQueue: [...ops, ...s.planQueue],
-        planSidebarOpen: true,
-    terminalOpen: false,
-        staleWarning: null,
-      }));
-      scheduleSimulation(() => get().runSimulation());
-    },
-
-    removeOperation: (id) => {
-      set((s) => ({
-        planQueue: s.planQueue.filter((o) => o.id !== id),
-        staleWarning: null,
-      }));
-      scheduleSimulation(() => get().runSimulation());
-    },
-
-    reorderOperation: (index, direction) => {
-      const next = [...get().planQueue];
-      const target = index + direction;
-      if (target < 0 || target >= next.length) return;
-      const [item] = next.splice(index, 1);
-      next.splice(target, 0, item);
-      set({ planQueue: next, staleWarning: null });
-      scheduleSimulation(() => get().runSimulation());
-    },
-
-    clearPlan: () => set({ planQueue: [], simulation: null, staleWarning: null }),
-
-    runSimulation: async () => {
-      const { repoPath, planQueue } = get();
-      if (!repoPath) return;
-      if (planQueue.length === 0) {
-        set({ simulation: null, simulating: false });
-        return;
-      }
-      set({ simulating: true });
-      try {
-        const simulation = await api.simulatePlan(repoPath, planQueue);
-        set({ simulation, simulating: false, errorBanner: null });
-      } catch (e) {
-        set({ simulating: false, errorBanner: errorText(e) });
-      }
-    },
-
-    applyPlan: async () => {
-      const { repoPath, planQueue, simulation, activeWorktreePath } = get();
-      if (!repoPath || !simulation || planQueue.length === 0) return;
-      try {
-        const outcome = await api.applyPlan(
-          repoPath,
-          simulation.fingerprint,
-          planQueue,
-          activeWorktreePath
-        );
-        const { execution } = outcome;
-        if (execution.state === "completed") {
-          applyOutcome(outcome, {
-            staleWarning: null,
-            planQueue: [],
-            simulation: null,
-            selectedFile: null,
-            diffTabs: [],
-            toast: {
-              code: "app.toast.planCompleted",
-              params: { count: String(execution.totalSteps) },
-            },
-          });
-        } else if (execution.state === "aborted") {
-          applyOutcome(outcome, {
-            staleWarning: null,
-            planQueue: [],
-            simulation: null,
-            selectedFile: null,
-            diffTabs: [],
-          });
-        } else {
-          applyOutcome(outcome, { staleWarning: null });
-        }
-      } catch (e) {
-        if (isApiError(e, "fingerprint_mismatch")) {
-          set({ staleWarning: errorText(e) });
-          await get().runSimulation();
-        } else {
-          set({ errorBanner: errorText(e) });
-        }
-      }
-    },
 
     executeNow: async (opOrOps: GitOperation | GitOperation[]) => {
       const { repoPath, activeWorktreePath } = get();
@@ -840,7 +694,6 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           activeWorktreePath
         );
         applyOutcome(outcome, {
-          staleWarning: null,
           toast:
             outcome.execution.state === "completed"
               ? { code: "app.toast.completed" }
@@ -858,8 +711,6 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         const outcome = await api.continuePlan(repoPath, activeWorktreePath);
         if (outcome.execution.state === "completed") {
           applyOutcome(outcome, {
-            planQueue: [],
-            simulation: null,
             selectedFile: null,
             diffTabs: [],
             toast: { code: "app.toast.conflictResolved" },
@@ -877,7 +728,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       if (!repoPath) return;
       try {
         const outcome = await api.abortCurrentStep(repoPath, activeWorktreePath);
-        applyOutcome(outcome, { planQueue: [], simulation: null });
+        applyOutcome(outcome);
       } catch (e) {
         set({ errorBanner: errorText(e) });
       }
@@ -889,8 +740,6 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       try {
         const outcome = await api.rollbackWholePlan(repoPath, activeWorktreePath);
         applyOutcome(outcome, {
-          planQueue: [],
-          simulation: null,
           selectedFile: null,
           diffTabs: [],
           toast: { code: "app.toast.rolledBack" },
@@ -916,7 +765,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       }
     },
 
-    clearError: () => set({ errorBanner: null, staleWarning: null }),
+    clearError: () => set({ errorBanner: null }),
     clearToast: () => set({ toast: null }),
   };
 });

@@ -156,19 +156,14 @@ beforeEach(() => {
     selectedFile: null,
     diffTabs: [],
     focusedBranch: null,
-    planSidebarOpen: true,
     settings: {
       version: 1,
       global: { ...DEFAULT_SETTINGS.global, theme: "system", locale: "zh-CN" },
       projects: {},
     },
     snapshot: makeSnapshot("/Users/mac/JustGit"),
-    planQueue: [],
-    simulation: null,
-    simulating: false,
     execution: null,
     errorBanner: null,
-    staleWarning: null,
     toast: null,
     gitVersion: { major: 2, minor: 54, patch: 0, raw: "git version 2.54.0" },
   });
@@ -415,7 +410,6 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: makeSnapshot("/repo"),
-      planQueue: [],
       focusedBranch: null,
     });
     render(
@@ -444,7 +438,6 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
     expect(screen.getByText("feat/a")).toBeInTheDocument();
     fireEvent.click(screen.getByText("feat/a"));
     expect(useJustGitStore.getState().focusedBranch).toBe("feat/a");
-    expect(useJustGitStore.getState().planQueue).toHaveLength(0);
 
     fireEvent.click(within(screen.getByTestId("branch-list")).getByText("feat/a"));
     expect(useJustGitStore.getState().focusedBranch).toBeNull();
@@ -463,7 +456,6 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: makeSnapshot("/repo"),
-      planQueue: [],
     });
     render(<RemoteStashPanel />);
 
@@ -534,7 +526,6 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: makeSnapshot("/repo"),
-      planQueue: [],
     });
     render(
       <>
@@ -598,7 +589,6 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: makeSnapshot("/repo"),
-      planQueue: [],
       focusedBranch: null,
     });
     render(<BranchPopover />);
@@ -608,7 +598,6 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
     expect(screen.getByText("切换分支？")).toBeInTheDocument();
     expect(screen.getByText(/可能影响它们的上下文/)).toBeInTheDocument();
     expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
-    expect(useJustGitStore.getState().planQueue).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "确认切换" }));
     await waitFor(() =>
@@ -680,7 +669,6 @@ describe("Worktree & Branch popover lists", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: snapshotWithTimes(),
-      planQueue: [],
       focusedBranch: null,
     });
     render(

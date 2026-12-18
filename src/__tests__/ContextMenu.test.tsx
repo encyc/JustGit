@@ -151,8 +151,6 @@ beforeEach(() => {
     snapshot: makeSnapshot(),
     selectedTarget: { type: "wip" },
     selectedFile: null,
-    planQueue: [],
-    simulation: null,
     execution: null,
     errorBanner: null,
     settings: {

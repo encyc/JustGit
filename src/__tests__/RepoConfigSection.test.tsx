@@ -22,7 +22,6 @@ beforeEach(() => {
   useJustGitStore.setState({
     repoPath: "/repo",
     activeWorktreePath: "/repo",
-    planQueue: [],
     settings: DEFAULT_SETTINGS,
   });
 });

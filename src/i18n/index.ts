@@ -292,35 +292,19 @@ const zhCN = {
   "diff.binary": "二进制文件无法显示文本 Diff。",
   "diff.noNewline": "\\ No newline at end of file",
 
-  // Plan sidebar
-  "plan.title": "操作计划队列",
-  "plan.subtitle": "先点选组合并预览，确认符合预期再 Apply",
-  "plan.empty":
-    "计划队列为空。可从 `// WIP` 提交、分支或合并向导中加入操作，先预览再 Apply。",
-  "plan.clear": "清空计划",
-  "plan.applyPlan": "Apply Plan ({{count}})",
+  // Status badges shared by guided operation previews.
   "plan.badge.ready": "预计成功",
   "plan.badge.warning": "有风险",
   "plan.badge.conflictPredicted": "预计冲突",
   "plan.badge.blockedByPrevious": "等待前置",
   "plan.badge.invalid": "不可执行",
-  "plan.predictedConflicts": "预测冲突文件: {{files}}",
-  "plan.warnings": "提示",
-  "plan.cherryPick.commits": "提交顺序：{{hashes}}",
-  "plan.cherryPick.editMessage": "编辑提交信息",
-  "plan.collapse": "收起计划侧栏",
-  "plan.expand": "展开计划侧栏",
-  "plan.resize": "拖动调整计划侧栏宽度，双击恢复默认",
 
   // CLI log drawer
-  "cli.noCommand": "暂无待执行或最近执行的 Git 命令",
+  "cli.noCommand": "暂无最近执行的 Git 命令",
   "cli.expand": "展开日志",
   "cli.collapse": "收起日志",
-  "cli.upcomingTab": "即将执行的命令 ({{count}})",
   "cli.historyTab": "命令学习日志 ({{count}})",
   "cli.searchPlaceholder": "搜索历史 Git 命令...",
-  "cli.upcomingEmpty":
-    "向计划队列添加操作后，此处会展示对应的真实 git 命令与参数白话解释。",
   "cli.historyEmpty": "暂无匹配的命令学习记录。",
 
   // Conflict resolver
@@ -525,7 +509,6 @@ const zhCN = {
   "app.recoveryBanner":
     "检测到中断或异常的计划会话（状态: {{state}}{{error}}）。建议先安全回滚后再继续操作。",
   "app.rollbackSafe": "安全回滚计划",
-  "app.toast.planCompleted": "已成功执行 {{count}} 个操作",
   "app.toast.completed": "操作已成功执行",
   "app.toast.conflictResolved": "冲突已解决，计划全部执行完成",
   "app.toast.rolledBack": "已安全回滚本次计划",
@@ -1717,35 +1700,19 @@ const enUS = {
   "diff.binary": "Binary files cannot be shown as text diff.",
   "diff.noNewline": "\\ No newline at end of file",
 
-  // Plan sidebar
-  "plan.title": "Plan queue",
-  "plan.subtitle": "Combine operations, preview, then Apply",
-  "plan.empty":
-    "Plan queue is empty. Add commits, branches, or merges from WIP, the sidebar, or the merge wizard—preview first, then Apply.",
-  "plan.clear": "Clear plan",
-  "plan.applyPlan": "Apply Plan ({{count}})",
+  // Status badges shared by guided operation previews.
   "plan.badge.ready": "Expected OK",
   "plan.badge.warning": "Risky",
   "plan.badge.conflictPredicted": "Conflict expected",
   "plan.badge.blockedByPrevious": "Waiting on previous",
   "plan.badge.invalid": "Not executable",
-  "plan.predictedConflicts": "Predicted conflict files: {{files}}",
-  "plan.warnings": "Notes",
-  "plan.cherryPick.commits": "Commit order: {{hashes}}",
-  "plan.cherryPick.editMessage": "Edit message",
-  "plan.collapse": "Collapse plan sidebar",
-  "plan.expand": "Expand plan sidebar",
-  "plan.resize": "Drag to resize the plan sidebar. Double-click to reset",
 
   // CLI log drawer
-  "cli.noCommand": "No pending or recent Git commands",
+  "cli.noCommand": "No recent Git commands",
   "cli.expand": "Expand log",
   "cli.collapse": "Collapse log",
-  "cli.upcomingTab": "Upcoming commands ({{count}})",
   "cli.historyTab": "Command learning log ({{count}})",
   "cli.searchPlaceholder": "Search command history...",
-  "cli.upcomingEmpty":
-    "Add operations to the plan queue to see the real git commands and flag explanations here.",
   "cli.historyEmpty": "No matching command history.",
 
   // Conflict resolver
@@ -1958,7 +1925,6 @@ const enUS = {
   "app.recoveryBanner":
     "Detected an interrupted or failed plan session (state: {{state}}{{error}}). Roll it back safely before continuing.",
   "app.rollbackSafe": "Roll back plan safely",
-  "app.toast.planCompleted": "Completed {{count}} operation(s)",
   "app.toast.completed": "Operation completed",
   "app.toast.conflictResolved": "Conflicts resolved; plan completed",
   "app.toast.rolledBack": "Plan rolled back safely",

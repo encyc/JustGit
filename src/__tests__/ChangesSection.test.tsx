@@ -108,8 +108,6 @@ beforeEach(() => {
     ]),
     selectedFile: null,
     diffTabs: [],
-    planQueue: [],
-    simulation: null,
     execution: null,
     errorBanner: null,
     toast: null,
