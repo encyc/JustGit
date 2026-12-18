@@ -97,6 +97,12 @@ describe("CliLogDrawer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /收起日志/ }));
     expect(screen.getByTestId("cli-drawer")).toHaveStyle({ height: "34px" });
+
+    fireEvent.click(screen.getByRole("button", { name: /展开日志/ }));
+    await waitFor(() => {
+      const calls = vi.mocked(tauriApi.queryCliLogs).mock.calls;
+      expect(calls[calls.length - 1]?.[1]).toBeNull();
+    });
   });
 
   it("shows the empty hint when there are no executed commands", () => {

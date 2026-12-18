@@ -8,8 +8,7 @@ const zhCN = {
   "common.close": "关闭",
   "common.save": "保存",
   "common.applyNow": "立即 Apply",
-  "common.addToPlan": "加入计划",
-  "common.addToQueue": "加入计划队列",
+  "common.addToPlan": "确认执行",
   "common.moveUp": "上移第 {{index}} 步",
   "common.moveDown": "下移第 {{index}} 步",
   "common.deleteStep": "删除第 {{index}} 步",
@@ -528,6 +527,7 @@ const zhCN = {
     "工作区 `{{path}}` 有尚未完成的 Git 操作（Merge / Cherry-pick 等），请先处理。",
   "errors.invalid_commit": "无效的提交 ID：`{{hash}}`。",
   "errors.io_error": "文件读写失败",
+  "errors.settings_load_failed": "设置加载失败；为避免覆盖原文件，已阻止这次保存。",
   "errors.folder_picker_failed": "无法打开文件夹选择器",
   "errors.settings_root_empty": "Worktree 根目录不能为空。",
   "errors.settings_root_absolute": "Worktree 根目录必须是仓库内的相对路径。",
@@ -645,7 +645,7 @@ const zhCN = {
   "sim.cherryPick.mainlineInvalid":
     "Mainline Parent `-m {{n}}` 超出范围：该 Merge Commit 只有 {{count}} 个父提交。",
   "sim.cherryPick.noPrediction":
-    "当前 Git {{version}} 低于 2.40，无法预演 Cherry-pick 的冲突结果；仍可加入计划队列执行。",
+    "当前 Git {{version}} 低于 2.40，无法预演 Cherry-pick 的冲突结果；确认后仍会经预检并立即执行。",
   "sim.cherryPick.gapWarning": "所选提交之间跳过了 {{count}} 个提交，可能存在依赖遗漏。",
   "sim.cherryPick.conflicts":
     "预检发现 cherry-pick `{{hash}}`（{{subject}}）时有 {{count}} 个文件冲突，Apply 时将暂停并进入冲突解决器。",
@@ -1236,10 +1236,10 @@ const zhCN = {
   "stash.clearConfirmTitle": "清空全部储藏？",
   "stash.clearConfirmBody":
     "将把全部 {{count}} 条储藏删除。储藏提交无法由 JustGit 自动找回，请确认不再需要。",
-  "stash.clearConfirmAction": "加入清空计划",
+  "stash.clearConfirmAction": "清空全部 Stash",
   "settings.repo.title": "仓库级配置",
   "settings.repo.body":
-    "读写当前仓库的 .git/config（提交用户名、邮箱等）。修改会加入计划队列，预演后执行。",
+    "读写当前仓库的 .git/config（提交用户名、邮箱等）。修改经确认后先过后端预检再立即执行。",
   "settings.repo.notInRepo": "打开仓库后可编辑仓库级配置。",
   "settings.repo.userSection": "提交身份",
   "settings.repo.nameLabel": "提交用户名",
@@ -1408,8 +1408,7 @@ const enUS = {
   "common.close": "Close",
   "common.save": "Save",
   "common.applyNow": "Apply now",
-  "common.addToPlan": "Add to plan",
-  "common.addToQueue": "Add to plan queue",
+  "common.addToPlan": "Run",
   "common.moveUp": "Move step {{index}} up",
   "common.moveDown": "Move step {{index}} down",
   "common.deleteStep": "Delete step {{index}}",
@@ -1954,6 +1953,8 @@ const enUS = {
     "The worktree `{{path}}` has an unfinished Git operation (merge, cherry-pick, etc.); finish or abort it first.",
   "errors.invalid_commit": "Invalid commit id: `{{hash}}`.",
   "errors.io_error": "File I/O failed",
+  "errors.settings_load_failed":
+    "Settings could not be loaded; saving is blocked to avoid overwriting the file.",
   "errors.folder_picker_failed": "Failed to open the folder picker",
   "errors.settings_root_empty": "The worktree root directory cannot be empty.",
   "errors.settings_root_absolute":
@@ -2082,7 +2083,7 @@ const enUS = {
   "sim.cherryPick.mainlineInvalid":
     "Mainline parent `-m {{n}}` is out of range: the merge commit has only {{count}} parent(s).",
   "sim.cherryPick.noPrediction":
-    "Git {{version}} is older than 2.40, so cherry-pick conflicts cannot be predicted; the step can still run from the plan queue.",
+    "Git {{version}} is older than 2.40, so cherry-pick conflicts cannot be predicted; the step still runs after confirmation and preflight.",
   "sim.cherryPick.gapWarning":
     "{{count}} commit(s) were skipped between the selected ones; a dependency may be missing.",
   "sim.cherryPick.conflicts":
@@ -2723,10 +2724,10 @@ const enUS = {
   "stash.clearConfirmTitle": "Clear all stashes?",
   "stash.clearConfirmBody":
     "All {{count}} stash entries will be deleted. The stash commits cannot be recovered by JustGit automatically; make sure you no longer need them.",
-  "stash.clearConfirmAction": "Add clearing to plan",
+  "stash.clearConfirmAction": "Clear all stashes",
   "settings.repo.title": "Repository config",
   "settings.repo.body":
-    "Reads and writes the current repository's .git/config (commit name, email, …). Changes join the plan queue and run after you preview and apply them.",
+    "Reads and writes the current repository's .git/config (commit name, email, …). Confirmed changes run immediately after backend preflight.",
   "settings.repo.notInRepo": "Open a repository to edit its repository-level config.",
   "settings.repo.userSection": "Commit identity",
   "settings.repo.nameLabel": "Commit name",

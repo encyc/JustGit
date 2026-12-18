@@ -1,6 +1,8 @@
 # JustGit GUI v2 交互与国际化设计文档
 
 > **注（2026-12-15）：** 全局设置弹层 `GlobalSettingsPopover` 与项目设置弹窗 `ProjectSettingsModal` 的交互形态已被 `2026-12-15-settings-page-design.md` 取代（统一为设置弹窗），本文件其余决策继续有效。
+>
+> **注（2026-12-18）：** 本文中的计划队列、`PlanSidebar`、计划数量和「加入队列」等设计已由 `5e7c2fe` 及 2026-12-18 架构加固取代；当前是单次动作确认后经后端预检立即执行。其余布局、主题与 i18n 决策仍可参考。现状请以 [README](../../../README.zh-CN.md) 与 [2026-12-18 架构加固规格](2026-12-18-architecture-hardening.md) 为准。
 
 **日期：** 2026-12-15  
 **适用阶段：** M1 GUI 重构第二迭代  

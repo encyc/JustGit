@@ -1,7 +1,7 @@
 # JustGit Architecture Hardening Spec
 
-**Status:** accepted for implementation  
-**Baseline:** `37745cd` (v0.1.15)  
+**Status:** accepted for implementation
+**Baseline:** `37745cd` (v0.1.15)
 **Scope:** retire the trust and maintainability debt found in the 2026-12-18
 architecture assessment.
 

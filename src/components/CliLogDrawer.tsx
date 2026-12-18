@@ -50,7 +50,7 @@ export function CliLogDrawer() {
           onClick={() => {
             const next = !expanded;
             setCliLogExpanded(next);
-            if (next) void loadCliLogs(search);
+            if (next) void loadCliLogs();
           }}
           className="flex items-center gap-1 text-[11px] text-ink-muted hover:text-ink shrink-0 px-1.5 py-0.5 rounded hover:bg-elevated transition cursor-pointer"
         >

@@ -235,16 +235,23 @@ interface JustGitState {
 
 let repoContextGeneration = 0;
 let refreshGeneration = 0;
+let logRequestGeneration = 0;
 
 export const useJustGitStore = create<JustGitState>((set, get) => {
   const errorText = (e: unknown) => formatApiError(e, get().settings.global.locale);
 
   // A write outcome already carries the converged snapshot and CLI logs, so a
   // write never needs a follow-up get_repo_snapshot/query_cli_logs round trip.
-  const applyOutcome = (outcome: PlanOutcome, extra: Partial<JustGitState> = {}) => {
+  const applyOutcome = (
+    outcome: PlanOutcome,
+    extra: Partial<JustGitState> = {},
+    context = repoContextGeneration,
+  ) => {
+    if (context !== repoContextGeneration) return;
     // A refresh started before this write must not overwrite its converged
     // snapshot when its older response arrives.
     refreshGeneration += 1;
+    logRequestGeneration += 1;
     const openLog = get().settings.global.openLogOnApply && outcome.execution.state === "completed";
     const progress = outcome.execution.cherryPickProgress;
     const cherryPickResult =
@@ -264,6 +271,19 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       ...(openLog ? { cliLogExpanded: true } : {}),
       ...extra,
     });
+  };
+
+  const refuseSettingsWrite = () => {
+    if (!get().settingsLoadFailed) return false;
+    if (get().settingsError === null) {
+      set({
+        settingsError: formatApiError(
+          { code: "settings_load_failed" },
+          get().settings.global.locale,
+        ),
+      });
+    }
+    return true;
   };
 
   return {
@@ -331,7 +351,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     updateGlobalSettings: async (patch) => {
-      if (get().settingsLoadFailed) return false;
+      if (refuseSettingsWrite()) return false;
       const prev = get().settings;
       const next: Settings = {
         ...prev,
@@ -356,7 +376,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     updateProjectSettings: async (projectKey, patch) => {
-      if (get().settingsLoadFailed) return false;
+      if (refuseSettingsWrite()) return false;
       const prev = get().settings;
       const current = projectSettingsFor(prev, projectKey);
       const next: Settings = {
@@ -382,7 +402,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     resetGlobalSettings: async () => {
-      if (get().settingsLoadFailed) return false;
+      if (refuseSettingsWrite()) return false;
       const prev = get().settings;
       const next: Settings = {
         ...prev,
@@ -407,6 +427,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     clearSettingsError: () => {
+      if (get().settingsLoadFailed) return;
       if (get().settingsError !== null) set({ settingsError: null });
     },
 
@@ -642,12 +663,14 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     setTerminalOpen: (open) => set({ terminalOpen: open }),
 
     executeNow: async (opOrOps: GitOperation | GitOperation[]) => {
+      const context = repoContextGeneration;
       const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       const ops = Array.isArray(opOrOps) ? opOrOps : [opOrOps];
       if (ops.length === 0) return;
       try {
         const sim = await api.simulatePlan(repoPath, ops);
+        if (context !== repoContextGeneration) return;
         if (!sim.canApply) {
           const blocking =
             sim.steps.find((s) => s.status === "invalid" || s.status === "blockedByPrevious") ??
@@ -659,69 +682,91 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           return;
         }
         const outcome = await api.applyPlan(repoPath, sim.fingerprint, ops, activeWorktreePath);
-        applyOutcome(outcome, {
-          toast: outcome.execution.state === "completed" ? { code: "app.toast.completed" } : null,
-        });
+        applyOutcome(
+          outcome,
+          {
+            toast: outcome.execution.state === "completed" ? { code: "app.toast.completed" } : null,
+          },
+          context,
+        );
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) set({ errorBanner: errorText(e) });
       }
     },
 
     continueAfterConflict: async () => {
+      const context = repoContextGeneration;
       const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       try {
         const outcome = await api.continuePlan(repoPath, activeWorktreePath);
         if (outcome.execution.state === "completed") {
-          applyOutcome(outcome, {
-            selectedFile: null,
-            diffTabs: [],
-            toast: { code: "app.toast.conflictResolved" },
-          });
+          applyOutcome(
+            outcome,
+            {
+              selectedFile: null,
+              diffTabs: [],
+              toast: { code: "app.toast.conflictResolved" },
+            },
+            context,
+          );
         } else {
-          applyOutcome(outcome);
+          applyOutcome(outcome, {}, context);
         }
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) set({ errorBanner: errorText(e) });
       }
     },
 
     abortCurrentStep: async () => {
+      const context = repoContextGeneration;
       const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       try {
         const outcome = await api.abortCurrentStep(repoPath, activeWorktreePath);
-        applyOutcome(outcome);
+        applyOutcome(outcome, {}, context);
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) set({ errorBanner: errorText(e) });
       }
     },
 
     rollbackWholePlan: async () => {
+      const context = repoContextGeneration;
       const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       try {
         const outcome = await api.rollbackWholePlan(repoPath, activeWorktreePath);
-        applyOutcome(outcome, {
-          selectedFile: null,
-          diffTabs: [],
-          toast: { code: "app.toast.rolledBack" },
-        });
+        applyOutcome(
+          outcome,
+          {
+            selectedFile: null,
+            diffTabs: [],
+            toast: { code: "app.toast.rolledBack" },
+          },
+          context,
+        );
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) set({ errorBanner: errorText(e) });
       }
     },
 
     loadCliLogs: async (search) => {
       const { repoPath, settings } = get();
       const context = repoContextGeneration;
+      const request = ++logRequestGeneration;
       try {
         const cliLogs = await api.queryCliLogs(
           repoPath,
           search ?? null,
           settings.global.cliLogLimit,
         );
-        if (context !== repoContextGeneration || get().repoPath !== repoPath) return;
+        if (
+          context !== repoContextGeneration ||
+          request !== logRequestGeneration ||
+          get().repoPath !== repoPath
+        ) {
+          return;
+        }
         set({ cliLogs: cliLogs ?? [] });
       } catch {
         // ignore initial load error

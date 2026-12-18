@@ -147,7 +147,7 @@ export function FilePreviewPane({ onClose, scrollRef, contentRef }: FilePreviewP
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blameOn, repoPath, selectedPath, blameHash]);
+  }, [blameOn, repoPath, activeWorktreePath, repoRevision, selectedPath, blameHash]);
 
   useEffect(() => {
     if (!selectedFile) {

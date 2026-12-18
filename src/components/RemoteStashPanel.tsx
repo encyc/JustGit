@@ -501,7 +501,7 @@ export function RemoteStashPanel({
                   const target = confirmRemoteDelete;
                   setConfirmRemoteDelete(null);
                   if (!worktreePath) return;
-                  // A remote write joins the plan queue for preview first,
+                  // Every remote write runs after confirmation and preflight,
                   // like every other remote mutation.
                   void executeNow({
                     id: crypto.randomUUID(),
@@ -540,8 +540,8 @@ export function RemoteStashPanel({
                 onClick={() => {
                   setConfirmStashClear(false);
                   if (!worktreePath) return;
-                  // Clearing cannot be undone, so it joins the plan queue
-                  // like every other destructive step.
+                  // Clearing cannot be undone, so it runs through the same
+                  // confirmation and preflight as every other destructive step.
                   void executeNow({
                     id: crypto.randomUUID(),
                     worktreePath,

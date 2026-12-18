@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useJustGitStore, DEFAULT_SETTINGS, defaultPaneWidths } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
-import type { RepoSnapshot } from "../types/git";
+import type { CommandLogEntry, RepoSnapshot } from "../types/git";
 import { planOutcome } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
@@ -658,5 +658,91 @@ describe("useJustGitStore", () => {
     expect(ok).toBe(false);
     expect(tauriApi.saveSettings).not.toHaveBeenCalled();
     expect(useJustGitStore.getState().settings.global.theme).toBe(before);
+  });
+
+  it("keeps the settings-load refusal visible after the modal clears its banner", async () => {
+    vi.mocked(tauriApi.getSettings).mockRejectedValue({
+      code: "io_error",
+      detail: "unreadable",
+    });
+    await useJustGitStore.getState().loadSettings();
+    useJustGitStore.getState().clearSettingsError();
+
+    const ok = await useJustGitStore.getState().updateProjectSettings("/repo/.git", {
+      worktreeRoot: ".wt",
+    });
+
+    expect(ok).toBe(false);
+    expect(useJustGitStore.getState().settingsError).not.toBeNull();
+    expect(tauriApi.saveSettings).not.toHaveBeenCalled();
+    expect(await useJustGitStore.getState().resetGlobalSettings()).toBe(false);
+    expect(tauriApi.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("ignores a write outcome that arrives after switching repository", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
+    let resolveApply!: (value: ReturnType<typeof planOutcome>) => void;
+    let applyStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      applyStarted = resolve;
+    });
+    vi.mocked(tauriApi.applyPlan).mockImplementationOnce(() => {
+      applyStarted();
+      return new Promise((resolve) => {
+        resolveApply = resolve;
+      });
+    });
+    vi.mocked(tauriApi.openRepository).mockResolvedValue(makeSnapshot("/repoB"));
+
+    const pending = useJustGitStore.getState().executeNow({
+      id: "op-1",
+      worktreePath: "/repo",
+      kind: { type: "commit", files: ["a.ts"], message: "feat: a" },
+    });
+    await started;
+    await useJustGitStore.getState().openRepo("/repoB");
+    resolveApply(planOutcome(makeSnapshot("/repo"), { sessionId: "old-session" }));
+    await pending;
+
+    const state = useJustGitStore.getState();
+    expect(state.repoPath).toBe("/repoB");
+    expect(state.snapshot?.repoPath).toBe("/repoB");
+    expect(state.execution).toBeNull();
+  });
+
+  it("an older CLI-log query cannot overwrite logs from a completed write", async () => {
+    let resolveLogs!: (logs: CommandLogEntry[]) => void;
+    vi.mocked(tauriApi.queryCliLogs).mockImplementationOnce(
+      () =>
+        new Promise<CommandLogEntry[]>((resolve) => {
+          resolveLogs = resolve;
+        }),
+    );
+    const load = useJustGitStore.getState().loadCliLogs();
+    const fresh: CommandLogEntry = {
+      id: "fresh",
+      timestamp: "2026-12-18T00:00:00Z",
+      repoPath: "/repo",
+      opKind: "commit",
+      summary: { code: "exec.log.commit" },
+      command: "git commit -m fresh",
+      args: ["commit", "-m", "fresh"],
+      exitCode: 0,
+      durationMs: 1,
+    };
+    const old: CommandLogEntry = { ...fresh, id: "old", command: "git commit -m old" };
+    const outcome = planOutcome(makeSnapshot("/repo", false), { sessionId: "fresh-session" });
+    outcome.logs = [fresh];
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
+    vi.mocked(tauriApi.applyPlan).mockResolvedValue(outcome);
+    await useJustGitStore.getState().executeNow({
+      id: "op-1",
+      worktreePath: "/repo",
+      kind: { type: "commit", files: ["a.ts"], message: "feat: a" },
+    });
+    resolveLogs([old]);
+    await load;
+
+    expect(useJustGitStore.getState().cliLogs).toEqual([fresh]);
   });
 });

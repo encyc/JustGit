@@ -1,5 +1,12 @@
 # JustGit GUI 交互架构与视觉设计开发文档
 
+> **已被取代（2026-12-18）— 计划队列相关交互。** 本文中「计划 (N)」按钮、
+> Plan Queue 面板、`addOperation` / 双轨「加入计划队列 + 立即 Apply」、
+> 虚拟节点预览等设计已由 `5e7c2fe` 及 2026-12-18 架构加固移除；
+> 当前是单次动作确认后经后端预检立即执行。其余视觉与组件规范仍有参考价值。
+> 现状请以 [README](../../../README.zh-CN.md) 与
+> [2026-12-18 架构加固规格](2026-12-18-architecture-hardening.md) 为准。
+
 **日期：** 2026-12-15  
 **适用阶段：** GUI 重构（M1 之后、M3 通用能力扩展之前）  
 **关联主设计文档：** [2026-12-15-justgit-design.md](file:///Users/mac/JustGit/docs/superpowers/specs/2026-12-15-justgit-design.md)

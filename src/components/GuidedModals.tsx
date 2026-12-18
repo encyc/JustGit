@@ -934,7 +934,7 @@ export function StashBranchModal({
 }
 
 /** Register, retarget, rename or delete the repository's remotes. Every
- *  write joins the plan queue; deletion is destructive by design. */
+ *  write runs after confirmation and preflight; deletion is destructive by design. */
 export function RemoteManageModal({ isOpen, onClose }: ModalProps) {
   const { repoPath, activeWorktreePath, executeNow } = useJustGitStore();
   const { t, errorText } = useI18n();
