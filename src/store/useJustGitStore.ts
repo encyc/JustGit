@@ -607,7 +607,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           t.source === file.source &&
           t.path === file.path &&
           (t.source === "wip" ||
-            (file.source === "commit" && t.hash === file.hash))
+            (file.source !== "wip" && t.hash === file.hash))
       );
       set({
         selectedFile: file,
@@ -622,7 +622,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           t.source === file.source &&
           t.path === file.path &&
           (t.source === "wip" ||
-            (file.source === "commit" && t.hash === file.hash))
+            (file.source !== "wip" && t.hash === file.hash))
       );
       if (index === -1) return;
       const nextTabs = tabs.filter((_, i) => i !== index);
@@ -632,7 +632,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         current.source === file.source &&
         current.path === file.path &&
         (current.source === "wip" ||
-          (file.source === "commit" && current.hash === file.hash));
+          (file.source !== "wip" && current.hash === file.hash));
       set({
         diffTabs: nextTabs,
         selectedFile: closingCurrent

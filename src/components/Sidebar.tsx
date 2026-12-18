@@ -127,6 +127,7 @@ export function Sidebar({
             onOpenBranchCreate={onOpenBranchCreate}
             onOpenCherryPick={onOpenCherryPick}
             onOpenReset={onOpenReset}
+            onOpenFileHistory={onOpenFileHistory}
             onOpenCompare={onOpenCompare}
           />
         </div>

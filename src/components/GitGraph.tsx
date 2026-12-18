@@ -12,10 +12,14 @@ import {
   FileInput,
 } from "lucide-react";
 import { ReflogModal } from "./InspectorModals";
+import { ModalShell } from "./GuidedModals";
 import {
   exportPatch,
   pickPatchFiles,
   pickRepositoryFolder,
+  restoreFileFromCommit,
+  revertFileInCommit,
+  revealInFinder,
 } from "../api/tauri";
 import { KeyRound } from "lucide-react";
 import { fetchCommitFiles, searchCommits } from "../api/tauri";
@@ -157,7 +161,23 @@ function commitFileStatusColor(status: string): string {
   return "#e2c08d";
 }
 
-function CommitInlineDetails({ hash }: { hash: string }) {
+type PendingCommitFileAction = {
+  mode: "restore" | "revert";
+  hash: string;
+  path: string;
+};
+
+function CommitInlineDetails({
+  hash,
+  onFileContextMenu,
+}: {
+  hash: string;
+  onFileContextMenu: (
+    e: React.MouseEvent,
+    hash: string,
+    file: CommitFileEntry
+  ) => void;
+}) {
   const { repoPath, snapshot, selectedFile, selectFile } = useJustGitStore();
   const { t, errorText } = useI18n();
   const commit = snapshot?.commits.find((c) => c.hash === hash) ?? null;
@@ -275,6 +295,10 @@ function CommitInlineDetails({ hash }: { hash: string }) {
                 onClick={() =>
                   selectFile({ source: "commit", hash, path: file.path })
                 }
+                onContextMenu={(e) => {
+                  e.stopPropagation();
+                  onFileContextMenu(e, hash, file);
+                }}
                 style={{ paddingLeft: 8 + depth * 12 }}
                 className={`h-[22px] pr-2 flex items-center gap-1.5 text-[12px] cursor-pointer ${
                   active
@@ -321,11 +345,13 @@ export function GitGraph({
   onOpenBranchCreate,
   onOpenCherryPick,
   onOpenReset,
+  onOpenFileHistory,
   onOpenCompare,
 }: {
   onOpenBranchCreate?: (startPoint?: string) => void;
   onOpenCherryPick?: (commits?: string[], sourceBranch?: string) => void;
   onOpenReset?: (hash: string) => void;
+  onOpenFileHistory?: (path: string) => void;
   onOpenCompare?: (base: string, head: string) => void;
 } = {}) {
   const {
@@ -333,11 +359,16 @@ export function GitGraph({
     repoPath,
     selectedTarget,
     selectTarget,
+    selectFile,
     focusedBranch,
     activeWorktreePath,
     executeNow,
+    refreshRepo,
   } = useJustGitStore();
-  const { t } = useI18n();
+  const { t, errorText } = useI18n();
+  const [pendingFileAction, setPendingFileAction] =
+    useState<PendingCommitFileAction | null>(null);
+  const [runningFileAction, setRunningFileAction] = useState(false);
   const [collapsed, setCollapsed] = useState(loadGraphCollapsed);
   const [expandedKey, setExpandedKey] = useState<string | null>(
     selectedTarget.type === "commit" ? selectedTarget.hash : null
@@ -561,6 +592,101 @@ const [reflogOpen, setReflogOpen] = useState(false);
     }
     setExpandedKey(row.key);
     selectTarget({ type: "commit", hash: row.hash });
+  };
+
+  const handleCommitFileContextMenu = (
+    e: React.MouseEvent,
+    hash: string,
+    file: CommitFileEntry
+  ) => {
+    const worktreeRoot = activeWorktreePath ?? repoPath;
+    const items: ContextMenuItem[] = [
+      {
+        id: "view-diff",
+        label: t("menu.commitFile.viewDiff"),
+        onSelect: () => selectFile({ source: "commit", hash, path: file.path }),
+      },
+      ...(onOpenFileHistory
+        ? [
+            {
+              id: "file-history",
+              label: t("menu.file.history"),
+              onSelect: () => onOpenFileHistory(file.path),
+            },
+          ]
+        : []),
+      {
+        id: "compare-worktree",
+        label: t("menu.commitFile.compareWithWorktree"),
+        disabled: !worktreeRoot,
+        onSelect: () =>
+          selectFile({ source: "commitToWip", hash, path: file.path }),
+      },
+      {
+        id: "restore-version",
+        label: t("menu.commitFile.restoreVersion"),
+        separatorBefore: true,
+        disabled: !worktreeRoot,
+        onSelect: () =>
+          setPendingFileAction({ mode: "restore", hash, path: file.path }),
+      },
+      {
+        id: "revert-changes",
+        label: t("menu.commitFile.revertChanges"),
+        disabled: !worktreeRoot,
+        onSelect: () =>
+          setPendingFileAction({ mode: "revert", hash, path: file.path }),
+      },
+      {
+        id: "copy-path",
+        label: t("menu.copyFilePath"),
+        separatorBefore: true,
+        onSelect: () => copyText(file.path),
+      },
+      {
+        id: "reveal-in-finder",
+        label: t("menu.commitFile.revealInFinder"),
+        disabled: !worktreeRoot,
+        onSelect: () => {
+          if (!worktreeRoot) return;
+          const absPath = `${worktreeRoot.replace(/[\\/]+$/, "")}/${file.path}`;
+          void revealInFinder(absPath).catch((err) => {
+            useJustGitStore.setState({ errorBanner: errorText(err) });
+          });
+        },
+      },
+    ];
+    openContextMenu(e, items);
+  };
+
+  const confirmCommitFileAction = async () => {
+    if (!pendingFileAction || runningFileAction) return;
+    const worktreeRoot = activeWorktreePath ?? repoPath;
+    if (!worktreeRoot) return;
+    setRunningFileAction(true);
+    try {
+      if (pendingFileAction.mode === "restore") {
+        await restoreFileFromCommit(
+          worktreeRoot,
+          pendingFileAction.hash,
+          pendingFileAction.path
+        );
+      } else {
+        await revertFileInCommit(
+          worktreeRoot,
+          pendingFileAction.hash,
+          pendingFileAction.path
+        );
+      }
+      setPendingFileAction(null);
+      await refreshRepo();
+      useJustGitStore.setState({ toast: { code: "app.toast.completed" } });
+    } catch (err) {
+      setPendingFileAction(null);
+      useJustGitStore.setState({ errorBanner: errorText(err) });
+    } finally {
+      setRunningFileAction(false);
+    }
   };
 
   const toggleCommitSelection = (hash: string) => {
@@ -960,7 +1086,10 @@ const [reflogOpen, setReflogOpen] = useState(false);
                     style={{ marginLeft: graphWidth }}
                     className="border-l border-subtle/60 bg-surface"
                   >
-                    <CommitInlineDetails hash={row.hash} />
+                    <CommitInlineDetails
+                      hash={row.hash}
+                      onFileContextMenu={handleCommitFileContextMenu}
+                    />
                   </div>
                 )}
 
@@ -1090,6 +1219,55 @@ const [reflogOpen, setReflogOpen] = useState(false);
         onClose={() => setReflogOpen(false)}
         onOpenBranchCreate={onOpenBranchCreate}
       />
+      {pendingFileAction && (
+        <ModalShell
+          title={
+            pendingFileAction.mode === "restore"
+              ? t("modal.commitFile.restoreTitle", {
+                  hash: pendingFileAction.hash.slice(0, 7),
+                })
+              : t("modal.commitFile.revertTitle", {
+                  hash: pendingFileAction.hash.slice(0, 7),
+                })
+          }
+          onClose={() => {
+            if (!runningFileAction) setPendingFileAction(null);
+          }}
+        >
+          <p className="text-xs text-ink-muted leading-relaxed">
+            {pendingFileAction.mode === "restore"
+              ? t("modal.commitFile.restoreBody", {
+                  path: pendingFileAction.path,
+                  hash: pendingFileAction.hash.slice(0, 7),
+                })
+              : t("modal.commitFile.revertBody", {
+                  path: pendingFileAction.path,
+                  hash: pendingFileAction.hash.slice(0, 7),
+                })}
+          </p>
+          <div className="flex justify-end gap-2 pt-3 border-t border-subtle">
+            <button
+              type="button"
+              onClick={() => setPendingFileAction(null)}
+              disabled={runningFileAction}
+              className="px-3 py-1.5 rounded-md text-xs bg-elevated hover:bg-subtle text-ink-muted hover:text-ink border border-subtle transition cursor-pointer disabled:opacity-40"
+            >
+              {t("common.cancel")}
+            </button>
+            <button
+              type="button"
+              data-testid="confirm-commit-file-action"
+              onClick={() => void confirmCommitFileAction()}
+              disabled={runningFileAction}
+              className="px-3 py-1.5 rounded-md text-xs bg-danger hover:brightness-110 text-white font-semibold transition cursor-pointer disabled:opacity-40"
+            >
+              {pendingFileAction.mode === "restore"
+                ? t("modal.commitFile.restoreConfirm")
+                : t("modal.commitFile.revertConfirm")}
+            </button>
+          </div>
+        </ModalShell>
+      )}
     </div>
   );
 }

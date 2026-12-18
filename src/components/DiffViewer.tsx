@@ -383,6 +383,14 @@ export function DiffViewer() {
                   </span>
                 </>
               )}
+              {selectedFile.source === "commitToWip" && (
+                <>
+                  <ChevronRight className="w-3 h-3 shrink-0 text-ink-dim" />
+                  <span className="font-mono text-accent shrink-0">
+                    {selectedFile.hash.slice(0, 7)} ↔ WIP
+                  </span>
+                </>
+              )}
               {pathSegments.map((segment, i) => (
                 <span key={i} className="flex items-center min-w-0">
                   <ChevronRight className="w-3 h-3 shrink-0 text-ink-dim" />

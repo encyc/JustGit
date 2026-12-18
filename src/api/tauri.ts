@@ -89,6 +89,14 @@ export function fetchDiff(
       ...(options.fullContext ? { fullContext: true } : {}),
     });
   }
+  if (target.source === "commitToWip") {
+    return invoke("get_commit_to_worktree_diff", {
+      worktreePath: root,
+      commitHash: target.hash,
+      filePath: target.path,
+      ...(options.fullContext ? { fullContext: true } : {}),
+    });
+  }
   return invoke("get_commit_diff", {
     repoPath: root,
     commitHash: target.hash,
@@ -102,7 +110,7 @@ export function fetchFileContent(
   target: SelectedDiffFile,
   root: string
 ): Promise<FileContentPreview> {
-  return target.source === "wip"
+  return target.source === "wip" || target.source === "commitToWip"
     ? invoke("get_worktree_file_content", {
         worktreePath: root,
         filePath: target.path,
@@ -113,6 +121,23 @@ export function fetchFileContent(
         filePath: target.path,
       });
 }
+
+export const restoreFileFromCommit = (
+  worktreePath: string,
+  commitHash: string,
+  filePath: string
+): Promise<void> =>
+  invoke("restore_file_from_commit", { worktreePath, commitHash, filePath });
+
+export const revertFileInCommit = (
+  worktreePath: string,
+  commitHash: string,
+  filePath: string
+): Promise<void> =>
+  invoke("revert_file_in_commit", { worktreePath, commitHash, filePath });
+
+export const revealInFinder = (path: string): Promise<void> =>
+  invoke("reveal_in_finder", { path });
 
 export const fetchCommitFiles = (
   repoPath: string,

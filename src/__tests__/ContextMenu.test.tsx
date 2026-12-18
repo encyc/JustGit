@@ -21,6 +21,9 @@ vi.mock("../api/tauri", () => ({
   fetchDiff: vi.fn(),
   fetchFileContent: vi.fn(),
   fetchCommitFiles: vi.fn(),
+  restoreFileFromCommit: vi.fn(async () => undefined),
+  revertFileInCommit: vi.fn(async () => undefined),
+  revealInFinder: vi.fn(async () => undefined),
   searchCommits: vi.fn(),
   cloneRepository: vi.fn(),
   listTags: vi.fn(),
@@ -576,6 +579,63 @@ describe("Right-click context menus", () => {
           },
         }),
       ])
+    );
+  });
+
+  it("opens commit file context menu for compare, history, restore, revert, and reveal", async () => {
+    vi.mocked(tauriApi.fetchCommitFiles).mockResolvedValue([
+      { path: "src/app.ts", status: "M" },
+    ]);
+    const onOpenFileHistory = vi.fn();
+    render(<GitGraph onOpenFileHistory={onOpenFileHistory} />);
+
+    // expand commit to show its modified files
+    fireEvent.click(screen.getByText("init repo"));
+    const fileRow = await screen.findByTestId("commit-file-row");
+
+    // 1. Compare with Working Tree
+    fireEvent.contextMenu(fileRow);
+    fireEvent.click(screen.getByRole("menuitem", { name: "与当前工作区对比" }));
+    expect(useJustGitStore.getState().selectedFile).toEqual({
+      source: "commitToWip",
+      hash: "aaa1111",
+      path: "src/app.ts",
+    });
+
+    // 2. View file history
+    fireEvent.contextMenu(fileRow);
+    fireEvent.click(screen.getByRole("menuitem", { name: "查看此文件的提交历史…" }));
+    expect(onOpenFileHistory).toHaveBeenCalledWith("src/app.ts");
+
+    // 3. Reveal in Finder
+    fireEvent.contextMenu(fileRow);
+    fireEvent.click(screen.getByRole("menuitem", { name: "在访达中显示" }));
+    expect(tauriApi.revealInFinder).toHaveBeenCalledWith("/repo/src/app.ts");
+
+    // 4. Restore file to this commit (with confirmation)
+    fireEvent.contextMenu(fileRow);
+    fireEvent.click(screen.getByRole("menuitem", { name: "恢复此文件到此提交版本…" }));
+    expect(screen.getByText("恢复文件到 aaa1111？")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("confirm-commit-file-action"));
+    await waitFor(() =>
+      expect(tauriApi.restoreFileFromCommit).toHaveBeenCalledWith(
+        "/repo",
+        "aaa1111",
+        "src/app.ts"
+      )
+    );
+
+    // 5. Revert this commit's changes to file (with confirmation)
+    fireEvent.contextMenu(fileRow);
+    fireEvent.click(screen.getByRole("menuitem", { name: "撤销此提交对该文件的改动…" }));
+    expect(screen.getByText("撤销 aaa1111 对该文件的改动？")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("confirm-commit-file-action"));
+    await waitFor(() =>
+      expect(tauriApi.revertFileInCommit).toHaveBeenCalledWith(
+        "/repo",
+        "aaa1111",
+        "src/app.ts"
+      )
     );
   });
 });

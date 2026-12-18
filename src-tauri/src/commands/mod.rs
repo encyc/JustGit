@@ -575,6 +575,151 @@ pub fn get_commit_diff(
 }
 
 #[tauri::command]
+pub fn get_commit_to_worktree_diff(
+    worktree_path: String,
+    commit_hash: String,
+    file_path: String,
+    full_context: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<String, ApiError> {
+    if commit_hash.starts_with('-') || commit_hash.trim().is_empty() {
+        return Err(ApiError::new("git_command_failed").with_detail("invalid commit hash"));
+    }
+    let mut args = vec!["diff", "--no-color"];
+    if full_context.unwrap_or(false) {
+        args.push("-U999999");
+    }
+    args.push(&commit_hash);
+    args.push("--");
+    args.push(&file_path);
+    let output = state
+        .adapter
+        .run(&PathBuf::from(&worktree_path), &args, &[])
+        .map_err(ApiError::from)?;
+    if output.code != 0 {
+        return Err(ApiError::new("git_command_failed")
+            .with_detail(output.stderr.trim().to_string()));
+    }
+    Ok(output.stdout)
+}
+
+#[tauri::command]
+pub fn restore_file_from_commit(
+    worktree_path: String,
+    commit_hash: String,
+    file_path: String,
+    state: State<'_, AppState>,
+) -> Result<(), ApiError> {
+    if commit_hash.starts_with('-') || commit_hash.trim().is_empty() {
+        return Err(ApiError::new("git_command_failed").with_detail("invalid commit hash"));
+    }
+    let wt = PathBuf::from(&worktree_path);
+    let spec = format!("{commit_hash}:{file_path}");
+    let exists = state
+        .adapter
+        .run(&wt, &["cat-file", "-e", &spec], &[])
+        .map_err(ApiError::from)?;
+    if exists.code == 0 {
+        let output = state
+            .adapter
+            .run(
+                &wt,
+                &["restore", "--source", &commit_hash, "--worktree", "--", &file_path],
+                &[],
+            )
+            .map_err(ApiError::from)?;
+        if output.code != 0 {
+            return Err(ApiError::new("git_command_failed")
+                .with_detail(output.stderr.trim().to_string()));
+        }
+    } else {
+        let target = wt.join(&file_path);
+        if target.exists() {
+            std::fs::remove_file(&target).map_err(|e| {
+                ApiError::new("git_command_failed").with_detail(e.to_string())
+            })?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn revert_file_in_commit(
+    worktree_path: String,
+    commit_hash: String,
+    file_path: String,
+    state: State<'_, AppState>,
+) -> Result<(), ApiError> {
+    if commit_hash.starts_with('-') || commit_hash.trim().is_empty() {
+        return Err(ApiError::new("git_command_failed").with_detail("invalid commit hash"));
+    }
+    let wt = PathBuf::from(&worktree_path);
+    let parent_ref = format!("{commit_hash}^");
+    let spec = format!("{parent_ref}:{file_path}");
+    let exists = state
+        .adapter
+        .run(&wt, &["cat-file", "-e", &spec], &[])
+        .map_err(ApiError::from)?;
+    if exists.code == 0 {
+        let output = state
+            .adapter
+            .run(
+                &wt,
+                &["restore", "--source", &parent_ref, "--worktree", "--", &file_path],
+                &[],
+            )
+            .map_err(ApiError::from)?;
+        if output.code != 0 {
+            return Err(ApiError::new("git_command_failed")
+                .with_detail(output.stderr.trim().to_string()));
+        }
+    } else {
+        let target = wt.join(&file_path);
+        if target.exists() {
+            std::fs::remove_file(&target).map_err(|e| {
+                ApiError::new("git_command_failed").with_detail(e.to_string())
+            })?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reveal_in_finder(path: String) -> Result<(), ApiError> {
+    let target = PathBuf::from(&path);
+    let resolved = if target.exists() {
+        target
+    } else if let Some(parent) = target.parent().filter(|p| p.exists()) {
+        parent.to_path_buf()
+    } else {
+        return Err(ApiError::new("git_command_failed")
+            .with_detail(format!("path does not exist: {path}")));
+    };
+
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("open")
+        .arg("-R")
+        .arg(&resolved)
+        .spawn();
+    #[cfg(target_os = "windows")]
+    let status = std::process::Command::new("explorer")
+        .arg(format!("/select,{}", resolved.display()))
+        .spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let status = {
+        let dir = if resolved.is_dir() {
+            resolved.as_path()
+        } else {
+            resolved.parent().unwrap_or(resolved.as_path())
+        };
+        std::process::Command::new("xdg-open").arg(dir).spawn()
+    };
+
+    status.map_err(|e| ApiError::new("git_command_failed").with_detail(e.to_string()))?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn get_worktree_file_content(
     worktree_path: String,
     file_path: String,

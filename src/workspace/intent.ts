@@ -26,7 +26,9 @@ export function rootFor(
   target: SelectedDiffFile,
   ctx: { repoPath: string | null; worktreePath: string | null }
 ): string {
-  if (target.source === "wip") return ctx.worktreePath ?? ctx.repoPath ?? "";
+  if (target.source === "wip" || target.source === "commitToWip") {
+    return ctx.worktreePath ?? ctx.repoPath ?? "";
+  }
   return ctx.repoPath ?? "";
 }
 

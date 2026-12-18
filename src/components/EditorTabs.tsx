@@ -8,7 +8,7 @@ function sameFile(a: SelectedDiffFile, b: SelectedDiffFile): boolean {
   return (
     a.source === b.source &&
     a.path === b.path &&
-    (a.source === "wip" || (b.source === "commit" && a.hash === b.hash))
+    (a.source === "wip" || (b.source !== "wip" && a.hash === b.hash))
   );
 }
 
@@ -30,12 +30,16 @@ export function EditorTabs() {
         const name = baseName(tab.path);
         return (
           <div
-            key={`${tab.source}:${tab.path}:${tab.source === "commit" ? tab.hash : ""}`}
+            key={`${tab.source}:${tab.path}:${tab.source !== "wip" ? tab.hash : ""}`}
             role="tab"
             aria-selected={active}
             onClick={() => selectFile(tab)}
-            title={tab.path}
-            className={`group h-[24px] pl-2.5 pr-1.5 rounded-[6px] flex items-center gap-1.5 text-[12px] cursor-pointer max-w-[220px] shrink-0 border transition ${
+            title={
+              tab.source === "commitToWip"
+                ? `${tab.path} (${tab.hash.slice(0, 7)} ↔ WIP)`
+                : tab.path
+            }
+            className={`group h-[24px] pl-2.5 pr-1.5 rounded-[6px] flex items-center gap-1.5 text-[12px] cursor-pointer max-w-[240px] shrink-0 border transition ${
               active
                 ? "bg-[var(--sel-bg)] border-[var(--sel-border)] text-[var(--sel-fg)] font-medium"
                 : "bg-transparent border-transparent text-ink-muted hover:text-ink hover:bg-elevated/60"
@@ -43,6 +47,11 @@ export function EditorTabs() {
           >
             <FileText className="w-3.5 h-3.5 shrink-0 text-lane-0" />
             <span className="truncate">{name}</span>
+            {tab.source === "commitToWip" && (
+              <span className="shrink-0 px-1 rounded-[3px] bg-elevated text-[9.5px] font-mono text-ink-dim">
+                vs WIP
+              </span>
+            )}
             <button
               onClick={(e) => {
                 e.stopPropagation();

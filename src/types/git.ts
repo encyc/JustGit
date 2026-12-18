@@ -40,7 +40,8 @@ export interface Settings {
 
 export type SelectedDiffFile =
   | { source: "wip"; path: string }
-  | { source: "commit"; hash: string; path: string };
+  | { source: "commit"; hash: string; path: string }
+  | { source: "commitToWip"; hash: string; path: string };
 
 export type MergeStrategy = "ffOnly" | "noFf" | "squash";
 
