@@ -1,6 +1,6 @@
 # JustGit Architecture Hardening Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (inline) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (inline) to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Remove the confirmed write-boundary, recovery, conflict and read-model defects, then close the structural/documentation debt that let them ship.
 
@@ -48,12 +48,12 @@
 - Produces `git::paths::write_worktree_entry_no_follow(root: &Path, rel: &str, content: &str) -> Result<(), GitError>`
 - `ConflictManager::get_stages` calls the reader; `resolve_file` calls the writer.
 
-- [ ] Add Unix tests in `conflict/mod.rs`: a symlink `leak` points outside the repo; `get_stages` returns the link target text, not the outside file contents, and `resolve_file(KeepContent)` replaces the link, leaves the external file untouched, and stages the new blob.
-- [ ] Add path-helper tests for `../outside` and symlinked parent directories.
-- [ ] Run the new tests and confirm they fail against the old `read_to_string` / `std::fs::write` behavior.
-- [ ] Implement the two helpers: validate relative path, inspect every existing component with `symlink_metadata`, read a final symlink with `read_link` instead of following it, and atomically replace a final symlink/regular file without following it (preserve regular-file permissions when possible).
-- [ ] Re-run conflict tests and `cargo test --quiet`.
-- [ ] Commit: `fix(conflict): stop symlink traversal during resolution`.
+- [x] Add Unix tests in `conflict/mod.rs`: a symlink `leak` points outside the repo; `get_stages` returns the link target text, not the outside file contents, and `resolve_file(KeepContent)` replaces the link, leaves the external file untouched, and stages the new blob.
+- [x] Add path-helper tests for `../outside` and symlinked parent directories.
+- [x] Run the new tests and confirm they fail against the old `read_to_string` / `std::fs::write` behavior.
+- [x] Implement the two helpers: validate relative path, inspect every existing component with `symlink_metadata`, read a final symlink with `read_link` instead of following it, and atomically replace a final symlink/regular file without following it (preserve regular-file permissions when possible).
+- [x] Re-run conflict tests and `cargo test --quiet`.
+- [x] Commit: `fix(conflict): stop symlink traversal during resolution`.
 
 ### Task 2: Backend write lock, IPC validation and preflight gate
 
@@ -69,14 +69,14 @@
 - `PlanExecutor::lock_conflict_write(repo_path: &Path) -> Result<OwnedMutexGuard<()>, ExecError>` waits for the lock and requires `ConflictPaused`.
 - `apply_plan` runs the backend simulation after the fingerprint check and returns `ExecError::InvalidPlan` when `can_apply` is false.
 
-- [ ] Write Rust tests for rejected `Rebase { upstream: "--exec=..." }`, rejected `../` staging paths, accepted normal branch ops, and `apply_plan` refusing a fresh-fingerprint invalid plan.
-- [ ] Run the targeted tests (RED).
-- [ ] Implement `ops::validate` and call it at the start of `simulate_plan`'s loop and `execute_single_op`; validate all ref/hash/path fields used by commands.
-- [ ] Add `ExecError::InvalidPlan`, its API mapping, and the backend preflight simulation in `apply_plan`.
-- [ ] Convert `apply_hunk_patch`, `add_ignore_entry`, `resolve_conflict_file`, `restore_file_from_commit`, and `revert_file_in_commit` to async commands using the appropriate guard. Remove the unused `run_terminal_command` command and TS wrapper.
-- [ ] Add executor tests for direct-write lock rejection in a pending session and conflict-only guard behavior.
-- [ ] Run `cargo test --quiet`, `pnpm exec tsc --noEmit`, `pnpm test --run`.
-- [ ] Commit: `fix: enforce one guarded backend write boundary`.
+- [x] Write Rust tests for rejected `Rebase { upstream: "--exec=..." }`, rejected `../` staging paths, accepted normal branch ops, and `apply_plan` refusing a fresh-fingerprint invalid plan.
+- [x] Run the targeted tests (RED).
+- [x] Implement `ops::validate` and call it at the start of `simulate_plan`'s loop and `execute_single_op`; validate all ref/hash/path fields used by commands.
+- [x] Add `ExecError::InvalidPlan`, its API mapping, and the backend preflight simulation in `apply_plan`.
+- [x] Convert `apply_hunk_patch`, `add_ignore_entry`, `resolve_conflict_file`, `restore_file_from_commit`, and `revert_file_in_commit` to async commands using the appropriate guard. Remove the unused `run_terminal_command` command and TS wrapper.
+- [x] Add executor tests for direct-write lock rejection in a pending session and conflict-only guard behavior.
+- [x] Run `cargo test --quiet`, `pnpm exec tsc --noEmit`, `pnpm test --run`.
+- [x] Commit: `fix: enforce one guarded backend write boundary`.
 
 ### Task 3: File restore/revert and patch export correctness
 
@@ -87,12 +87,12 @@
 - Private testable helpers `restore_worktree_file_from_commit(&GitAdapter, &Path, &str, &str) -> Result<(), GitError>` and `revert_worktree_file_in_commit(...) -> Result<(), GitError>`.
 - Private testable `export_patch_files(&GitAdapter, &Path, &[String], &Path) -> Result<Vec<String>, GitError>`.
 
-- [ ] Add command-module tests: restoring a deleted file; removing a file absent in the chosen commit; reverting a newly added file removes it; reverting a deletion restores it; invalid commit leaves files untouched; export of commit B from A→B→C returns one file whose subject is B; multi-export returns two non-colliding files.
-- [ ] Confirm those tests fail.
-- [ ] Use `run_allow_exit` for `cat-file -e`, validate with `ensure_oid` + `ensure_relative`, distinguish invalid commit from missing path, and remove missing worktree files via the no-follow helper.
-- [ ] Loop `git format-patch -1 --start-number <n> -o <dir> <hash>` per selected hash and aggregate its stdout paths.
-- [ ] Run command tests and full Rust suite.
-- [ ] Commit: `fix: repair file history actions and patch export`.
+- [x] Add command-module tests: restoring a deleted file; removing a file absent in the chosen commit; reverting a newly added file removes it; reverting a deletion restores it; invalid commit leaves files untouched; export of commit B from A→B→C returns one file whose subject is B; multi-export returns two non-colliding files.
+- [x] Confirm those tests fail.
+- [x] Use `run_allow_exit` for `cat-file -e`, validate with `ensure_oid` + `ensure_relative`, distinguish invalid commit from missing path, and remove missing worktree files via the no-follow helper.
+- [x] Loop `git format-patch -1 --start-number <n> -o <dir> <hash>` per selected hash and aggregate its stdout paths.
+- [x] Run command tests and full Rust suite.
+- [x] Commit: `fix: repair file history actions and patch export`.
 
 ### Task 4: Resume pull-rebase and interactive-rebase conflicts correctly
 
@@ -104,15 +104,15 @@
 - Pull of `PullMode::Rebase` follows the same pause/resume branch as `Rebase`, maps to `UndoKind::Rebase`, and never marks the step done until continue succeeds.
 - Interactive rebase records whether the current pick already completed; resumed execution skips the pick and runs the reword/squash/fixup amend exactly once.
 
-- [ ] Add real-temp-repo tests:
+- [x] Add real-temp-repo tests:
   - local commit + upstream commit conflict on a file; `pull --rebase` returns `ConflictPaused`; resolving + `continue_after_conflict` completes; the journal is `Completed`.
   - interactive rebase with a RebaseStep::Reword conflict; after resolve + continue, the commit subject is the reword message and the other step is applied once.
   - interactive rebase with a Squash conflict; after resolve + continue, the final subject/content matches one folded commit.
-- [ ] Run those tests (RED).
-- [ ] Handle `Pull { mode: Rebase }` in `continue_after_conflict`/undo-kind selection.
-- [ ] Add a `pick_completed` phase to `InteractiveRun` (serde default), set it on resume, skip the pick when true, and execute the amend before advancing.
-- [ ] Re-run all executor tests and full suite.
-- [ ] Commit: `fix: resume pull and interactive rebase conflicts`.
+- [x] Run those tests (RED).
+- [x] Handle `Pull { mode: Rebase }` in `continue_after_conflict`/undo-kind selection.
+- [x] Add a `pick_completed` phase to `InteractiveRun` (serde default), set it on resume, skip the pick when true, and execute the amend before advancing.
+- [x] Re-run all executor tests and full suite.
+- [x] Commit: `fix: resume pull and interactive rebase conflicts`.
 
 ### Task 5: Atomic journal, persisted undo progress and truthful checkpoint recovery
 
@@ -125,14 +125,14 @@
 - `StepUndoRecord.done: bool` (`#[serde(default)]`) marks compensated records.
 - Journal gets `pending_step_index: Option<usize>` and `pending_step_fingerprint: Option<RepoFingerprint>` (`#[serde(default)]`). `drive_queue` records both before running the step and clears them only after a completed step. Rollback checks the fingerprint after all undo records; a mismatch leaves `Recovery` with a clear error, never `Aborted`.
 
-- [ ] Write tests:
+- [x] Write tests:
   - `ExecutionJournal` round-trips twice without losing the last write or leaving temp files; old JSON without new fields deserializes.
   - a rollback record already marked done is skipped; an undo that previously failed resumes at the remaining record and persists `done=true`.
   - a manually seeded executing journal whose pending checkpoint does not match the worktree cannot become `Aborted`.
-- [ ] Confirm failures on the old code.
-- [ ] Implement atomic save, `done` handling, per-undo journal saves, pending-step checkpoint capture/clear, and mismatch guard.
-- [ ] Keep existing rollback success tests green; run the whole Rust suite.
-- [ ] Commit: `fix(exec): make journal and rollback crash-aware`.
+- [x] Confirm failures on the old code.
+- [x] Implement atomic save, `done` handling, per-undo journal saves, pending-step checkpoint capture/clear, and mismatch guard.
+- [x] Keep existing rollback success tests green; run the whole Rust suite.
+- [x] Commit: `fix(exec): make journal and rollback crash-aware`.
 
 ### Task 6: Latest-request-wins read model, trailing watcher, refetch and settings guard
 
@@ -148,12 +148,12 @@
 - Watcher has a trailing debounce state machine (unit-testable) that accumulates paths and emits the last event instead of dropping it.
 - Store has `settingsLoadFailed: boolean`; failed loads set it; update/reset settings refuse to save and surface `settingsError`.
 
-- [ ] Add store tests with deferred promises: older refresh does not overwrite newer refresh; old repo response does not switch the active repo; `repoRevision` changes on snapshot updates; settings load failure blocks writes.
-- [ ] Add watcher state tests showing an event inside the debounce window is emitted after the quiet period and paths coalesce.
-- [ ] Run the targeted tests (RED).
-- [ ] Implement generation checks, repoRevision plumbing, trailing watcher debounce (worker/condvar), settings failure guard, and include repoRevision in Diff/Preview effect dependencies.
-- [ ] Run `pnpm test --run`, `pnpm exec tsc --noEmit`, `cargo test --quiet`.
-- [ ] Commit: `fix(ui): prevent stale repo reads and dropped changes`.
+- [x] Add store tests with deferred promises: older refresh does not overwrite newer refresh; old repo response does not switch the active repo; `repoRevision` changes on snapshot updates; settings load failure blocks writes.
+- [x] Add watcher state tests showing an event inside the debounce window is emitted after the quiet period and paths coalesce.
+- [x] Run the targeted tests (RED).
+- [x] Implement generation checks, repoRevision plumbing, trailing watcher debounce (worker/condvar), settings failure guard, and include repoRevision in Diff/Preview effect dependencies.
+- [x] Run `pnpm test --run`, `pnpm exec tsc --noEmit`, `cargo test --quiet`.
+- [x] Commit: `fix(ui): prevent stale repo reads and dropped changes`.
 
 ### Task 7: Remove dead plan queue, split dispatcher giants and add contract/lint/CI gates
 
@@ -169,12 +169,12 @@
 - IPC contract test compares every frontend `invoke("name")` against `generate_handler![...]`.
 - CI: frontend typecheck/test/build, Rust tests on Linux/macOS/Windows, format/lint; release runs the gates and version check for manual dispatch too.
 
-- [ ] Add the IPC contract test and watch it pass only after every invoke/handler name is covered; record intentional allowed differences.
-- [ ] Refactor `execute_single_op` and `simulate_step` into smaller domain methods in pure moves; run whole suites after refactor.
-- [ ] Remove plan-queue state/actions and dead i18n strings; update tests.
-- [ ] Add `typecheck`/`lint` scripts and accompanying config; install/run format+lint where possible.
-- [ ] Add CI/release gates and Windows `cargo test`.
-- [ ] Commit each coherent slice: `refactor: remove dead plan queue UI path`, `refactor: split operation dispatchers`, `ci: add contract and quality gates`.
+- [x] Add the IPC contract test and watch it pass only after every invoke/handler name is covered; record intentional allowed differences.
+- [x] Refactor `execute_single_op` and `simulate_step` into smaller domain methods in pure moves; run whole suites after refactor.
+- [x] Remove plan-queue state/actions and dead i18n strings; update tests.
+- [x] Add `typecheck`/`lint` scripts and accompanying config; install/run format+lint where possible.
+- [x] Add CI/release gates and Windows `cargo test`.
+- [x] Commit each coherent slice: `refactor: remove dead plan queue UI path`, `refactor: split operation dispatchers`, `ci: add contract and quality gates`.
 
 ### Task 8: Documentation truth pass
 
@@ -184,14 +184,14 @@
 
 **Interfaces:**
 - README describes the actual single-operation preflight (no queue, no Before/After).
-- Feature matrix statuses become 62 complete / 6 partial / 4 missing, with corrected row explanations and roadmap checkboxes; new commit-file context-menu row noted honestly.
+- Feature matrix statuses reflect the post-fix tree: 66 complete / 3 partial / 4 missing (73 rows, including the new commit-file context-menu row); rows 72/98/143 graduate to complete after the implementation fixes, while rows 39/122/123 remain partial.
 - The architectural decision to remove the persistent plan queue is recorded in the spec/struck text.
 
-- [ ] Update matrix rows 39, 72, 98, 122, 123, 143 and headline count; fix roadmap contradictions and add the 4a9e741 feature.
-- [ ] Update both README feature sections and architecture language.
-- [ ] Add a short "this section is superseded" note to the old plan-queue design section.
-- [ ] Run grep for stale `PlanSidebar`, `Before/After`, "计划队列" claims and review remaining matches are intentionally historical.
-- [ ] Commit: `docs: align feature claims with shipped architecture`.
+- [x] Update matrix rows 39, 72, 98, 122, 123, 143 and headline count; fix roadmap contradictions and add the 4a9e741 feature.
+- [x] Update both README feature sections and architecture language.
+- [x] Add a short "this section is superseded" note to the old plan-queue design section.
+- [x] Run grep for stale `PlanSidebar`, `Before/After`, "计划队列" claims and review remaining matches are intentionally historical.
+- [x] Commit: `docs: align feature claims with shipped architecture`.
 
 ## Final Verification
 
