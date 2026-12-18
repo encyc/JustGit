@@ -1,6 +1,6 @@
 use crate::git::{GitAdapter, GitError};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -56,12 +56,8 @@ impl ConflictManager {
         let current = self.read_stage(worktree_path, 2, file_path)?;
         let incoming = self.read_stage(worktree_path, 3, file_path)?;
 
-        let safe_path = resolve_safe_subpath(worktree_path, file_path)?;
-        let working = if safe_path.is_file() {
-            Some(std::fs::read_to_string(&safe_path)?)
-        } else {
-            None
-        };
+        let working =
+            crate::git::paths::read_worktree_entry_no_follow(worktree_path, file_path)?;
 
         let is_delete_conflict = current.is_none() || incoming.is_none();
 
@@ -81,13 +77,13 @@ impl ConflictManager {
         file_path: &str,
         resolution: ConflictResolution,
     ) -> Result<(), GitError> {
-        let safe_path = resolve_safe_subpath(worktree_path, file_path)?;
         match resolution {
             ConflictResolution::KeepContent(content) => {
-                if let Some(parent) = safe_path.parent() {
-                    std::fs::create_dir_all(parent)?;
-                }
-                std::fs::write(&safe_path, content)?;
+                crate::git::paths::write_worktree_entry_no_follow(
+                    worktree_path,
+                    file_path,
+                    &content,
+                )?;
                 self.adapter.run(worktree_path, &["add", "--", file_path], &[])?;
             }
             ConflictResolution::DeleteFile => {
@@ -123,15 +119,51 @@ impl ConflictManager {
     }
 }
 
-fn resolve_safe_subpath(root: &Path, rel: &str) -> Result<PathBuf, GitError> {
-    crate::git::paths::resolve_under(root, rel)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::git::GitAdapter;
     use tempfile::TempDir;
+
+    #[cfg(unix)]
+    #[test]
+    fn get_stages_and_resolve_never_follow_a_worktree_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path().join("repo");
+        let outside = tmp.path().join("outside.txt");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&outside, "outside secret\n").unwrap();
+        let adapter = GitAdapter::new();
+        adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
+        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        symlink(&outside, dir.join("leak")).unwrap();
+
+        let cm = ConflictManager::new(adapter.clone());
+        let stages = cm.get_stages(&dir, "leak").unwrap();
+        let expected_link = outside.to_string_lossy().to_string();
+        assert_eq!(stages.working.as_deref(), Some(expected_link.as_str()));
+        assert!(!stages.working.as_deref().unwrap().contains("outside secret"));
+
+        cm.resolve_file(
+            &dir,
+            "leak",
+            ConflictResolution::KeepContent("resolved\n".into()),
+        )
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "outside secret\n");
+        assert!(!std::fs::symlink_metadata(dir.join("leak"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(std::fs::read_to_string(dir.join("leak")).unwrap(), "resolved\n");
+        assert_eq!(
+            adapter.run(&dir, &["show", ":leak"], &[]).unwrap().stdout,
+            "resolved\n"
+        );
+    }
 
     #[test]
     fn get_stages_returns_base_current_incoming_for_content_conflict_and_resolves() {
