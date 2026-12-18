@@ -8,7 +8,7 @@ use crate::git::exclude::ensure_worktree_excluded;
 use crate::git::paths::ensure_relative;
 use crate::git::{GitAdapter, GitError, GitOutput, OperationInProgress, RepoLockRegistry};
 use crate::i18n::{msg, ApiError, Message};
-use crate::models::{GitOperation, MergeStrategy, OperationKind, PullMode, RebaseStep, ResetMode};
+use crate::models::{GitOperation, MergeStrategy, OperationDomain, OperationKind, PullMode, RebaseStep, ResetMode};
 use crate::ops::{amend_message, args_of, cherry_pick_args, discard_restore_file, ensure_oid, ensure_ref_name, invocations};
 use crate::sim::{RepoFingerprint, SimulationEngine};
 use serde::{Deserialize, Serialize};
@@ -1169,6 +1169,24 @@ impl PlanExecutor {
     ) -> Result<StepOutcome, ExecError> {
         crate::ops::validate(op)?;
         let argv = invocations(op);
+        match op.kind.domain() {
+            OperationDomain::Commit => self.execute_commit_domain(repo_path, op, &argv, journal),
+            OperationDomain::BranchAndTag => self.execute_branch_tag_domain(repo_path, op, &argv, journal),
+            OperationDomain::History => self.execute_history_domain(repo_path, op, &argv, journal),
+            OperationDomain::Sync => self.execute_sync_domain(repo_path, op, &argv, journal),
+            OperationDomain::WorktreeFiles => self.execute_worktree_files_domain(repo_path, op, &argv, journal),
+            OperationDomain::Worktree => self.execute_worktree_domain(repo_path, op, &argv, journal),
+            OperationDomain::ConfigAndRemote => self.execute_config_remote_domain(repo_path, op, &argv, journal),
+        }
+    }
+
+    fn execute_commit_domain(
+        &self,
+        _repo_path: &Path,
+        op: &GitOperation,
+        argv: &[Vec<String>],
+        journal: &mut ExecutionJournal,
+    ) -> Result<StepOutcome, ExecError> {
         match &op.kind {
             OperationKind::Commit {
                 files,
@@ -1224,6 +1242,18 @@ impl PlanExecutor {
                 });
                 Ok(StepOutcome::Done)
             }
+            _ => unreachable!(),
+        }
+    }
+
+    fn execute_branch_tag_domain(
+        &self,
+        repo_path: &Path,
+        op: &GitOperation,
+        argv: &[Vec<String>],
+        journal: &mut ExecutionJournal,
+    ) -> Result<StepOutcome, ExecError> {
+        match &op.kind {
             OperationKind::BranchCreate { name, .. } => {
                 self.run_logged(
                     repo_path,
@@ -1379,6 +1409,93 @@ impl PlanExecutor {
                 }
                 Ok(StepOutcome::Done)
             }
+            OperationKind::SetUpstream { branch, upstream } => {
+                ensure_ref_name(branch).map_err(ExecError::Git)?;
+                if let Some(u) = upstream {
+                    ensure_ref_name(u).map_err(ExecError::Git)?;
+                }
+                // The rollback needs the upstream the branch had before this
+                // step; an empty result means there was none.
+                let previous = self
+                    .adapter
+                    .run_allow_exit(
+                        repo_path,
+                        &[
+                            "rev-parse",
+                            "--abbrev-ref",
+                            &format!("{branch}@{{upstream}}"),
+                        ],
+                        &[],
+                    )
+                    .ok()
+                    .filter(|o| o.code == 0)
+                    .map(|o| o.stdout.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                self.run_logged(
+                    repo_path,
+                    "setUpstream",
+                    msg("exec.log.setUpstream").param("branch", branch),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::SetUpstream,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: previous,
+                    created_branch: Some(branch.clone()),
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
+                    done: false,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::CheckoutCommit { hash } => {
+                if ensure_oid(hash).is_err() {
+                    return Err(ExecError::InvalidCommit(hash.clone()));
+                }
+                let prev = self.adapter.status(&op.worktree_path)?.branch;
+                let pre_head = self.current_head(&op.worktree_path);
+                self.run_logged(
+                    &op.worktree_path,
+                    "checkoutCommit",
+                    msg("exec.log.checkoutCommit")
+                        .param("hash", &hash.chars().take(7).collect::<String>()),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::CheckoutCommit,
+                    pre_head,
+                    target_branch: None,
+                    previous_branch: prev,
+                    created_branch: None,
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
+                    done: false,
+                });
+                Ok(StepOutcome::Done)
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    fn execute_history_domain(
+        &self,
+        repo_path: &Path,
+        op: &GitOperation,
+        argv: &[Vec<String>],
+        journal: &mut ExecutionJournal,
+    ) -> Result<StepOutcome, ExecError> {
+        match &op.kind {
             OperationKind::Merge {
                 target_branch,
                 strategy,
@@ -1448,275 +1565,6 @@ impl PlanExecutor {
                     stash_oid: None,
                     done: false,
                 });
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::WorktreeAdd {
-                path,
-                branch,
-                create_branch,
-                ..
-            } => {
-                ensure_worktree_excluded(&self.adapter, repo_path, path)?;
-                self.run_logged(
-                    repo_path,
-                    "worktreeAdd",
-                    msg("exec.log.addWorktree"),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                journal.undo_records.push(StepUndoRecord {
-                    op_id: op.id.clone(),
-                    worktree_path: op.worktree_path.clone(),
-                    kind: UndoKind::WorktreeAdd,
-                    pre_head: None,
-                    target_branch: None,
-                    previous_branch: None,
-                    created_branch: if *create_branch { Some(branch.clone()) } else { None },
-                    created_worktree: Some(path.clone()),
-                    reset_mode: None,
-                    stash_oid: None,
-                    done: false,
-                });
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::WorktreeRemove { .. } => {
-                self.run_logged(
-                    repo_path,
-                    "worktreeRemove",
-                    msg("exec.log.removeWorktree"),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::Fetch { remote, .. } => {
-                let summary = match remote {
-                    Some(r) => msg("exec.log.fetch").param("remote", r),
-                    None => msg("exec.log.fetchAll"),
-                };
-                self.run_logged(
-                    &op.worktree_path,
-                    "fetch",
-                    summary,
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::Pull { remote, .. } => {
-                let pre_head = self.current_head(&op.worktree_path);
-                journal.active_worktree = Some(op.worktree_path.clone());
-                journal.active_pre_head = pre_head.clone();
-                journal.active_target_branch = None;
-                let out = self.run_logged(
-                    &op.worktree_path,
-                    "pull",
-                    msg("exec.log.pull").param("remote", remote),
-                    &args_of(&argv, 0),
-                    &[],
-                    true,
-                )?;
-                if out.code != 0 {
-                    let cm = ConflictManager::new(self.adapter.clone());
-                    let conflicts: Vec<String> = cm
-                        .list_conflicts(&op.worktree_path)?
-                        .into_iter()
-                        .map(|c| c.path)
-                        .collect();
-                    if !conflicts.is_empty() {
-                        return Ok(StepOutcome::Conflict(
-                            op.worktree_path.clone(),
-                            conflicts,
-                        ));
-                    }
-                    return Err(ExecError::Git(GitError::CommandFailed {
-                        code: out.code,
-                        stderr: out.stderr,
-                        stdout: out.stdout,
-                    }));
-                }
-                journal.undo_records.push(StepUndoRecord {
-                    op_id: op.id.clone(),
-                    worktree_path: op.worktree_path.clone(),
-                    kind: UndoKind::Merge,
-                    pre_head,
-                    target_branch: None,
-                    previous_branch: None,
-                    created_branch: None,
-                    created_worktree: None,
-                    reset_mode: None,
-                    stash_oid: None,
-                    done: false,
-                });
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::Push { remote, branch, .. } => {
-                self.run_logged(
-                    &op.worktree_path,
-                    "push",
-                    msg("exec.log.push")
-                        .param("remote", remote)
-                        .param("branch", branch),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::StashPush { files, .. } => {
-                for f in files {
-                    ensure_relative(f)?;
-                }
-                self.run_logged(
-                    &op.worktree_path,
-                    "stash",
-                    msg("exec.log.stashPush"),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::Stage { files } => {
-                for f in files {
-                    ensure_relative(f)?;
-                }
-                self.run_logged(
-                    &op.worktree_path,
-                    "stage",
-                    msg("exec.log.stage"),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::Unstage { files } => {
-                for f in files {
-                    ensure_relative(f)?;
-                }
-                self.run_logged(
-                    &op.worktree_path,
-                    "unstage",
-                    msg("exec.log.unstage"),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::Discard { files } => {
-                for f in files {
-                    ensure_relative(f)?;
-                    let in_head = self
-                        .adapter
-                        .run_allow_exit(
-                            &op.worktree_path,
-                            &["cat-file", "-e", &format!("HEAD:{}", f)],
-                            &[],
-                        )?
-                        .code
-                        == 0;
-                    let out = if in_head {
-                        let restore_args = discard_restore_file(f);
-                        let restore_refs: Vec<&str> =
-                            restore_args.iter().map(String::as_str).collect();
-                        self.run_logged(
-                            &op.worktree_path,
-                            "discard",
-                            msg("exec.log.discard"),
-                            &restore_refs,
-                            &[],
-                            true,
-                        )?
-                    } else {
-                        let in_index = self
-                            .adapter
-                            .run_allow_exit(
-                                &op.worktree_path,
-                                &["ls-files", "--error-unmatch", "--", f.as_str()],
-                                &[],
-                            )?
-                            .code
-                            == 0;
-                        if in_index {
-                            self.run_logged(
-                                &op.worktree_path,
-                                "discard",
-                                msg("exec.log.discard"),
-                                &["rm", "-f", "--ignore-unmatch", "--", f.as_str()],
-                                &[],
-                                true,
-                            )?
-                        } else {
-                            self.run_logged(
-                                &op.worktree_path,
-                                "discard",
-                                msg("exec.log.discard"),
-                                &["clean", "-f", "--", f.as_str()],
-                                &[],
-                                true,
-                            )?
-                        }
-                    };
-                    if out.code != 0 {
-                        return Err(ExecError::Git(GitError::CommandFailed {
-                            code: out.code,
-                            stderr: out.stderr,
-                            stdout: out.stdout,
-                        }));
-                    }
-                }
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::StashApply { index } => {
-                let out = self.run_logged(
-                    &op.worktree_path,
-                    "stash",
-                    msg("exec.log.stashApply").param("index", index),
-                    &args_of(&argv, 0),
-                    &[],
-                    true,
-                )?;
-                if out.code != 0 {
-                    return Err(ExecError::Git(GitError::CommandFailed {
-                        code: out.code,
-                        stderr: out.stderr,
-                        stdout: out.stdout,
-                    }));
-                }
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::StashPop { index } => {
-                let out = self.run_logged(
-                    &op.worktree_path,
-                    "stash",
-                    msg("exec.log.stashPop").param("index", index),
-                    &args_of(&argv, 0),
-                    &[],
-                    true,
-                )?;
-                if out.code != 0 {
-                    return Err(ExecError::Git(GitError::CommandFailed {
-                        code: out.code,
-                        stderr: out.stderr,
-                        stdout: out.stdout,
-                    }));
-                }
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::StashDrop { index } => {
-                self.run_logged(
-                    &op.worktree_path,
-                    "stash",
-                    msg("exec.log.stashDrop").param("index", index),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
                 Ok(StepOutcome::Done)
             }
             OperationKind::CherryPick { target_branch, .. } => {
@@ -1902,178 +1750,6 @@ impl PlanExecutor {
                 });
                 Ok(StepOutcome::Done)
             }
-            OperationKind::SetUpstream { branch, upstream } => {
-                ensure_ref_name(branch).map_err(ExecError::Git)?;
-                if let Some(u) = upstream {
-                    ensure_ref_name(u).map_err(ExecError::Git)?;
-                }
-                // The rollback needs the upstream the branch had before this
-                // step; an empty result means there was none.
-                let previous = self
-                    .adapter
-                    .run_allow_exit(
-                        repo_path,
-                        &[
-                            "rev-parse",
-                            "--abbrev-ref",
-                            &format!("{branch}@{{upstream}}"),
-                        ],
-                        &[],
-                    )
-                    .ok()
-                    .filter(|o| o.code == 0)
-                    .map(|o| o.stdout.trim().to_string())
-                    .filter(|s| !s.is_empty());
-                self.run_logged(
-                    repo_path,
-                    "setUpstream",
-                    msg("exec.log.setUpstream").param("branch", branch),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                journal.undo_records.push(StepUndoRecord {
-                    op_id: op.id.clone(),
-                    worktree_path: op.worktree_path.clone(),
-                    kind: UndoKind::SetUpstream,
-                    pre_head: None,
-                    target_branch: None,
-                    previous_branch: previous,
-                    created_branch: Some(branch.clone()),
-                    created_worktree: None,
-                    reset_mode: None,
-                    stash_oid: None,
-                    done: false,
-                });
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::WorktreePrune => {
-                self.run_logged(
-                    repo_path,
-                    "worktreePrune",
-                    msg("exec.log.worktreePrune"),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::StashBranch { name, index } => {
-                ensure_ref_name(name).map_err(ExecError::Git)?;
-                // Applying the stash dirties the worktree and its undo is
-                // `reset --hard`: the step needs a worktree that held nothing.
-                let status = self.adapter.status(&op.worktree_path)?;
-                if !status.files.is_empty() {
-                    return Err(ExecError::WorktreeNotClean(
-                        op.worktree_path.display().to_string(),
-                        status.files.len(),
-                    ));
-                }
-                if status.operation_in_progress != OperationInProgress::None {
-                    return Err(ExecError::OperationInProgress(
-                        op.worktree_path.display().to_string(),
-                    ));
-                }
-                let stash_oid = self
-                    .adapter
-                    .run_allow_exit(
-                        &op.worktree_path,
-                        &[
-                            "rev-parse",
-                            "--verify",
-                            "--quiet",
-                            &format!("stash@{{{}}}", index),
-                        ],
-                        &[],
-                    )
-                    .ok()
-                    .filter(|o| o.code == 0)
-                    .map(|o| o.stdout.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .ok_or_else(|| {
-                        ExecError::Git(GitError::CommandFailed {
-                            code: 1,
-                            stderr: format!("stash@{{{}}} does not exist", index),
-                            stdout: String::new(),
-                        })
-                    })?;
-                let pre_head = self.current_head(&op.worktree_path);
-                self.run_logged(
-                    &op.worktree_path,
-                    "stashBranch",
-                    msg("exec.log.stashBranch")
-                        .param("name", name)
-                        .param("index", index),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                journal.undo_records.push(StepUndoRecord {
-                    op_id: op.id.clone(),
-                    worktree_path: op.worktree_path.clone(),
-                    kind: UndoKind::StashBranch,
-                    pre_head,
-                    target_branch: None,
-                    previous_branch: status.branch,
-                    created_branch: Some(name.clone()),
-                    created_worktree: None,
-                    reset_mode: None,
-                    stash_oid: Some(stash_oid),
-                    done: false,
-                });
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::StashClear => {
-                self.run_logged(
-                    &op.worktree_path,
-                    "stashClear",
-                    msg("exec.log.stashClear"),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::ConfigSet { key, value: _ } => {
-                if key.is_empty()
-                    || key.starts_with('-')
-                    || key.chars().any(|c| c.is_whitespace() || c.is_control())
-                {
-                    return Err(ExecError::Git(GitError::ParseError(format!(
-                        "invalid config key: {key}"
-                    ))));
-                }
-                // The rollback restores the value the key had before this
-                // step; None means the key did not exist and the undo unsets.
-                let previous = self
-                    .adapter
-                    .run_allow_exit(repo_path, &["config", "--get", key.as_str()], &[])
-                    .ok()
-                    .filter(|o| o.code == 0)
-                    .map(|o| o.stdout.trim_end_matches('\n').to_string());
-                self.run_logged(
-                    repo_path,
-                    "configSet",
-                    msg("exec.log.configSet").param("key", key),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                journal.undo_records.push(StepUndoRecord {
-                    op_id: op.id.clone(),
-                    worktree_path: op.worktree_path.clone(),
-                    kind: UndoKind::ConfigSet,
-                    pre_head: None,
-                    target_branch: None,
-                    previous_branch: previous,
-                    created_branch: Some(key.clone()),
-                    created_worktree: None,
-                    reset_mode: None,
-                    stash_oid: None,
-                    done: false,
-                });
-                Ok(StepOutcome::Done)
-            }
             OperationKind::RebaseInteractive { upstream, steps } => {
                 if ensure_ref_name(upstream).is_err() {
                     return Err(ExecError::Git(GitError::ParseError(format!(
@@ -2195,6 +1871,513 @@ impl PlanExecutor {
                 });
                 Ok(StepOutcome::Done)
             }
+            _ => unreachable!(),
+        }
+    }
+
+    fn execute_sync_domain(
+        &self,
+        _repo_path: &Path,
+        op: &GitOperation,
+        argv: &[Vec<String>],
+        journal: &mut ExecutionJournal,
+    ) -> Result<StepOutcome, ExecError> {
+        match &op.kind {
+            OperationKind::Fetch { remote, .. } => {
+                let summary = match remote {
+                    Some(r) => msg("exec.log.fetch").param("remote", r),
+                    None => msg("exec.log.fetchAll"),
+                };
+                self.run_logged(
+                    &op.worktree_path,
+                    "fetch",
+                    summary,
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Pull { remote, .. } => {
+                let pre_head = self.current_head(&op.worktree_path);
+                journal.active_worktree = Some(op.worktree_path.clone());
+                journal.active_pre_head = pre_head.clone();
+                journal.active_target_branch = None;
+                let out = self.run_logged(
+                    &op.worktree_path,
+                    "pull",
+                    msg("exec.log.pull").param("remote", remote),
+                    &args_of(&argv, 0),
+                    &[],
+                    true,
+                )?;
+                if out.code != 0 {
+                    let cm = ConflictManager::new(self.adapter.clone());
+                    let conflicts: Vec<String> = cm
+                        .list_conflicts(&op.worktree_path)?
+                        .into_iter()
+                        .map(|c| c.path)
+                        .collect();
+                    if !conflicts.is_empty() {
+                        return Ok(StepOutcome::Conflict(
+                            op.worktree_path.clone(),
+                            conflicts,
+                        ));
+                    }
+                    return Err(ExecError::Git(GitError::CommandFailed {
+                        code: out.code,
+                        stderr: out.stderr,
+                        stdout: out.stdout,
+                    }));
+                }
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::Merge,
+                    pre_head,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: None,
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
+                    done: false,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Push { remote, branch, .. } => {
+                self.run_logged(
+                    &op.worktree_path,
+                    "push",
+                    msg("exec.log.push")
+                        .param("remote", remote)
+                        .param("branch", branch),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    fn execute_worktree_files_domain(
+        &self,
+        _repo_path: &Path,
+        op: &GitOperation,
+        argv: &[Vec<String>],
+        journal: &mut ExecutionJournal,
+    ) -> Result<StepOutcome, ExecError> {
+        match &op.kind {
+            OperationKind::StashPush { files, .. } => {
+                for f in files {
+                    ensure_relative(f)?;
+                }
+                self.run_logged(
+                    &op.worktree_path,
+                    "stash",
+                    msg("exec.log.stashPush"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Stage { files } => {
+                for f in files {
+                    ensure_relative(f)?;
+                }
+                self.run_logged(
+                    &op.worktree_path,
+                    "stage",
+                    msg("exec.log.stage"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Unstage { files } => {
+                for f in files {
+                    ensure_relative(f)?;
+                }
+                self.run_logged(
+                    &op.worktree_path,
+                    "unstage",
+                    msg("exec.log.unstage"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::Discard { files } => {
+                for f in files {
+                    ensure_relative(f)?;
+                    let in_head = self
+                        .adapter
+                        .run_allow_exit(
+                            &op.worktree_path,
+                            &["cat-file", "-e", &format!("HEAD:{}", f)],
+                            &[],
+                        )?
+                        .code
+                        == 0;
+                    let out = if in_head {
+                        let restore_args = discard_restore_file(f);
+                        let restore_refs: Vec<&str> =
+                            restore_args.iter().map(String::as_str).collect();
+                        self.run_logged(
+                            &op.worktree_path,
+                            "discard",
+                            msg("exec.log.discard"),
+                            &restore_refs,
+                            &[],
+                            true,
+                        )?
+                    } else {
+                        let in_index = self
+                            .adapter
+                            .run_allow_exit(
+                                &op.worktree_path,
+                                &["ls-files", "--error-unmatch", "--", f.as_str()],
+                                &[],
+                            )?
+                            .code
+                            == 0;
+                        if in_index {
+                            self.run_logged(
+                                &op.worktree_path,
+                                "discard",
+                                msg("exec.log.discard"),
+                                &["rm", "-f", "--ignore-unmatch", "--", f.as_str()],
+                                &[],
+                                true,
+                            )?
+                        } else {
+                            self.run_logged(
+                                &op.worktree_path,
+                                "discard",
+                                msg("exec.log.discard"),
+                                &["clean", "-f", "--", f.as_str()],
+                                &[],
+                                true,
+                            )?
+                        }
+                    };
+                    if out.code != 0 {
+                        return Err(ExecError::Git(GitError::CommandFailed {
+                            code: out.code,
+                            stderr: out.stderr,
+                            stdout: out.stdout,
+                        }));
+                    }
+                }
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::StashApply { index } => {
+                let out = self.run_logged(
+                    &op.worktree_path,
+                    "stash",
+                    msg("exec.log.stashApply").param("index", index),
+                    &args_of(&argv, 0),
+                    &[],
+                    true,
+                )?;
+                if out.code != 0 {
+                    return Err(ExecError::Git(GitError::CommandFailed {
+                        code: out.code,
+                        stderr: out.stderr,
+                        stdout: out.stdout,
+                    }));
+                }
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::StashPop { index } => {
+                let out = self.run_logged(
+                    &op.worktree_path,
+                    "stash",
+                    msg("exec.log.stashPop").param("index", index),
+                    &args_of(&argv, 0),
+                    &[],
+                    true,
+                )?;
+                if out.code != 0 {
+                    return Err(ExecError::Git(GitError::CommandFailed {
+                        code: out.code,
+                        stderr: out.stderr,
+                        stdout: out.stdout,
+                    }));
+                }
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::StashDrop { index } => {
+                self.run_logged(
+                    &op.worktree_path,
+                    "stash",
+                    msg("exec.log.stashDrop").param("index", index),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::StashBranch { name, index } => {
+                ensure_ref_name(name).map_err(ExecError::Git)?;
+                // Applying the stash dirties the worktree and its undo is
+                // `reset --hard`: the step needs a worktree that held nothing.
+                let status = self.adapter.status(&op.worktree_path)?;
+                if !status.files.is_empty() {
+                    return Err(ExecError::WorktreeNotClean(
+                        op.worktree_path.display().to_string(),
+                        status.files.len(),
+                    ));
+                }
+                if status.operation_in_progress != OperationInProgress::None {
+                    return Err(ExecError::OperationInProgress(
+                        op.worktree_path.display().to_string(),
+                    ));
+                }
+                let stash_oid = self
+                    .adapter
+                    .run_allow_exit(
+                        &op.worktree_path,
+                        &[
+                            "rev-parse",
+                            "--verify",
+                            "--quiet",
+                            &format!("stash@{{{}}}", index),
+                        ],
+                        &[],
+                    )
+                    .ok()
+                    .filter(|o| o.code == 0)
+                    .map(|o| o.stdout.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| {
+                        ExecError::Git(GitError::CommandFailed {
+                            code: 1,
+                            stderr: format!("stash@{{{}}} does not exist", index),
+                            stdout: String::new(),
+                        })
+                    })?;
+                let pre_head = self.current_head(&op.worktree_path);
+                self.run_logged(
+                    &op.worktree_path,
+                    "stashBranch",
+                    msg("exec.log.stashBranch")
+                        .param("name", name)
+                        .param("index", index),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::StashBranch,
+                    pre_head,
+                    target_branch: None,
+                    previous_branch: status.branch,
+                    created_branch: Some(name.clone()),
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: Some(stash_oid),
+                    done: false,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::StashClear => {
+                self.run_logged(
+                    &op.worktree_path,
+                    "stashClear",
+                    msg("exec.log.stashClear"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    fn execute_worktree_domain(
+        &self,
+        repo_path: &Path,
+        op: &GitOperation,
+        argv: &[Vec<String>],
+        journal: &mut ExecutionJournal,
+    ) -> Result<StepOutcome, ExecError> {
+        match &op.kind {
+            OperationKind::WorktreeAdd {
+                path,
+                branch,
+                create_branch,
+                ..
+            } => {
+                ensure_worktree_excluded(&self.adapter, repo_path, path)?;
+                self.run_logged(
+                    repo_path,
+                    "worktreeAdd",
+                    msg("exec.log.addWorktree"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::WorktreeAdd,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: None,
+                    created_branch: if *create_branch { Some(branch.clone()) } else { None },
+                    created_worktree: Some(path.clone()),
+                    reset_mode: None,
+                    stash_oid: None,
+                    done: false,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::WorktreeRemove { .. } => {
+                self.run_logged(
+                    repo_path,
+                    "worktreeRemove",
+                    msg("exec.log.removeWorktree"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::WorktreePrune => {
+                self.run_logged(
+                    repo_path,
+                    "worktreePrune",
+                    msg("exec.log.worktreePrune"),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::WorktreeLock { path, locked } => {
+                self.run_logged(
+                    repo_path,
+                    "worktreeLock",
+                    msg(if *locked {
+                        "exec.log.worktreeLock"
+                    } else {
+                        "exec.log.worktreeUnlock"
+                    })
+                    .param("path", path.display()),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                // The direction the step ran in is what the rollback mirrors.
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::WorktreeLock,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: Some(if *locked { "lock" } else { "unlock" }.into()),
+                    created_branch: None,
+                    created_worktree: Some(path.clone()),
+                    reset_mode: None,
+                    stash_oid: None,
+                    done: false,
+                });
+                Ok(StepOutcome::Done)
+            }
+            OperationKind::WorktreeMove { from, to } => {
+                if to.exists() {
+                    return Err(ExecError::Git(GitError::CommandFailed {
+                        code: 1,
+                        stderr: format!("destination {} already exists", to.display()),
+                        stdout: String::new(),
+                    }));
+                }
+                self.run_logged(
+                    repo_path,
+                    "worktreeMove",
+                    msg("exec.log.worktreeMove")
+                        .param("from", from.display())
+                        .param("to", to.display()),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::WorktreeMove,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: Some(from.to_string_lossy().to_string()),
+                    created_branch: None,
+                    created_worktree: Some(to.clone()),
+                    reset_mode: None,
+                    stash_oid: None,
+                    done: false,
+                });
+                Ok(StepOutcome::Done)
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    fn execute_config_remote_domain(
+        &self,
+        repo_path: &Path,
+        op: &GitOperation,
+        argv: &[Vec<String>],
+        journal: &mut ExecutionJournal,
+    ) -> Result<StepOutcome, ExecError> {
+        match &op.kind {
+            OperationKind::ConfigSet { key, value: _ } => {
+                if key.is_empty()
+                    || key.starts_with('-')
+                    || key.chars().any(|c| c.is_whitespace() || c.is_control())
+                {
+                    return Err(ExecError::Git(GitError::ParseError(format!(
+                        "invalid config key: {key}"
+                    ))));
+                }
+                // The rollback restores the value the key had before this
+                // step; None means the key did not exist and the undo unsets.
+                let previous = self
+                    .adapter
+                    .run_allow_exit(repo_path, &["config", "--get", key.as_str()], &[])
+                    .ok()
+                    .filter(|o| o.code == 0)
+                    .map(|o| o.stdout.trim_end_matches('\n').to_string());
+                self.run_logged(
+                    repo_path,
+                    "configSet",
+                    msg("exec.log.configSet").param("key", key),
+                    &args_of(&argv, 0),
+                    &[],
+                    false,
+                )?;
+                journal.undo_records.push(StepUndoRecord {
+                    op_id: op.id.clone(),
+                    worktree_path: op.worktree_path.clone(),
+                    kind: UndoKind::ConfigSet,
+                    pre_head: None,
+                    target_branch: None,
+                    previous_branch: previous,
+                    created_branch: Some(key.clone()),
+                    created_worktree: None,
+                    reset_mode: None,
+                    stash_oid: None,
+                    done: false,
+                });
+                Ok(StepOutcome::Done)
+            }
             OperationKind::RemoteAdd { name, url } => {
                 ensure_ref_name(name).map_err(ExecError::Git)?;
                 if url.trim().is_empty() {
@@ -2306,99 +2489,7 @@ impl PlanExecutor {
                 )?;
                 Ok(StepOutcome::Done)
             }
-            OperationKind::CheckoutCommit { hash } => {
-                if ensure_oid(hash).is_err() {
-                    return Err(ExecError::InvalidCommit(hash.clone()));
-                }
-                let prev = self.adapter.status(&op.worktree_path)?.branch;
-                let pre_head = self.current_head(&op.worktree_path);
-                self.run_logged(
-                    &op.worktree_path,
-                    "checkoutCommit",
-                    msg("exec.log.checkoutCommit")
-                        .param("hash", &hash.chars().take(7).collect::<String>()),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                journal.undo_records.push(StepUndoRecord {
-                    op_id: op.id.clone(),
-                    worktree_path: op.worktree_path.clone(),
-                    kind: UndoKind::CheckoutCommit,
-                    pre_head,
-                    target_branch: None,
-                    previous_branch: prev,
-                    created_branch: None,
-                    created_worktree: None,
-                    reset_mode: None,
-                    stash_oid: None,
-                    done: false,
-                });
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::WorktreeLock { path, locked } => {
-                self.run_logged(
-                    repo_path,
-                    "worktreeLock",
-                    msg(if *locked {
-                        "exec.log.worktreeLock"
-                    } else {
-                        "exec.log.worktreeUnlock"
-                    })
-                    .param("path", path.display()),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                // The direction the step ran in is what the rollback mirrors.
-                journal.undo_records.push(StepUndoRecord {
-                    op_id: op.id.clone(),
-                    worktree_path: op.worktree_path.clone(),
-                    kind: UndoKind::WorktreeLock,
-                    pre_head: None,
-                    target_branch: None,
-                    previous_branch: Some(if *locked { "lock" } else { "unlock" }.into()),
-                    created_branch: None,
-                    created_worktree: Some(path.clone()),
-                    reset_mode: None,
-                    stash_oid: None,
-                    done: false,
-                });
-                Ok(StepOutcome::Done)
-            }
-            OperationKind::WorktreeMove { from, to } => {
-                if to.exists() {
-                    return Err(ExecError::Git(GitError::CommandFailed {
-                        code: 1,
-                        stderr: format!("destination {} already exists", to.display()),
-                        stdout: String::new(),
-                    }));
-                }
-                self.run_logged(
-                    repo_path,
-                    "worktreeMove",
-                    msg("exec.log.worktreeMove")
-                        .param("from", from.display())
-                        .param("to", to.display()),
-                    &args_of(&argv, 0),
-                    &[],
-                    false,
-                )?;
-                journal.undo_records.push(StepUndoRecord {
-                    op_id: op.id.clone(),
-                    worktree_path: op.worktree_path.clone(),
-                    kind: UndoKind::WorktreeMove,
-                    pre_head: None,
-                    target_branch: None,
-                    previous_branch: Some(from.to_string_lossy().to_string()),
-                    created_branch: None,
-                    created_worktree: Some(to.clone()),
-                    reset_mode: None,
-                    stash_oid: None,
-                    done: false,
-                });
-                Ok(StepOutcome::Done)
-            }
+            _ => unreachable!(),
         }
     }
 

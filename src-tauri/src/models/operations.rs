@@ -274,6 +274,53 @@ pub enum ResetMode {
 }
 
 impl OperationKind {
+    /// The operation family used by the executor and simulator dispatchers.
+    pub fn domain(&self) -> OperationDomain {
+        use OperationDomain::*;
+        match self {
+            OperationKind::Commit { .. } => Commit,
+            OperationKind::BranchCreate { .. }
+            | OperationKind::BranchSwitch { .. }
+            | OperationKind::BranchRename { .. }
+            | OperationKind::BranchDelete { .. }
+            | OperationKind::RemoteBranchDelete { .. }
+            | OperationKind::TagCreate { .. }
+            | OperationKind::TagDelete { .. }
+            | OperationKind::TagPush { .. }
+            | OperationKind::SetUpstream { .. }
+            | OperationKind::CheckoutCommit { .. } => BranchAndTag,
+            OperationKind::Merge { .. }
+            | OperationKind::CherryPick { .. }
+            | OperationKind::Revert { .. }
+            | OperationKind::Reset { .. }
+            | OperationKind::Rebase { .. }
+            | OperationKind::RebaseInteractive { .. }
+            | OperationKind::PatchApply { .. } => History,
+            OperationKind::Fetch { .. } | OperationKind::Pull { .. } | OperationKind::Push { .. } => {
+                Sync
+            }
+            OperationKind::StashPush { .. }
+            | OperationKind::Stage { .. }
+            | OperationKind::Unstage { .. }
+            | OperationKind::Discard { .. }
+            | OperationKind::StashApply { .. }
+            | OperationKind::StashPop { .. }
+            | OperationKind::StashDrop { .. }
+            | OperationKind::StashBranch { .. }
+            | OperationKind::StashClear => WorktreeFiles,
+            OperationKind::WorktreeAdd { .. }
+            | OperationKind::WorktreeRemove { .. }
+            | OperationKind::WorktreePrune
+            | OperationKind::WorktreeLock { .. }
+            | OperationKind::WorktreeMove { .. } => Worktree,
+            OperationKind::ConfigSet { .. }
+            | OperationKind::RemoteAdd { .. }
+            | OperationKind::RemoteSetUrl { .. }
+            | OperationKind::RemoteRename { .. }
+            | OperationKind::RemoteDelete { .. } => ConfigAndRemote,
+        }
+    }
+
     /// Test and UI helper: a plain pick step.
     pub fn rebase_pick(hash: String) -> RebaseStep {
         RebaseStep::Pick { hash }
@@ -283,6 +330,17 @@ impl OperationKind {
     pub fn rebase_drop(hash: String) -> RebaseStep {
         RebaseStep::Drop { hash }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OperationDomain {
+    Commit,
+    BranchAndTag,
+    History,
+    Sync,
+    WorktreeFiles,
+    Worktree,
+    ConfigAndRemote,
 }
 
 impl ResetMode {
