@@ -21,6 +21,26 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-18
+
+### 新增
+
+- **Commit 修改文件右键菜单**：在提交图谱展开后的文件列表上右键，支持查看 Diff、
+  查看此文件的提交历史、与当前工作区对比（打开独立 `vs WIP` 对比标签页）、恢复此
+  文件到此提交版本、撤销此提交对该文件的改动（均带确认弹窗）、复制文件路径以及在
+  访达中显示。
+- **交互式变基（Interactive Rebase）**：内置 todo 编辑器，支持拖拽调整顺序、pick /
+  reword / squash / fixup / drop 操作以及失败回滚至原分支。
+- **Patch 导入导出与空提交 / 签名提交**：支持将提交导出为 `.patch`、导入本地补丁，
+  以及在提交框直接创建空提交（`--allow-empty`）或 GPG/SSH 签名提交。
+
+### 修复
+
+- **网络失败不再阻塞会话**：`fetch` / `pull` / `push` 因网络异常失败后不再残留
+  会话锁导致后续操作被拦截。
+- **远端弹窗布局与文案优化**：同步按钮收拢为单行（Pull 模式统一从设置读取），
+  调整弹窗宽度并润色中英文文案。
+
 ## [0.1.14] - 2026-12-17
 
 ### 新增
@@ -292,7 +312,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.13...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.15...HEAD
+[0.1.15]: https://github.com/encyc/JustGit/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/encyc/JustGit/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/encyc/JustGit/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/encyc/JustGit/compare/v0.1.11...v0.1.12

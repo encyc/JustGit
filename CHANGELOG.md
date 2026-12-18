@@ -24,6 +24,29 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-18
+
+### Added
+
+- **Commit file context menu**: right-clicking any file inside an expanded commit
+  in the graph now offers View Diff, View File History, Compare with Working Tree
+  (opens a dedicated `vs WIP` diff tab), Restore file to this commit, Revert this
+  commit's changes to file (both with confirmation), Copy file path, and Reveal in
+  Finder.
+- **Interactive rebase**: interactive rebase todo editor with reordering, pick /
+  reword / squash / fixup / drop actions, and rollback-to-branch recovery.
+- **Patch import/export and empty/signed commits**: export commits as `.patch`
+  files, apply local patch files, and create `--allow-empty` or GPG/SSH-signed
+  commits directly from the commit box.
+
+### Fixed
+
+- **Non-blocking network errors**: failed `fetch`, `pull`, or `push` attempts no
+  longer leave an active session lock blocking subsequent Git operations.
+- **Remote popover layout & translations**: streamlined the sync buttons into a
+  single row with pull mode driven from Settings, widened popovers, and refined
+  UI copy.
+
 ## [0.1.14] - 2026-12-17
 
 ### Added
@@ -364,7 +387,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.13...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.1.15...HEAD
+[0.1.15]: https://github.com/encyc/JustGit/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/encyc/JustGit/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/encyc/JustGit/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/encyc/JustGit/compare/v0.1.11...v0.1.12
