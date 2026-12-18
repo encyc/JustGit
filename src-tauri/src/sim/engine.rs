@@ -336,11 +336,9 @@ impl SimulationEngine {
                 for f in files {
                     let full_path = wt.path.join(f);
                     if full_path.exists() {
-                        let hash_out = self.adapter.run(
-                            &wt.path,
-                            &["hash-object", "-w", "--", full_path.to_str().unwrap_or("")],
-                            &envs,
-                        )?;
+                        let hash_out =
+                            self.adapter
+                                .run(&wt.path, &["hash-object", "-w", "--", f], &envs)?;
                         let blob_oid = hash_out.stdout.trim();
                         self.adapter.run(
                             repo_path,

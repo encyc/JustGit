@@ -507,6 +507,16 @@ impl GitAdapter {
         for (k, v) in envs {
             cmd.env(k, v);
         }
+        #[cfg(test)]
+        {
+            // The Windows runner inherits core.autocrlf=true from the global
+            // Git config. Tests write LF fixtures and assert exact contents
+            // after checkout/reset, so pin line-ending conversion off for the
+            // test process's Git invocations only.
+            cmd.env("GIT_CONFIG_COUNT", "1")
+                .env("GIT_CONFIG_KEY_0", "core.autocrlf")
+                .env("GIT_CONFIG_VALUE_0", "false");
+        }
         cmd
     }
 

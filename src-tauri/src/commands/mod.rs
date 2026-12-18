@@ -1273,7 +1273,8 @@ mod tests {
 
     #[test]
     fn settings_path_is_under_home_dot_justgit() {
-        assert!(super::get_settings_path().ends_with(".justgit/settings.json"));
+        let path = PathBuf::from(super::get_settings_path());
+        assert!(path.ends_with(Path::new(".justgit").join("settings.json")));
     }
 
     #[test]
