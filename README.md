@@ -7,14 +7,16 @@
 
 English · [简体中文](README.zh-CN.md)
 
-A desktop Git client that explains what it is about to do. Nothing writes to your
-repository until you have seen the plan: the commit graph preview, the file
-changes, the conflict warnings and the exact `git` commands that will run. It
-covers everyday Git work (files, commits, branches, merges, worktrees, remotes,
-stashes, conflicts) and the GitHub pull-request lifecycle on top of your existing
-`gh` login — without turning itself into a pile of unexplained buttons.
+A desktop Git client for everyday work with confirmations, explanations and a
+guarded backend. Actions execute immediately after you confirm them; there is no
+persistent plan queue. The operation path runs a backend simulation gate before
+a write, records a journal for rollback, and opens the conflict resolver when
+Git stops. Direct file edits share the same per-repository write lock. JustGit
+covers files, commits, branches, merges, worktrees, remotes, stashes and
+conflicts, plus the GitHub pull-request lifecycle on top of your existing `gh`
+login.
 
-![JustGit workspace: Linear floating canvas, top context bar, Changes & Graph split, per-hunk staging diff, and plan queue](assets/screenshot-workspace.png)
+![JustGit workspace: Linear floating canvas, top context bar, Changes & Graph split, and per-hunk staging diff](assets/screenshot-workspace.png)
 
 ![JustGit conflict resolver: focused per-hunk Current vs Incoming cards with unchanged context folded](assets/screenshot-conflict.png)
 
@@ -22,22 +24,24 @@ stashes, conflicts) and the GitHub pull-request lifecycle on top of your existin
 
 ## What it does
 
-**Plan → Preview → Apply.** Pick operations into a plan queue (commit, branch
-create/switch/rename/delete, merge with `--ff-only` / `--no-ff` / `--squash`,
-cherry-pick, revert, reset, rebase, tag create/push/delete, worktree
-add/remove, fetch, pull with merge/ff-only/rebase, push, stage/unstage/discard,
-stash push/apply/pop/drop). JustGit simulates the whole queue without touching
-your working tree, shows the resulting graph and file changes, and only then
-applies it — step by step, with a journal so a failed run can be rolled back.
+**Guarded, immediate operations.** Commit, branch create/switch/rename/delete,
+merge with `--ff-only` / `--no-ff` / `--squash`, cherry-pick, revert, reset,
+rebase, tag create/push/delete, worktree add/remove, fetch, pull with
+merge/ff-only/rebase, push, stage/unstage/discard, and stash
+push/apply/pop/drop all run from the UI. Each confirmed operation is preflighted
+by the backend before it runs; failures and conflicts go through the journaled
+rollback and conflict resolver. There is no multi-operation queue or virtual
+graph preview.
 
-**Every operation is explained.** Each option states its consequence and how
-reversible it is (`safe`, recoverable via reflog, destructive). Each step shows
-its real `git` argv with flag-by-flag explanations.
+**Explanations where you choose.** Guided dialogs state consequences and
+reversibility (`safe`, recoverable via reflog, destructive). The Cherry-pick
+preview shows its steps' real `git` argv with flag-by-flag explanations; executed
+commands are recorded in the persistent CLI learning log.
 
 **A modern floating workspace.** A top context bar with Project / Worktree /
 Branch popovers, one-click Merge, Cherry-pick, Pull/Push, Remote & Stash (with
 Tags), PR popover, and an integrated multi-tab native PTY terminal (`xterm.js` +
-`portable-pty`) that lifts cleanly beneath the workspace and Plan Queue. The
+`portable-pty`) that lifts cleanly beneath the workspace. The
 left rail stays dedicated to a resizable **Changes + Commit Graph** split. The
 diff viewer supports inline/split views, diff/full-file scope, contiguous
 change-block navigation, **per-hunk Stage / Unstage / Discard**, partial-stage
@@ -52,8 +56,8 @@ worktree, switch view targets from the top context bar without losing your place
 
 **Remotes, stashes and tags.** Fetch (with optional prune), pull (merge /
 ff-only / rebase), push (with optional upstream setup), remote branches,
-stashes, and local/annotated tag management; remote writes always go through
-the plan preview.
+stashes, and local/annotated tag management; remote writes use the same
+preflight and rollback path as other operations.
 
 **GitHub pull requests.** Based on the `gh` CLI you already have logged in
 (version 2.40+): browse and filter PRs from the top bar popover, jump straight
@@ -114,9 +118,12 @@ Windows WebView2, preinstalled on Windows 11).
 
 ```bash
 pnpm tauri dev                                        # desktop app with hot reload
+pnpm check                                            # typecheck, lint, format check, tests, build
 pnpm test                                             # vitest (unit + component)
-pnpm exec tsc --noEmit                                # TypeScript check
+pnpm typecheck                                        # TypeScript check
 pnpm build                                            # frontend only
+cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml       # Rust tests (fake gh runner, temp repos)
 ```
 
@@ -127,7 +134,9 @@ sign in from Settings → GitHub).
 
 Push a `v*` tag to build and publish installers for all six targets via
 [`.github/workflows/release.yml`](.github/workflows/release.yml); a manual run
-of that workflow is a dry run that only uploads installers to the run page.
+of that workflow is a dry run that still runs all verification gates first,
+then only uploads installers to the run page. Every release run checks that the
+package, Tauri and Cargo versions agree.
 Besides the installers, the workflow signs each platform's updater artifact
 with `TAURI_SIGNING_PRIVATE_KEY` and publishes `latest.json`, which installed
 apps read from `releases/latest/download/latest.json`. The macOS bundles are
@@ -147,7 +156,7 @@ git tag v0.1.0 && git push origin v0.1.0
 | `src/` | React 19 + Zustand UI: store, i18n dictionaries, diff/graph components, settings, GitHub PR views |
 | `src-tauri/src/git/` | Git CLI adapter, argv-only execution, version gate |
 | `src-tauri/src/ops/` `sim/` | Operation model, explanations, zero-copy simulation / preflight |
-| `src-tauri/src/exec/` | Plan executor, journal, rollback, conflict state machine |
+| `src-tauri/src/exec/` | Operation executor, journal, rollback, conflict state machine |
 | `src-tauri/src/github/` | `gh` client, binary lookup, auth parsing, PR reading/writing argv builders |
 | `src-tauri/src/commands/` | Tauri IPC commands (git, settings, logs, gh) |
 | `docs/git-ui-feature-matrix.md` | Live checklist & roadmap of Git UI operations (implemented vs. planned) |

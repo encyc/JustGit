@@ -23,9 +23,7 @@ export function emptySnapshot(repoPath = "/repo"): RepoSnapshot {
   };
 }
 
-export function executionSnapshot(
-  overrides: Partial<ExecutionSnapshot> = {}
-): ExecutionSnapshot {
+export function executionSnapshot(overrides: Partial<ExecutionSnapshot> = {}): ExecutionSnapshot {
   return {
     sessionId: "s",
     state: "completed",
@@ -40,7 +38,7 @@ export function executionSnapshot(
 /** The outcome a write command returns: execution + converged snapshot + logs. */
 export function planOutcome(
   snapshot: RepoSnapshot = emptySnapshot(),
-  execution: Partial<ExecutionSnapshot> = {}
+  execution: Partial<ExecutionSnapshot> = {},
 ): PlanOutcome {
   return {
     execution: executionSnapshot(execution),
@@ -101,11 +99,7 @@ export function prPrefill(overrides: Partial<PrPrefill> = {}): PrPrefill {
  * PointerEvent, so the pointer events travel as mouse events carrying the
  * same button / clientX and no pointerId.
  */
-export function dragSeparator(
-  separator: HTMLElement,
-  fromX: number,
-  toX: number
-) {
+export function dragSeparator(separator: HTMLElement, fromX: number, toX: number) {
   const pointer = (type: string, clientX: number) =>
     fireEvent(
       separator,
@@ -114,7 +108,7 @@ export function dragSeparator(
         clientX,
         bubbles: true,
         cancelable: true,
-      })
+      }),
     );
   pointer("pointerdown", fromX);
   pointer("pointermove", toX);
@@ -129,6 +123,5 @@ export function dragSeparator(
 export function textContentIs(text: string) {
   const expected = text.replace(/\s+/g, " ").trim();
   return (_content: string, element: Element | null) =>
-    element !== null &&
-    (element.textContent ?? "").replace(/\s+/g, " ").trim() === expected;
+    element !== null && (element.textContent ?? "").replace(/\s+/g, " ").trim() === expected;
 }

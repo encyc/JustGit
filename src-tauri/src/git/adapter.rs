@@ -11,7 +11,11 @@ pub enum GitError {
     #[error("failed to spawn git: {0}")]
     SpawnFailed(#[from] std::io::Error),
     #[error("git command failed ({code}): {stderr}")]
-    CommandFailed { code: i32, stderr: String, stdout: String },
+    CommandFailed {
+        code: i32,
+        stderr: String,
+        stdout: String,
+    },
     #[error("Git version {found} is too old; JustGit requires Git >= 2.38.0 for workspace-free merge preflight")]
     UnsupportedVersion { found: String },
     #[error("failed to parse git version output: {0}")]
@@ -267,8 +271,8 @@ const COMMIT_LOG_FORMAT: &str = "--format=%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%aI%x1f
 
 /// A diff/log argument that is either a bare object id or a well-formed ref.
 fn ensure_ref_arg(rev: &str) -> Result<(), GitError> {
-    let plain_object_id = (4..=64).contains(&rev.len())
-        && rev.chars().all(|c| c.is_ascii_hexdigit());
+    let plain_object_id =
+        (4..=64).contains(&rev.len()) && rev.chars().all(|c| c.is_ascii_hexdigit());
     if plain_object_id {
         return Ok(());
     }
@@ -281,12 +285,9 @@ fn ensure_ref_arg(rev: &str) -> Result<(), GitError> {
 /// followed directly by content lines. Content lines are tab-prefixed.
 fn parse_blame_porcelain(stdout: &str) -> Vec<BlameLine> {
     let mut lines = Vec::new();
-    let mut authors: std::collections::HashMap<String, String> =
-        std::collections::HashMap::new();
-    let mut times: std::collections::HashMap<String, i64> =
-        std::collections::HashMap::new();
-    let mut summaries: std::collections::HashMap<String, String> =
-        std::collections::HashMap::new();
+    let mut authors: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut times: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
+    let mut summaries: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     // The block being read: (oid, original line, final line). Multi-line
     // groups advance both counters per content line.
     let mut current: Option<(String, u32, u32)> = None;
@@ -313,8 +314,7 @@ fn parse_blame_porcelain(stdout: &str) -> Vec<BlameLine> {
         }
         let tokens: Vec<&str> = raw.split(' ').collect();
         let first = tokens.first().copied().unwrap_or("");
-        let is_oid =
-            first.len() == 40 && first.chars().all(|c| c.is_ascii_hexdigit());
+        let is_oid = first.len() == 40 && first.chars().all(|c| c.is_ascii_hexdigit());
         if is_oid && tokens.len() >= 3 {
             let oid = first.to_string();
             let orig: u32 = tokens[1].parse().unwrap_or(0);
@@ -400,7 +400,12 @@ impl GitAdapter {
         Self
     }
 
-    pub fn run(&self, cwd: &Path, args: &[&str], envs: &[(&str, &str)]) -> Result<GitOutput, GitError> {
+    pub fn run(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        envs: &[(&str, &str)],
+    ) -> Result<GitOutput, GitError> {
         let out = self.run_allow_exit(cwd, args, envs)?;
         if out.code != 0 {
             return Err(GitError::CommandFailed {
@@ -422,7 +427,11 @@ impl GitAdapter {
         let code = output.status.code().unwrap_or(-1);
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        Ok(GitOutput { code, stdout, stderr })
+        Ok(GitOutput {
+            code,
+            stdout,
+            stderr,
+        })
     }
 
     /// Stream `producer`'s output into `consumer`'s stdin
@@ -440,9 +449,10 @@ impl GitAdapter {
         let mut source = source.spawn()?;
         // Ownership moves to the consumer; drop it here so a consumer exit
         // cannot leave us waiting on an open pipe.
-        let source_stdout = source.stdout.take().ok_or_else(|| {
-            GitError::ParseError("could not pipe git output".to_string())
-        })?;
+        let source_stdout = source
+            .stdout
+            .take()
+            .ok_or_else(|| GitError::ParseError("could not pipe git output".to_string()))?;
         let mut sink = self.command(cwd, consumer, envs);
         sink.stdin(source_stdout)
             .stdout(Stdio::piped())
@@ -452,7 +462,11 @@ impl GitAdapter {
         let code = output.status.code().unwrap_or(-1);
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        Ok(GitOutput { code, stdout, stderr })
+        Ok(GitOutput {
+            code,
+            stdout,
+            stderr,
+        })
     }
 
     /// Run git with `input` on its stdin (`hash-object --stdin`). The input is
@@ -477,7 +491,11 @@ impl GitAdapter {
         let code = output.status.code().unwrap_or(-1);
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        Ok(GitOutput { code, stdout, stderr })
+        Ok(GitOutput {
+            code,
+            stdout,
+            stderr,
+        })
     }
 
     fn command(&self, cwd: &Path, args: &[&str], envs: &[(&str, &str)]) -> Command {
@@ -497,7 +515,12 @@ impl GitAdapter {
         let raw = out.stdout.trim().to_string();
         let (major, minor, patch) = parse_git_version(&raw)?;
         validate_min_version((major, minor, patch))?;
-        Ok(GitVersion { major, minor, patch, raw })
+        Ok(GitVersion {
+            major,
+            minor,
+            patch,
+            raw,
+        })
     }
 
     /// `git init -b main`. Running it on an existing repository is safe:
@@ -530,7 +553,10 @@ impl GitAdapter {
         Ok(std::fs::canonicalize(&resolved).unwrap_or(resolved))
     }
 
-    pub fn detect_operation_in_progress(&self, worktree_path: &Path) -> Result<OperationInProgress, GitError> {
+    pub fn detect_operation_in_progress(
+        &self,
+        worktree_path: &Path,
+    ) -> Result<OperationInProgress, GitError> {
         let git_dir = self.get_git_dir(worktree_path)?;
         if git_dir.join("MERGE_HEAD").exists() {
             Ok(OperationInProgress::Merge)
@@ -720,7 +746,14 @@ impl GitAdapter {
 
         for line in out.stdout.lines() {
             if line.trim().is_empty() {
-                flush(&mut worktrees, &mut cur_path, &mut cur_head, &mut cur_branch, &mut cur_bare, &mut cur_locked);
+                flush(
+                    &mut worktrees,
+                    &mut cur_path,
+                    &mut cur_head,
+                    &mut cur_branch,
+                    &mut cur_bare,
+                    &mut cur_locked,
+                );
             } else if let Some(p) = line.strip_prefix("worktree ") {
                 let path = PathBuf::from(p);
                 cur_path = Some(std::fs::canonicalize(&path).unwrap_or(path));
@@ -734,7 +767,14 @@ impl GitAdapter {
                 cur_locked = true;
             }
         }
-        flush(&mut worktrees, &mut cur_path, &mut cur_head, &mut cur_branch, &mut cur_bare, &mut cur_locked);
+        flush(
+            &mut worktrees,
+            &mut cur_path,
+            &mut cur_head,
+            &mut cur_branch,
+            &mut cur_bare,
+            &mut cur_locked,
+        );
         Ok(worktrees)
     }
 
@@ -789,21 +829,11 @@ impl GitAdapter {
     }
 
     /// The branch's movement history (`git log -g HEAD`), newest first.
-    pub fn get_reflog(
-        &self,
-        repo_path: &Path,
-        limit: usize,
-    ) -> Result<Vec<ReflogEntry>, GitError> {
+    pub fn get_reflog(&self, repo_path: &Path, limit: usize) -> Result<Vec<ReflogEntry>, GitError> {
         let max_arg = format!("-n{}", limit);
         let out = self.run_allow_exit(
             repo_path,
-            &[
-                "log",
-                "-g",
-                &max_arg,
-                "--format=%gd%x1f%H%x1f%gs",
-                "HEAD",
-            ],
+            &["log", "-g", &max_arg, "--format=%gd%x1f%H%x1f%gs", "HEAD"],
             &[],
         )?;
         if out.code != 0 {
@@ -885,11 +915,8 @@ impl GitAdapter {
 
     /// Committer date of a commit in unix seconds; 0 when it cannot be read.
     fn commit_timestamp(&self, repo_path: &Path, oid: &str) -> i64 {
-        let Ok(out) = self.run_allow_exit(
-            repo_path,
-            &["show", "-s", "--format=%ct", oid],
-            &[],
-        ) else {
+        let Ok(out) = self.run_allow_exit(repo_path, &["show", "-s", "--format=%ct", oid], &[])
+        else {
             return 0;
         };
         if out.code != 0 {
@@ -898,17 +925,15 @@ impl GitAdapter {
         out.stdout.trim().parse::<i64>().unwrap_or(0)
     }
 
-    pub fn list_commits(&self, repo_path: &Path, limit: usize) -> Result<Vec<CommitNode>, GitError> {
+    pub fn list_commits(
+        &self,
+        repo_path: &Path,
+        limit: usize,
+    ) -> Result<Vec<CommitNode>, GitError> {
         let max_arg = format!("-n{}", limit);
         let out = self.run_allow_exit(
             repo_path,
-            &[
-                "log",
-                "--all",
-                &max_arg,
-                "--topo-order",
-                COMMIT_LOG_FORMAT,
-            ],
+            &["log", "--all", &max_arg, "--topo-order", COMMIT_LOG_FORMAT],
             &[],
         )?;
         if out.code != 0 {
@@ -963,17 +988,16 @@ impl GitAdapter {
         let max_arg = format!("-n{}", offset.saturating_add(limit).max(1));
         let mut hits: Vec<CommitNode> = Vec::new();
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-        let push_all = |stdout: &str, hits: &mut Vec<CommitNode>, seen: &mut std::collections::HashSet<String>| {
+        let push_all = |stdout: &str,
+                        hits: &mut Vec<CommitNode>,
+                        seen: &mut std::collections::HashSet<String>| {
             for node in parse_commit_log(stdout) {
                 if seen.insert(node.hash.clone()) {
                     hits.push(node);
                 }
             }
         };
-        for selector in [
-            format!("--grep={q}"),
-            format!("--author={q}"),
-        ] {
+        for selector in [format!("--grep={q}"), format!("--author={q}")] {
             let out = self.run_allow_exit(
                 repo_path,
                 &["log", "--all", "-i", &selector, &max_arg, COMMIT_LOG_FORMAT],
@@ -987,11 +1011,8 @@ impl GitAdapter {
         // position determined after the merge by sorting below.
         let is_hex = (4..=64).contains(&q.len()) && q.chars().all(|c| c.is_ascii_hexdigit());
         if is_hex {
-            let resolved = self.run_allow_exit(
-                repo_path,
-                &["rev-parse", "--verify", "--quiet", q],
-                &[],
-            )?;
+            let resolved =
+                self.run_allow_exit(repo_path, &["rev-parse", "--verify", "--quiet", q], &[])?;
             if resolved.code == 0 {
                 let oid = resolved.stdout.trim().to_string();
                 if !oid.is_empty() {
@@ -1008,7 +1029,12 @@ impl GitAdapter {
         Ok(hits.into_iter().skip(offset).take(limit).collect())
     }
 
-    pub fn get_file_diff(&self, worktree_path: &Path, file_path: &str, staged: bool) -> Result<String, GitError> {
+    pub fn get_file_diff(
+        &self,
+        worktree_path: &Path,
+        file_path: &str,
+        staged: bool,
+    ) -> Result<String, GitError> {
         self.get_file_diff_with_context(worktree_path, file_path, staged, false)
     }
 
@@ -1030,7 +1056,10 @@ impl GitAdapter {
                 )
             })
         {
-            return Err(GitError::ParseError(format!("invalid file path: {}", file_path)));
+            return Err(GitError::ParseError(format!(
+                "invalid file path: {}",
+                file_path
+            )));
         }
         let mut args = vec!["diff"];
         if staged {
@@ -1053,7 +1082,12 @@ impl GitAdapter {
         if full.is_file() {
             if let Ok(content) = std::fs::read_to_string(&full) {
                 let lines: Vec<String> = content.lines().map(|l| format!("+{}", l)).collect();
-                return Ok(format!("--- /dev/null\n+++ b/{}\n@@ -0,0 +1,{} @@\n{}", file_path, lines.len(), lines.join("\n")));
+                return Ok(format!(
+                    "--- /dev/null\n+++ b/{}\n@@ -0,0 +1,{} @@\n{}",
+                    file_path,
+                    lines.len(),
+                    lines.join("\n")
+                ));
             }
         }
         Ok(String::new())
@@ -1077,7 +1111,11 @@ impl GitAdapter {
         Ok(oids.next().map(String::from))
     }
 
-    pub fn get_commit_files(&self, repo_path: &Path, commit_hash: &str) -> Result<Vec<CommitFileEntry>, GitError> {
+    pub fn get_commit_files(
+        &self,
+        repo_path: &Path,
+        commit_hash: &str,
+    ) -> Result<Vec<CommitFileEntry>, GitError> {
         // A merge shows what it brought onto the first parent; the default
         // diff-tree output for merges is the (usually empty) combined diff.
         let out = if let Some(parent) = self.first_parent_of(repo_path, commit_hash)? {
@@ -1096,7 +1134,14 @@ impl GitAdapter {
         } else {
             self.run(
                 repo_path,
-                &["diff-tree", "--no-commit-id", "--name-status", "-r", "--root", commit_hash],
+                &[
+                    "diff-tree",
+                    "--no-commit-id",
+                    "--name-status",
+                    "-r",
+                    "--root",
+                    commit_hash,
+                ],
                 &[],
             )?
         };
@@ -1163,7 +1208,11 @@ impl GitAdapter {
 
     /// The whole commit message, subject and body. Amend replaces the entire
     /// message, so the form has to start from this rather than the subject.
-    pub fn get_commit_message(&self, repo_path: &Path, commit_hash: &str) -> Result<String, GitError> {
+    pub fn get_commit_message(
+        &self,
+        repo_path: &Path,
+        commit_hash: &str,
+    ) -> Result<String, GitError> {
         crate::ops::ensure_oid(commit_hash)?;
         let out = self.run(repo_path, &["log", "-1", "--format=%B", commit_hash], &[])?;
         Ok(out.stdout.trim_end().to_string())
@@ -1282,11 +1331,7 @@ impl GitAdapter {
         repo_path: &Path,
         limit: usize,
     ) -> Result<Vec<String>, GitError> {
-        let out = self.run_allow_exit(
-            repo_path,
-            &["log", "-n", "50", "--format=%B", "-z"],
-            &[],
-        )?;
+        let out = self.run_allow_exit(repo_path, &["log", "-n", "50", "--format=%B", "-z"], &[])?;
         if out.code != 0 {
             return Ok(Vec::new());
         }
@@ -1428,13 +1473,10 @@ impl GitAdapter {
         Ok(out.stdout)
     }
 
-    pub fn list_stashes(&self, repo_path: &Path) -> Result<Vec<StashEntry>, GitError> {        let out = self.run_allow_exit(
+    pub fn list_stashes(&self, repo_path: &Path) -> Result<Vec<StashEntry>, GitError> {
+        let out = self.run_allow_exit(
             repo_path,
-            &[
-                "stash",
-                "list",
-                "--format=%gd%x1f%H%x1f%gs%x1f%aI",
-            ],
+            &["stash", "list", "--format=%gd%x1f%H%x1f%gs%x1f%aI"],
             &[],
         )?;
         if out.code != 0 {
@@ -1485,24 +1527,40 @@ mod tests {
         let adapter = GitAdapter::new();
         let dir = tmp.path();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("base.txt"), "base\n").unwrap();
         adapter.run(dir, &["add", "."], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
 
         // A clean merge of a side branch into main.
-        adapter.run(dir, &["switch", "-c", "feat/side"], &[]).unwrap();
+        adapter
+            .run(dir, &["switch", "-c", "feat/side"], &[])
+            .unwrap();
         std::fs::write(dir.join("side.txt"), "side\n").unwrap();
         adapter.run(dir, &["add", "."], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "side work"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "side work"], &[])
+            .unwrap();
         adapter.run(dir, &["switch", "main"], &[]).unwrap();
         std::fs::write(dir.join("main.txt"), "main\n").unwrap();
         adapter.run(dir, &["add", "."], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "main work"], &[]).unwrap();
-        adapter.run(dir, &["merge", "--no-ff", "--no-edit", "feat/side"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "main work"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["merge", "--no-ff", "--no-edit", "feat/side"], &[])
+            .unwrap();
         let merge = adapter
-            .run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
         let parents = adapter
             .run(dir, &["rev-list", "--parents", "-n", "1", &merge], &[])
             .unwrap();
@@ -1511,14 +1569,25 @@ mod tests {
         // Before the fix both calls came back empty for merge commits.
         let files = adapter.get_commit_files(dir, &merge).unwrap();
         let names: Vec<_> = files.iter().map(|f| f.path.as_str()).collect();
-        assert!(names.contains(&"side.txt"), "merge brings side.txt: {names:?}");
+        assert!(
+            names.contains(&"side.txt"),
+            "merge brings side.txt: {names:?}"
+        );
         assert!(!names.contains(&"main.txt"), "main.txt predates the merge");
 
         let diff = adapter.get_commit_diff(dir, &merge, "side.txt").unwrap();
-        assert!(diff.contains("+side"), "diff shows the added line: {diff:?}");
+        assert!(
+            diff.contains("+side"),
+            "diff shows the added line: {diff:?}"
+        );
 
         // A regular commit keeps its exact single-parent diff.
-        let head = adapter.run(dir, &["rev-parse", "HEAD~1"], &[]).unwrap().stdout.trim().to_string();
+        let head = adapter
+            .run(dir, &["rev-parse", "HEAD~1"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
         let files = adapter.get_commit_files(dir, &head).unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].path, "main.txt");
@@ -1530,8 +1599,12 @@ mod tests {
         let adapter = GitAdapter::new();
         let dir = tmp.path();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("README.md"), "init\n").unwrap();
         adapter.run(dir, &["add", "README.md"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
@@ -1553,21 +1626,39 @@ mod tests {
         let wt_dir = tmp.path().join("wt-feat-a");
         std::fs::create_dir_all(&main_dir).unwrap();
 
-        adapter.run(&main_dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(&main_dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(&main_dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(&main_dir, &["init", "-b", "main"], &[])
+            .unwrap();
+        adapter
+            .run(
+                &main_dir,
+                &["config", "user.email", "test@justgit.dev"],
+                &[],
+            )
+            .unwrap();
+        adapter
+            .run(&main_dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(main_dir.join("a.txt"), "1\n").unwrap();
         adapter.run(&main_dir, &["add", "a.txt"], &[]).unwrap();
-        adapter.run(&main_dir, &["commit", "-m", "init"], &[]).unwrap();
         adapter
-            .run(&main_dir, &["worktree", "add", "-b", "feat/a", wt_dir.to_str().unwrap()], &[])
+            .run(&main_dir, &["commit", "-m", "init"], &[])
+            .unwrap();
+        adapter
+            .run(
+                &main_dir,
+                &["worktree", "add", "-b", "feat/a", wt_dir.to_str().unwrap()],
+                &[],
+            )
             .unwrap();
 
         let branches = adapter.list_branches(&main_dir).unwrap();
         let worktrees = adapter.list_worktrees(&main_dir).unwrap();
         assert_eq!(branches.len(), 2);
         assert_eq!(worktrees.len(), 2);
-        assert!(worktrees.iter().any(|w| w.branch.as_deref() == Some("feat/a")));
+        assert!(worktrees
+            .iter()
+            .any(|w| w.branch.as_deref() == Some("feat/a")));
         // The sidebar sorts on these, so every ref and worktree must carry one.
         assert!(branches.iter().all(|b| b.committed_at > 0));
         assert!(worktrees.iter().all(|w| w.committed_at > 0));
@@ -1579,8 +1670,12 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "v1\n").unwrap();
         adapter.run(dir, &["add", "a.txt"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
@@ -1601,8 +1696,12 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         let original = "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\n";
         std::fs::write(dir.join("a.txt"), original).unwrap();
         adapter.run(dir, &["add", "a.txt"], &[]).unwrap();
@@ -1642,8 +1741,12 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("note.md"), "# v1\n").unwrap();
         std::fs::write(dir.join("blob.bin"), [0u8, 1, 2, 3]).unwrap();
         adapter.run(dir, &["add", "."], &[]).unwrap();
@@ -1688,13 +1791,24 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("hello.ts"), "export const a = 1;\n").unwrap();
         adapter.run(dir, &["add", "hello.ts"], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "add hello"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "add hello"], &[])
+            .unwrap();
 
-        let head = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        let head = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
         let files = adapter.get_commit_files(dir, &head).unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].path, "hello.ts");
@@ -1708,13 +1822,28 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "1\n").unwrap();
         // A multi-line message travels as one argv item, newlines included.
         adapter.run(dir, &["add", "a.txt"], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "feat: add a\n\nLonger explanation."], &[]).unwrap();
-        let head = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        adapter
+            .run(
+                dir,
+                &["commit", "-m", "feat: add a\n\nLonger explanation."],
+                &[],
+            )
+            .unwrap();
+        let head = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
 
         assert_eq!(
             adapter.get_commit_message(dir, &head).unwrap(),
@@ -1730,8 +1859,12 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "v1\n").unwrap();
         adapter.run(dir, &["add", "a.txt"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
@@ -1741,7 +1874,9 @@ mod tests {
 
         std::fs::write(dir.join("a.txt"), "v2\n").unwrap();
         std::fs::write(dir.join("new.txt"), "untracked\n").unwrap();
-        adapter.run(dir, &["stash", "push", "--include-untracked"], &[]).unwrap();
+        adapter
+            .run(dir, &["stash", "push", "--include-untracked"], &[])
+            .unwrap();
 
         let diff = adapter.get_stash_diff(dir, 0).unwrap();
         assert!(diff.contains("-v1"));
@@ -1775,19 +1910,36 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "1\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "login flow"], &[]).unwrap();
-        let login = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        adapter
+            .run(dir, &["commit", "-m", "login flow"], &[])
+            .unwrap();
+        let login = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
         std::fs::write(dir.join("b.txt"), "2\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "signup flow"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "Other Dev"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "signup flow"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "Other Dev"], &[])
+            .unwrap();
         std::fs::write(dir.join("c.txt"), "3\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "unrelated"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "unrelated"], &[])
+            .unwrap();
 
         // message match, newest first
         let hits = adapter.search_commits(dir, "flow", 10, 0).unwrap();
@@ -1821,17 +1973,31 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "line one\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "first"], &[]).unwrap();
-        let first = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        let first = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
         std::fs::write(dir.join("a.txt"), "line one\nline two\n").unwrap();
         std::fs::write(dir.join("b.txt"), "unrelated\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "second"], &[]).unwrap();
-        let second = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        let second = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
 
         // history covers a.txt's two commits and nothing from b.txt
         let history = adapter.get_file_history(dir, "a.txt", 10).unwrap();
@@ -1869,16 +2035,32 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "1\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "first"], &[]).unwrap();
-        let first = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
-        adapter.run(dir, &["reset", "--hard", "HEAD~0"], &[]).unwrap();
+        let first = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
+        adapter
+            .run(dir, &["reset", "--hard", "HEAD~0"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "2\n").unwrap();
         adapter.run(dir, &["commit", "-am", "second"], &[]).unwrap();
-        let second = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        let second = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
 
         let log = adapter.get_reflog(dir, 10).unwrap();
         assert!(log.len() >= 2);
@@ -1894,8 +2076,12 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("base.txt"), "base\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
@@ -1903,18 +2089,25 @@ mod tests {
         adapter.run(dir, &["switch", "-c", "feat"], &[]).unwrap();
         std::fs::write(dir.join("feat.txt"), "f\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "feat work"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "feat work"], &[])
+            .unwrap();
         adapter.run(dir, &["switch", "main"], &[]).unwrap();
         std::fs::write(dir.join("main.txt"), "m\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "main work"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "main work"], &[])
+            .unwrap();
 
         // main...feat: exactly the feat-side commit and its file
         let cmp = adapter.compare_refs(dir, "main", "feat").unwrap();
         assert_eq!(cmp.commits.len(), 1);
         assert_eq!(cmp.commits[0].message, "feat work");
         assert_eq!(
-            cmp.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            cmp.files
+                .iter()
+                .map(|f| f.path.as_str())
+                .collect::<Vec<_>>(),
             vec!["feat.txt"]
         );
 
@@ -1923,7 +2116,10 @@ mod tests {
         assert_eq!(cmp.commits.len(), 1);
         assert_eq!(cmp.commits[0].message, "main work");
         assert_eq!(
-            cmp.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            cmp.files
+                .iter()
+                .map(|f| f.path.as_str())
+                .collect::<Vec<_>>(),
             vec!["main.txt"]
         );
 
@@ -1940,15 +2136,26 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "1\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
-        let head = adapter.run(dir, &["rev-parse", "HEAD"], &[]).unwrap().stdout.trim().to_string();
+        let head = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
 
         adapter.run(dir, &["tag", "light"], &[]).unwrap();
-        adapter.run(dir, &["tag", "-a", "heavy", "-m", "release"], &[]).unwrap();
+        adapter
+            .run(dir, &["tag", "-a", "heavy", "-m", "release"], &[])
+            .unwrap();
 
         let tags = adapter.list_tags(dir).unwrap();
         assert_eq!(tags.len(), 2);

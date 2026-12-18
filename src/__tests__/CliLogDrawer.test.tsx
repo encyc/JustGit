@@ -57,41 +57,10 @@ const logs = [
   },
 ];
 
-const simulation = {
-  fingerprint: { branchHeads: {}, worktreeStatuses: {} },
-  virtualCommits: [],
-  virtualRefs: {},
-  canApply: true,
-  steps: [
-    {
-      opId: "op-1",
-      status: "ready" as const,
-      message: { code: "sim.merge.clean", params: { targetBranch: "main", count: "2" } },
-      predictedConflicts: [],
-      diffSummary: [],
-      explanation: {
-        title: { code: "cli.merge.noff.title", params: { source: "feat/a", target: "main" } },
-        consequence: { code: "cli.merge.noff.consequence", params: { source: "feat/a", target: "main" } },
-        reversibility: "safe" as const,
-        commands: [
-          {
-            program: "git",
-            args: ["merge", "--no-ff", "feat/a"],
-            display: "git merge --no-ff feat/a",
-            summary: { code: "cli.merge.noff.summary" },
-            flags: [{ flag: "--no-ff", meaning: { code: "cli.merge.noff.flag" } }],
-          },
-        ],
-      },
-    },
-  ],
-};
-
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.queryCliLogs).mockResolvedValue(logs);
   useJustGitStore.setState({
-    simulation,
     cliLogs: logs,
     cliLogExpanded: false,
     repoPath: "/repo",
@@ -99,34 +68,27 @@ beforeEach(() => {
 });
 
 describe("CliLogDrawer", () => {
-  it("starts collapsed as a single 34px strip showing the upcoming command", () => {
+  it("starts collapsed as a single 34px strip showing the latest command", () => {
     render(<CliLogDrawer />);
     const drawer = screen.getByTestId("cli-drawer");
     expect(drawer).toHaveStyle({ height: "34px" });
     expect(screen.getByRole("button", { name: /展开日志/ })).toBeInTheDocument();
     expect(screen.getByText("git merge --no-ff feat/a")).toBeInTheDocument();
-    expect(
-      screen.getByText(translate("zh-CN", "cli.merge.noff.summary"))
-    ).toBeInTheDocument();
-    expect(screen.queryByText("即将执行的命令 (1)")).not.toBeInTheDocument();
-    expect(screen.queryByText(/禁止快进/)).not.toBeInTheDocument();
+    expect(screen.getByText(translate("zh-CN", "exec.log.merge"))).toBeInTheDocument();
+    expect(screen.queryByText("命令学习日志 (2)")).not.toBeInTheDocument();
+    expect(screen.queryByText("git commit -m wip")).not.toBeInTheDocument();
   });
 
-  it("expands to show flag explanations and searchable command learning log", async () => {
+  it("expands to show the searchable command learning log", async () => {
     render(<CliLogDrawer />);
     fireEvent.click(screen.getByRole("button", { name: /展开日志/ }));
 
+    await waitFor(() => expect(tauriApi.queryCliLogs).toHaveBeenCalled());
     expect(screen.getByTestId("cli-drawer")).toHaveStyle({ height: "220px" });
     expect(screen.getByRole("button", { name: /收起日志/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /即将执行的命令 \(1\)/ })).toBeInTheDocument();
-    expect(screen.getAllByText("git merge --no-ff feat/a").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("--no-ff")).toBeInTheDocument();
-    expect(screen.getByText(/禁止快进/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /命令学习日志 \(2\)/ }));
-    await waitFor(() => expect(tauriApi.queryCliLogs).toHaveBeenCalled());
-    expect(await screen.findByText("git commit -m wip")).toBeInTheDocument();
+    expect(screen.getByText("命令学习日志 (2)")).toBeInTheDocument();
     expect(screen.getAllByText("git merge --no-ff feat/a")).toHaveLength(2);
+    expect(await screen.findByText("git commit -m wip")).toBeInTheDocument();
 
     const search = screen.getByPlaceholderText("搜索历史 Git 命令...");
     fireEvent.change(search, { target: { value: "wip" } });
@@ -135,14 +97,19 @@ describe("CliLogDrawer", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /收起日志/ }));
     expect(screen.getByTestId("cli-drawer")).toHaveStyle({ height: "34px" });
+
+    fireEvent.click(screen.getByRole("button", { name: /展开日志/ }));
+    await waitFor(() => {
+      const calls = vi.mocked(tauriApi.queryCliLogs).mock.calls;
+      expect(calls[calls.length - 1]?.[1]).toBeNull();
+    });
   });
 
-  it("falls back to the most recent executed command when queue is empty", () => {
-    useJustGitStore.setState({ simulation: null });
+  it("shows the empty hint when there are no executed commands", () => {
+    useJustGitStore.setState({ cliLogs: [] });
     render(<CliLogDrawer />);
-    expect(screen.getByText("git merge --no-ff feat/a")).toBeInTheDocument();
-    expect(screen.getByText(translate("zh-CN", "exec.log.merge"))).toBeInTheDocument();
+    expect(screen.getByText(translate("zh-CN", "cli.noCommand"))).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /展开日志/ }));
-    expect(screen.getByRole("button", { name: /即将执行的命令 \(0\)/ })).toBeInTheDocument();
+    expect(screen.getByText(translate("zh-CN", "cli.historyEmpty"))).toBeInTheDocument();
   });
 });

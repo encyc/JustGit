@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useJustGitStore, DEFAULT_SETTINGS, defaultPaneWidths } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
-import type { RepoSnapshot } from "../types/git";
+import type { CommandLogEntry, RepoSnapshot } from "../types/git";
 import { planOutcome } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
@@ -45,9 +45,7 @@ function makeSnapshot(repoPath = "/repo", dirty = true): RepoSnapshot {
         dirtyCount: dirty ? 1 : 0,
       },
     ],
-    branches: [
-      { name: "main", headOid: "aaa1111", isCurrent: true, checkedOutIn: repoPath },
-    ],
+    branches: [{ name: "main", headOid: "aaa1111", isCurrent: true, checkedOutIn: repoPath }],
     commits: [
       {
         hash: "aaa1111",
@@ -131,12 +129,12 @@ describe("useJustGitStore", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       selectedTarget: { type: "wip" },
-      planQueue: [],
-      simulation: null,
       execution: null,
       errorBanner: null,
-      staleWarning: null,
       toast: null,
+      repoRevision: 0,
+      settingsLoadFailed: false,
+      settingsError: null,
       sidebarOpen: true,
       paneWidths: defaultPaneWidths(),
     });
@@ -175,7 +173,7 @@ describe("useJustGitStore", () => {
   it("restores remembered pane widths on startup, dropping bad values", async () => {
     storageMap.set(
       "justgit:pane-widths",
-      JSON.stringify({ sidebar: 500, plan: 9999, preview: "wide" })
+      JSON.stringify({ sidebar: 500, plan: 9999, preview: "wide" }),
     );
     vi.resetModules();
 
@@ -185,20 +183,6 @@ describe("useJustGitStore", () => {
       plan: 560,
       preview: 360,
     });
-  });
-
-  it("queues operations and triggers debounced simulatePlan", async () => {
-    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
-
-    useJustGitStore.getState().addOperation({
-      id: "op-1",
-      worktreePath: "/repo",
-      kind: { type: "branchCreate", name: "feat/x", startPoint: "main" },
-    });
-
-    expect(useJustGitStore.getState().planQueue).toHaveLength(1);
-    await new Promise((r) => setTimeout(r, 200));
-    expect(tauriApi.simulatePlan).toHaveBeenCalledTimes(1);
   });
 
   it("openRepo records the recent project and selects WIP when dirty", async () => {
@@ -217,9 +201,7 @@ describe("useJustGitStore", () => {
   });
 
   it("keeps up to 12 recent projects without duplicates", async () => {
-    vi.mocked(tauriApi.openRepository).mockImplementation(async (p: string) =>
-      makeSnapshot(p)
-    );
+    vi.mocked(tauriApi.openRepository).mockImplementation(async (p: string) => makeSnapshot(p));
     for (let i = 0; i < 14; i++) {
       await useJustGitStore.getState().openRepo(`/repo-${i}`);
     }
@@ -229,16 +211,15 @@ describe("useJustGitStore", () => {
   });
 
   it("switches between recent projects and returns to the Project Hub", async () => {
-    vi.mocked(tauriApi.openRepository).mockImplementation(async (p: string) =>
-      makeSnapshot(p)
-    );
+    vi.mocked(tauriApi.openRepository).mockImplementation(async (p: string) => makeSnapshot(p));
 
     await useJustGitStore.getState().openRepo("/repoA");
     await useJustGitStore.getState().openRepo("/repoB");
     expect(useJustGitStore.getState().repoPath).toBe("/repoB");
-    expect(
-      useJustGitStore.getState().recentProjects.map((p) => p.path)
-    ).toEqual(["/repoB", "/repoA"]);
+    expect(useJustGitStore.getState().recentProjects.map((p) => p.path)).toEqual([
+      "/repoB",
+      "/repoA",
+    ]);
 
     useJustGitStore.getState().goHomeProjects();
     expect(useJustGitStore.getState().activeView).toBe("projects");
@@ -276,9 +257,7 @@ describe("useJustGitStore", () => {
       code: "io_error",
       detail: "read-only",
     });
-    const ok = await useJustGitStore
-      .getState()
-      .updateGlobalSettings({ theme: "dark" });
+    const ok = await useJustGitStore.getState().updateGlobalSettings({ theme: "dark" });
     expect(ok).toBe(false);
     expect(useJustGitStore.getState().settingsError).toContain("read-only");
     // settings saves never touch the global error banner
@@ -307,7 +286,7 @@ describe("useJustGitStore", () => {
         theme: "system",
         locale: "zh-CN",
         cliLogLimit: 100,
-      })
+      }),
     );
     expect(useJustGitStore.getState().settings.projects).toEqual({
       "/repo/.git": { worktreeRoot: ".wt" },
@@ -337,9 +316,7 @@ describe("useJustGitStore", () => {
       .getState()
       .updateGlobalSettings({ fetchPrune: !before.global.fetchPrune });
     expect(ok).toBe(false);
-    expect(useJustGitStore.getState().settings.global.fetchPrune).toBe(
-      before.global.fetchPrune
-    );
+    expect(useJustGitStore.getState().settings.global.fetchPrune).toBe(before.global.fetchPrune);
     expect(useJustGitStore.getState().settingsError).toContain("read-only");
   });
 
@@ -368,9 +345,9 @@ describe("useJustGitStore", () => {
       .updateProjectSettings("/repo/.git", { worktreeRoot: ".reverted-root" });
     expect(ok).toBe(false);
     expect(useJustGitStore.getState().settings.projects).toEqual(before.projects);
-    expect(
-      useJustGitStore.getState().settings.projects["/repo/.git"]?.worktreeRoot
-    ).not.toBe(".reverted-root");
+    expect(useJustGitStore.getState().settings.projects["/repo/.git"]?.worktreeRoot).not.toBe(
+      ".reverted-root",
+    );
   });
 
   it("resetGlobalSettings keeps the previous globals when the save fails", async () => {
@@ -394,16 +371,14 @@ describe("useJustGitStore", () => {
     vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
     vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
     vi.clearAllMocks();
-    await useJustGitStore
-      .getState()
-      .updateGlobalSettings({ cliLogLimit: 500 });
+    await useJustGitStore.getState().updateGlobalSettings({ cliLogLimit: 500 });
     expect(tauriApi.queryCliLogs).toHaveBeenCalledWith("/repo", null, 500);
   });
 
   it("openLogOnApply expands the log drawer after a completed apply", async () => {
     vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
     vi.mocked(tauriApi.applyPlan).mockResolvedValue(
-      planOutcome(makeSnapshot("/repo", false), { sessionId: "s1" })
+      planOutcome(makeSnapshot("/repo", false), { sessionId: "s1" }),
     );
     const store = useJustGitStore.getState();
     useJustGitStore.setState({
@@ -421,30 +396,27 @@ describe("useJustGitStore", () => {
     expect(useJustGitStore.getState().cliLogExpanded).toBe(true);
   });
 
-  it("openLogOnApply expands the log drawer after applyPlan and continueAfterConflict", async () => {
+  it("openLogOnApply expands the log drawer after executeNow and continueAfterConflict", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
     vi.mocked(tauriApi.applyPlan).mockResolvedValue(
-      planOutcome(makeSnapshot("/repo", false), { sessionId: "s1" })
+      planOutcome(makeSnapshot("/repo", false), { sessionId: "s1" }),
     );
     vi.mocked(tauriApi.continuePlan).mockResolvedValue(
-      planOutcome(makeSnapshot("/repo", false), { sessionId: "s2" })
+      planOutcome(makeSnapshot("/repo", false), { sessionId: "s2" }),
     );
     const store = useJustGitStore.getState();
     useJustGitStore.setState({
       cliLogExpanded: false,
-      planQueue: [
-        {
-          id: "op-1",
-          worktreePath: "/repo",
-          kind: { type: "commit", files: ["a.ts"], message: "feat: a" },
-        },
-      ],
-      simulation: readySimulation as never,
       settings: {
         ...store.settings,
         global: { ...store.settings.global, openLogOnApply: true },
       },
     });
-    await useJustGitStore.getState().applyPlan();
+    await useJustGitStore.getState().executeNow({
+      id: "op-1",
+      worktreePath: "/repo",
+      kind: { type: "commit", files: ["a.ts"], message: "feat: a" },
+    });
     expect(useJustGitStore.getState().cliLogExpanded).toBe(true);
 
     useJustGitStore.setState({ cliLogExpanded: false });
@@ -462,7 +434,7 @@ describe("useJustGitStore", () => {
           { hash: "a1", subject: "pick a", status: "applied", newHash: "n1" },
           { hash: "a2", subject: "pick b", status: "skipped", newHash: null },
         ],
-      })
+      }),
     );
     await useJustGitStore.getState().executeNow({
       id: "op-1",
@@ -489,7 +461,7 @@ describe("useJustGitStore", () => {
         conflictedFiles: ["a.txt"],
         cherryPickTarget: "main",
         cherryPickProgress: [{ hash: "a1", subject: "pick a", status: "conflicted" }],
-      })
+      }),
     );
     await useJustGitStore.getState().executeNow({
       id: "op-2",
@@ -503,7 +475,7 @@ describe("useJustGitStore", () => {
   it("openLogOnApply off leaves the log drawer state alone", async () => {
     vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
     vi.mocked(tauriApi.applyPlan).mockResolvedValue(
-      planOutcome(makeSnapshot("/repo", false), { sessionId: "s1" })
+      planOutcome(makeSnapshot("/repo", false), { sessionId: "s1" }),
     );
     const store = useJustGitStore.getState();
     useJustGitStore.setState({
@@ -524,7 +496,7 @@ describe("useJustGitStore", () => {
   it("executeNow simulates first, applies, toasts success, and refreshes repo", async () => {
     vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
     vi.mocked(tauriApi.applyPlan).mockResolvedValue(
-      planOutcome(makeSnapshot("/repo", false), { sessionId: "s1" })
+      planOutcome(makeSnapshot("/repo", false), { sessionId: "s1" }),
     );
 
     const op = {
@@ -565,9 +537,7 @@ describe("useJustGitStore", () => {
     });
 
     expect(tauriApi.applyPlan).not.toHaveBeenCalled();
-    expect(useJustGitStore.getState().errorBanner).toContain(
-      "已在另一个 Worktree"
-    );
+    expect(useJustGitStore.getState().errorBanner).toContain("已在另一个 Worktree");
   });
 
   it("setActiveWorktree refreshes snapshot and defaults selection to latest commit when clean", async () => {
@@ -633,5 +603,146 @@ describe("useJustGitStore", () => {
     useJustGitStore.getState().removeRecentProject("/a");
     expect(useJustGitStore.getState().recentProjects.map((p) => p.path)).toEqual(["/b"]);
     expect(localStorage.getItem("justgit:recent-projects")).toContain("/b");
+  });
+
+  it("ignores an older refresh response that arrives after a newer one", async () => {
+    const before = makeSnapshot("/repo", true);
+    useJustGitStore.setState({ snapshot: before, repoRevision: 0 });
+    let resolveFirst!: (value: typeof before.activeStatus) => void;
+    let resolveSecond!: (value: typeof before.activeStatus) => void;
+    vi.mocked(tauriApi.getWorktreeStatus)
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveSecond = resolve)));
+    const first = useJustGitStore.getState().refreshRepo(["/repo/src/a.ts"]);
+    const second = useJustGitStore.getState().refreshRepo(["/repo/src/b.ts"]);
+    const newer = { ...before.activeStatus, files: [] };
+    resolveSecond(newer);
+    await second;
+    resolveFirst({ ...before.activeStatus, files: [...before.activeStatus.files] });
+    await first;
+
+    expect(useJustGitStore.getState().snapshot?.activeStatus).toEqual(newer);
+    expect(useJustGitStore.getState().repoRevision).toBeGreaterThan(0);
+  });
+
+  it("an older openRepo response cannot switch the active repository", async () => {
+    let resolveFirst!: (value: RepoSnapshot) => void;
+    vi.mocked(tauriApi.openRepository)
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
+      .mockResolvedValueOnce(makeSnapshot("/repoB"));
+
+    const first = useJustGitStore.getState().openRepo("/repoA");
+    const second = useJustGitStore.getState().openRepo("/repoB");
+    await second;
+    resolveFirst(makeSnapshot("/repoA"));
+    await first;
+
+    expect(useJustGitStore.getState().repoPath).toBe("/repoB");
+    expect(useJustGitStore.getState().snapshot?.repoPath).toBe("/repoB");
+  });
+
+  it("a failed settings load blocks updates instead of overwriting with defaults", async () => {
+    vi.mocked(tauriApi.getSettings).mockRejectedValue({
+      code: "io_error",
+      detail: "unreadable",
+    });
+    await useJustGitStore.getState().loadSettings();
+    expect(useJustGitStore.getState().settingsLoadFailed).toBe(true);
+    expect(useJustGitStore.getState().settingsError).toContain("unreadable");
+    const before = useJustGitStore.getState().settings.global.theme;
+
+    const ok = await useJustGitStore
+      .getState()
+      .updateGlobalSettings({ theme: before === "dark" ? "light" : "dark" });
+
+    expect(ok).toBe(false);
+    expect(tauriApi.saveSettings).not.toHaveBeenCalled();
+    expect(useJustGitStore.getState().settings.global.theme).toBe(before);
+  });
+
+  it("keeps the settings-load refusal visible after the modal clears its banner", async () => {
+    vi.mocked(tauriApi.getSettings).mockRejectedValue({
+      code: "io_error",
+      detail: "unreadable",
+    });
+    await useJustGitStore.getState().loadSettings();
+    useJustGitStore.getState().clearSettingsError();
+
+    const ok = await useJustGitStore.getState().updateProjectSettings("/repo/.git", {
+      worktreeRoot: ".wt",
+    });
+
+    expect(ok).toBe(false);
+    expect(useJustGitStore.getState().settingsError).not.toBeNull();
+    expect(tauriApi.saveSettings).not.toHaveBeenCalled();
+    expect(await useJustGitStore.getState().resetGlobalSettings()).toBe(false);
+    expect(tauriApi.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("ignores a write outcome that arrives after switching repository", async () => {
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
+    let resolveApply!: (value: ReturnType<typeof planOutcome>) => void;
+    let applyStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      applyStarted = resolve;
+    });
+    vi.mocked(tauriApi.applyPlan).mockImplementationOnce(() => {
+      applyStarted();
+      return new Promise((resolve) => {
+        resolveApply = resolve;
+      });
+    });
+    vi.mocked(tauriApi.openRepository).mockResolvedValue(makeSnapshot("/repoB"));
+
+    const pending = useJustGitStore.getState().executeNow({
+      id: "op-1",
+      worktreePath: "/repo",
+      kind: { type: "commit", files: ["a.ts"], message: "feat: a" },
+    });
+    await started;
+    await useJustGitStore.getState().openRepo("/repoB");
+    resolveApply(planOutcome(makeSnapshot("/repo"), { sessionId: "old-session" }));
+    await pending;
+
+    const state = useJustGitStore.getState();
+    expect(state.repoPath).toBe("/repoB");
+    expect(state.snapshot?.repoPath).toBe("/repoB");
+    expect(state.execution).toBeNull();
+  });
+
+  it("an older CLI-log query cannot overwrite logs from a completed write", async () => {
+    let resolveLogs!: (logs: CommandLogEntry[]) => void;
+    vi.mocked(tauriApi.queryCliLogs).mockImplementationOnce(
+      () =>
+        new Promise<CommandLogEntry[]>((resolve) => {
+          resolveLogs = resolve;
+        }),
+    );
+    const load = useJustGitStore.getState().loadCliLogs();
+    const fresh: CommandLogEntry = {
+      id: "fresh",
+      timestamp: "2026-12-18T00:00:00Z",
+      repoPath: "/repo",
+      opKind: "commit",
+      summary: { code: "exec.log.commit" },
+      command: "git commit -m fresh",
+      args: ["commit", "-m", "fresh"],
+      exitCode: 0,
+      durationMs: 1,
+    };
+    const old: CommandLogEntry = { ...fresh, id: "old", command: "git commit -m old" };
+    const outcome = planOutcome(makeSnapshot("/repo", false), { sessionId: "fresh-session" });
+    outcome.logs = [fresh];
+    vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
+    vi.mocked(tauriApi.applyPlan).mockResolvedValue(outcome);
+    await useJustGitStore.getState().executeNow({
+      id: "op-1",
+      worktreePath: "/repo",
+      kind: { type: "commit", files: ["a.ts"], message: "feat: a" },
+    });
+    resolveLogs([old]);
+    await load;
+
+    expect(useJustGitStore.getState().cliLogs).toEqual([fresh]);
   });
 });

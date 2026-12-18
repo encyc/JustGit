@@ -12,39 +12,24 @@ function share(at: number, from: number, to: number): number {
 }
 
 /** The known line after the last one starts where the content ends. */
-function after(
-  anchor: LineAnchor,
-  next: LineAnchor | undefined,
-  bottom: number
-): LineAnchor {
+function after(anchor: LineAnchor, next: LineAnchor | undefined, bottom: number): LineAnchor {
   return next ?? { line: anchor.line + 1, top: Math.max(bottom, anchor.top) };
 }
 
 /** How far down the file a scroller is: a line number plus the fraction of the
  *  way to the next known line. */
-export function positionAt(
-  anchors: LineAnchor[],
-  scrollTop: number,
-  bottom: number
-): number {
+export function positionAt(anchors: LineAnchor[], scrollTop: number, bottom: number): number {
   const first = anchors[0];
   if (!first || scrollTop < first.top) return first?.line ?? 0;
   let i = 0;
   while (i + 1 < anchors.length && anchors[i + 1].top <= scrollTop) i += 1;
   const anchor = anchors[i];
   const next = after(anchor, anchors[i + 1], bottom);
-  return (
-    anchor.line +
-    share(scrollTop, anchor.top, next.top) * (next.line - anchor.line)
-  );
+  return anchor.line + share(scrollTop, anchor.top, next.top) * (next.line - anchor.line);
 }
 
 /** The scroll top that puts a file position at the top of the scroller. */
-export function topAt(
-  anchors: LineAnchor[],
-  position: number,
-  bottom: number
-): number {
+export function topAt(anchors: LineAnchor[], position: number, bottom: number): number {
   const first = anchors[0];
   if (!first) return 0;
   if (position < first.line) return first.top;
@@ -52,9 +37,7 @@ export function topAt(
   while (i + 1 < anchors.length && anchors[i + 1].line <= position) i += 1;
   const anchor = anchors[i];
   const next = after(anchor, anchors[i + 1], bottom);
-  return (
-    anchor.top + share(position, anchor.line, next.line) * (next.top - anchor.top)
-  );
+  return anchor.top + share(position, anchor.line, next.line) * (next.top - anchor.top);
 }
 
 /** Where a scroll position of `from` lands in `to`. Without lines to line up
@@ -63,34 +46,28 @@ export function mirroredScrollTop(
   from: HTMLElement,
   fromAnchors: LineAnchor[],
   to: HTMLElement,
-  toAnchors: LineAnchor[]
+  toAnchors: LineAnchor[],
 ): number {
   if (fromAnchors.length === 0 || toAnchors.length === 0) {
     const fromRange = from.scrollHeight - from.clientHeight;
     const toRange = to.scrollHeight - to.clientHeight;
-    return fromRange > 0 ? ((from.scrollTop / fromRange) * toRange) : 0;
+    return fromRange > 0 ? (from.scrollTop / fromRange) * toRange : 0;
   }
   return topAt(
     toAnchors,
     positionAt(fromAnchors, from.scrollTop, from.scrollHeight),
-    to.scrollHeight
+    to.scrollHeight,
   );
 }
 
 /** Where each `[data-source-line]` under `content` sits in `scroll`. */
-function lineAnchors(
-  scroll: HTMLElement,
-  content: HTMLElement | null
-): LineAnchor[] {
+function lineAnchors(scroll: HTMLElement, content: HTMLElement | null): LineAnchor[] {
   if (!content) return [];
   const base = scroll.getBoundingClientRect().top - scroll.scrollTop;
-  return Array.from(
-    content.querySelectorAll<HTMLElement>("[data-source-line]"),
-    (el) => ({
-      line: Number(el.dataset.sourceLine),
-      top: el.getBoundingClientRect().top - base,
-    })
-  );
+  return Array.from(content.querySelectorAll<HTMLElement>("[data-source-line]"), (el) => ({
+    line: Number(el.dataset.sourceLine),
+    top: el.getBoundingClientRect().top - base,
+  }));
 }
 
 /** A scroll box with the content it scrolls, whose lines are `[data-source-line]`. */
@@ -108,11 +85,7 @@ const SAME_PLACE = 1;
  * finishes loading, a zoom, a resized pane) the pair lines up again, from the
  * side the user scrolled last — `leader` until then.
  */
-export function useScrollSync(
-  leader: ScrollSide,
-  follower: ScrollSide,
-  key: unknown[]
-) {
+export function useScrollSync(leader: ScrollSide, follower: ScrollSide, key: unknown[]) {
   // The move made here that the browser has not reported back yet.
   const moved = useRef<{ el: HTMLElement; top: number } | null>(null);
   const lastScrolled = useRef<HTMLElement | null>(null);
@@ -133,7 +106,7 @@ export function useScrollSync(
       from: HTMLElement,
       fromAnchors: LineAnchor[],
       to: HTMLElement,
-      toAnchors: LineAnchor[]
+      toAnchors: LineAnchor[],
     ) => {
       const top = mirroredScrollTop(from, fromAnchors, to, toAnchors);
       if (Math.abs(to.scrollTop - top) < SAME_PLACE) return;
@@ -146,7 +119,7 @@ export function useScrollSync(
         from: HTMLElement,
         to: HTMLElement,
         fromAnchors: RefObject<LineAnchor[]>,
-        toAnchors: RefObject<LineAnchor[]>
+        toAnchors: RefObject<LineAnchor[]>,
       ) =>
       () => {
         const echo = moved.current;
@@ -173,8 +146,7 @@ export function useScrollSync(
       }
     };
     lineUp();
-    const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(lineUp);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(lineUp);
     for (const el of [a, leader.content.current, b, follower.content.current]) {
       if (el) observer?.observe(el);
     }

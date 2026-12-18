@@ -175,7 +175,14 @@ pub async fn pr_create(
     let provider = state.providers.provider_for(&repo);
     let started = Instant::now();
     let outcome = provider.create(worktree, &repo, &input).await;
-    finish_write(&state, worktree, "pr_create", "gh.log.prCreate", outcome, started)
+    finish_write(
+        &state,
+        worktree,
+        "pr_create",
+        "gh.log.prCreate",
+        outcome,
+        started,
+    )
 }
 
 #[tauri::command]
@@ -193,7 +200,14 @@ pub async fn pr_comment(
     }
     let started = Instant::now();
     let outcome = provider.comment(worktree, &repo, number, &input).await;
-    finish_write(&state, worktree, "pr_comment", "gh.log.prComment", outcome, started)
+    finish_write(
+        &state,
+        worktree,
+        "pr_comment",
+        "gh.log.prComment",
+        outcome,
+        started,
+    )
 }
 
 #[tauri::command]
@@ -208,8 +222,17 @@ pub async fn pr_resolve_thread(
     let provider = state.providers.provider_for(&repo);
     ensure_provider_feature(provider, "inline_comment")?;
     let started = Instant::now();
-    let outcome = provider.resolve_thread(worktree, &repo, &thread_id, resolved).await;
-    finish_write(&state, worktree, "pr_resolve_thread", "gh.log.prResolveThread", outcome, started)
+    let outcome = provider
+        .resolve_thread(worktree, &repo, &thread_id, resolved)
+        .await;
+    finish_write(
+        &state,
+        worktree,
+        "pr_resolve_thread",
+        "gh.log.prResolveThread",
+        outcome,
+        started,
+    )
 }
 
 #[tauri::command]
@@ -228,7 +251,14 @@ pub async fn pr_review(
     let outcome = provider
         .review(worktree, &repo, number, &verdict, body.as_deref())
         .await;
-    finish_write(&state, worktree, "pr_review", "gh.log.prReview", outcome, started)
+    finish_write(
+        &state,
+        worktree,
+        "pr_review",
+        "gh.log.prReview",
+        outcome,
+        started,
+    )
 }
 
 #[tauri::command]
@@ -245,9 +275,23 @@ pub async fn pr_merge(
     let provider = state.providers.provider_for(&repo);
     let started = Instant::now();
     let outcome = provider
-        .merge(worktree, &repo, number, &method, delete_branch, &head_branch)
+        .merge(
+            worktree,
+            &repo,
+            number,
+            &method,
+            delete_branch,
+            &head_branch,
+        )
         .await;
-    finish_write(&state, worktree, "pr_merge", "gh.log.prMerge", outcome, started)
+    finish_write(
+        &state,
+        worktree,
+        "pr_merge",
+        "gh.log.prMerge",
+        outcome,
+        started,
+    )
 }
 
 #[tauri::command]
@@ -265,7 +309,14 @@ pub async fn pr_close(
     let outcome = provider
         .close(worktree, &repo, number, delete_branch, &head_branch)
         .await;
-    finish_write(&state, worktree, "pr_close", "gh.log.prClose", outcome, started)
+    finish_write(
+        &state,
+        worktree,
+        "pr_close",
+        "gh.log.prClose",
+        outcome,
+        started,
+    )
 }
 
 #[tauri::command]
@@ -279,7 +330,14 @@ pub async fn pr_reopen(
     let provider = state.providers.provider_for(&repo);
     let started = Instant::now();
     let outcome = provider.reopen(worktree, &repo, number).await;
-    finish_write(&state, worktree, "pr_reopen", "gh.log.prReopen", outcome, started)
+    finish_write(
+        &state,
+        worktree,
+        "pr_reopen",
+        "gh.log.prReopen",
+        outcome,
+        started,
+    )
 }
 
 #[tauri::command]
@@ -294,7 +352,14 @@ pub async fn pr_ready(
     ensure_provider_feature(provider, "ready")?;
     let started = Instant::now();
     let outcome = provider.ready(worktree, &repo, number).await;
-    finish_write(&state, worktree, "pr_ready", "gh.log.prReady", outcome, started)
+    finish_write(
+        &state,
+        worktree,
+        "pr_ready",
+        "gh.log.prReady",
+        outcome,
+        started,
+    )
 }
 
 fn finish_write<T>(
@@ -305,7 +370,14 @@ fn finish_write<T>(
     outcome: ProviderWrite<T>,
     started: Instant,
 ) -> Result<T, ApiError> {
-    record_http_logs(state, worktree, op_kind, summary_code, &outcome.logs, started);
+    record_http_logs(
+        state,
+        worktree,
+        op_kind,
+        summary_code,
+        &outcome.logs,
+        started,
+    );
     outcome.result
 }
 

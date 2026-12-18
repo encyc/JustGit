@@ -110,13 +110,13 @@ describe("computeGraphLayout", () => {
         { fromRow: 0, fromLane: 0, toLane: 0 },
         { fromRow: 0, fromLane: 0, toLane: 1 },
         { fromRow: 2, fromLane: 1, toLane: 0 },
-      ])
+      ]),
     );
     expect(layout.passThroughs).toEqual(
       expect.arrayContaining([
         { row: 1, lane: 1 },
         { row: 2, lane: 0 },
-      ])
+      ]),
     );
   });
 });
@@ -124,9 +124,7 @@ describe("computeGraphLayout", () => {
 describe("GitGraph", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(tauriApi.fetchCommitFiles).mockResolvedValue([
-      { path: "src/a.ts", status: "M" },
-    ]);
+    vi.mocked(tauriApi.fetchCommitFiles).mockResolvedValue([{ path: "src/a.ts", status: "M" }]);
     useJustGitStore.setState({
       repoPath: "/repo",
       activeWorktreePath: "/repo",
@@ -135,22 +133,6 @@ describe("GitGraph", () => {
       diffTabs: [],
       focusedBranch: null,
       snapshot: makeSnapshot(1),
-      simulation: {
-        fingerprint: { branchHeads: {}, worktreeStatuses: {} },
-        steps: [],
-        virtualCommits: [
-          {
-            hash: "v8888888",
-            shortHash: "v888888",
-            parents: ["aaaaaaa1"],
-            message: "预览提交",
-            branch: "main",
-            stepId: "op-1",
-          },
-        ],
-        virtualRefs: { main: "v8888888" },
-        canApply: true,
-      },
     });
   });
 
@@ -175,9 +157,7 @@ describe("GitGraph", () => {
       hash: "bbbbbbb2",
     });
     expect(tauriApi.fetchCommitFiles).toHaveBeenCalledWith("/repo", "bbbbbbb2");
-    await waitFor(() =>
-      expect(screen.getByText("修改文件（1）")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText("修改文件（1）")).toBeInTheDocument());
 
     expect(screen.getByText("src")).toBeInTheDocument();
     fireEvent.click(screen.getByText("a.ts"));
@@ -198,7 +178,7 @@ describe("GitGraph", () => {
     expect(screen.queryAllByTestId("real-commit-node")).toHaveLength(0);
     expect(screen.getByRole("button", { name: "展开 图谱" })).toHaveAttribute(
       "aria-expanded",
-      "false"
+      "false",
     );
     fireEvent.click(screen.getByRole("button", { name: "展开 图谱" }));
     expect(screen.getAllByTestId("real-commit-node")).toHaveLength(4);
@@ -207,9 +187,7 @@ describe("GitGraph", () => {
   it("reserves a dedicated SVG strip and offsets the expanded panel beside it", async () => {
     const { container } = render(<GitGraph />);
     fireEvent.click(screen.getByText("feat: login"));
-    await waitFor(() =>
-      expect(screen.getByText("修改文件（1）")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText("修改文件（1）")).toBeInTheDocument());
 
     const svg = container.querySelector('[data-testid="graph-svg"]');
     expect(svg).toBeTruthy();
@@ -227,14 +205,12 @@ describe("GitGraph", () => {
   it("only keeps one inline details panel open at a time", async () => {
     render(<GitGraph />);
     fireEvent.click(screen.getByText("feat: login"));
-    await waitFor(() =>
-      expect(screen.getByText("修改文件（1）")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText("修改文件（1）")).toBeInTheDocument());
     expect(screen.getAllByTestId("commit-inline-details")).toHaveLength(1);
 
     fireEvent.click(screen.getByText("root commit"));
     await waitFor(() =>
-      expect(tauriApi.fetchCommitFiles).toHaveBeenCalledWith("/repo", "ddddddd4")
+      expect(tauriApi.fetchCommitFiles).toHaveBeenCalledWith("/repo", "ddddddd4"),
     );
     expect(screen.getAllByTestId("commit-inline-details")).toHaveLength(1);
   });
@@ -263,9 +239,7 @@ describe("GitGraph", () => {
     const reachableRow = screen
       .getByText("feat: login")
       .closest("[data-testid='real-commit-node']");
-    const outsideRow = screen
-      .getByText("Merge feat/a")
-      .closest("[data-testid='real-commit-node']");
+    const outsideRow = screen.getByText("Merge feat/a").closest("[data-testid='real-commit-node']");
     expect(reachableRow?.className).not.toContain("opacity-35");
     expect(outsideRow?.className).toContain("opacity-35");
   });
@@ -276,14 +250,10 @@ describe("GitGraph", () => {
 
     fireEvent.click(screen.getByText("feat: login"), { metaKey: true });
     fireEvent.click(screen.getByText("root commit"), { metaKey: true });
-    expect(screen.getByTestId("graph-selection-bar")).toHaveTextContent(
-      "已选 2 个提交"
-    );
+    expect(screen.getByTestId("graph-selection-bar")).toHaveTextContent("已选 2 个提交");
 
     fireEvent.contextMenu(screen.getByText("feat: login"));
-    fireEvent.click(
-      screen.getByRole("menuitem", { name: "Cherry-pick 选中的 2 个提交…" })
-    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Cherry-pick 选中的 2 个提交…" }));
     // newest first, as rows are listed
     expect(onOpenCherryPick).toHaveBeenCalledWith(["bbbbbbb2", "ddddddd4"]);
 
@@ -303,21 +273,17 @@ describe("GitGraph", () => {
     fireEvent.click(screen.getByText("Merge feat/a"), { metaKey: true });
     fireEvent.click(screen.getByText("root commit"), { shiftKey: true });
     // rows in range: aaaaaaa1, bbbbbbb2, ccccccc3, ddddddd4
-    expect(screen.getByTestId("graph-selection-bar")).toHaveTextContent(
-      "已选 4 个提交"
-    );
+    expect(screen.getByTestId("graph-selection-bar")).toHaveTextContent("已选 4 个提交");
 
     fireEvent.contextMenu(screen.getByText("feat: login"));
     fireEvent.click(screen.getByRole("menuitem", { name: "多选此提交" }));
-    expect(screen.getByTestId("graph-selection-bar")).toHaveTextContent(
-      "已选 3 个提交"
-    );
+    expect(screen.getByTestId("graph-selection-bar")).toHaveTextContent("已选 3 个提交");
   });
 
   it("shows empty state when there are no commits", () => {
     const snap = makeSnapshot(0);
     snap.commits = [];
-    useJustGitStore.setState({ snapshot: snap, simulation: null });
+    useJustGitStore.setState({ snapshot: snap });
     render(<GitGraph />);
     expect(screen.getByText("当前仓库还没有提交记录。")).toBeInTheDocument();
   });

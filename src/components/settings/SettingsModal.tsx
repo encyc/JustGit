@@ -23,13 +23,7 @@ import { AboutTab } from "./AboutTab";
 import { ProvidersPanel } from "../providers/ProvidersPanel";
 
 export type SettingsTab =
-  | "appearance"
-  | "diff"
-  | "git"
-  | "providers"
-  | "logs"
-  | "about"
-  | "project.worktree";
+  "appearance" | "diff" | "git" | "providers" | "logs" | "about" | "project.worktree";
 
 interface TabDef {
   key: SettingsTab;
@@ -59,14 +53,8 @@ interface SettingsModalProps {
   onClose: () => void;
 }
 
-export function SettingsModal({
-  isOpen,
-  tab,
-  onTabChange,
-  onClose,
-}: SettingsModalProps) {
-  const { activeView, snapshot, repoPath, settingsError, clearSettingsError } =
-    useJustGitStore();
+export function SettingsModal({ isOpen, tab, onTabChange, onClose }: SettingsModalProps) {
+  const { activeView, snapshot, repoPath, settingsError, clearSettingsError } = useJustGitStore();
   const { t } = useI18n();
 
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -91,13 +79,9 @@ export function SettingsModal({
 
   const commonDir = snapshot?.commonDir ?? "";
   const hasProject = activeView === "workspace" && commonDir.length > 0;
-  const effectiveTab: SettingsTab =
-    tab === "project.worktree" && !hasProject ? "appearance" : tab;
-  const projectName = baseName(
-    snapshot?.worktrees.find((w) => w.isMain)?.path ?? repoPath
-  );
-  const activeDef =
-    ALL_TABS.find((def) => def.key === effectiveTab) ?? GLOBAL_TABS[0];
+  const effectiveTab: SettingsTab = tab === "project.worktree" && !hasProject ? "appearance" : tab;
+  const projectName = baseName(snapshot?.worktrees.find((w) => w.isMain)?.path ?? repoPath);
+  const activeDef = ALL_TABS.find((def) => def.key === effectiveTab) ?? GLOBAL_TABS[0];
 
   const railItem = (def: TabDef) => {
     const Icon = def.icon;
@@ -110,9 +94,7 @@ export function SettingsModal({
         aria-current={active ? "page" : undefined}
         onClick={() => onTabChange(def.key)}
         className={`w-full h-8 px-2 rounded-md flex items-center gap-2 text-xs transition cursor-pointer ${
-          active
-            ? "bg-elevated text-ink"
-            : "text-ink-muted hover:text-ink hover:bg-surface"
+          active ? "bg-elevated text-ink" : "text-ink-muted hover:text-ink hover:bg-surface"
         }`}
       >
         <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -172,9 +154,7 @@ export function SettingsModal({
             data-testid="settings-pane"
             className="flex-1 min-w-0 overflow-y-auto p-5 flex flex-col"
           >
-            <h3 className="text-sm font-semibold text-ink mb-4">
-              {t(activeDef.labelKey)}
-            </h3>
+            <h3 className="text-sm font-semibold text-ink mb-4">{t(activeDef.labelKey)}</h3>
             <div className="flex-1">
               {effectiveTab === "appearance" && <AppearanceTab />}
               {effectiveTab === "diff" && <DiffTab />}
@@ -182,9 +162,7 @@ export function SettingsModal({
               {effectiveTab === "providers" && <ProvidersPanel />}
               {effectiveTab === "logs" && <LogsTab />}
               {effectiveTab === "about" && <AboutTab />}
-              {effectiveTab === "project.worktree" && hasProject && (
-                <WorktreeTab />
-              )}
+              {effectiveTab === "project.worktree" && hasProject && <WorktreeTab />}
             </div>
             {settingsError && (
               <p

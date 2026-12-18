@@ -19,9 +19,7 @@ function wt(overrides: Partial<WorktreeInfo> & { path: string }): WorktreeInfo {
   };
 }
 
-function branch(
-  overrides: Partial<BranchInfo> & { name: string }
-): BranchInfo {
+function branch(overrides: Partial<BranchInfo> & { name: string }): BranchInfo {
   return { headOid: "aaa1111", isCurrent: false, ...overrides };
 }
 
@@ -32,11 +30,7 @@ describe("sortWorktrees", () => {
       wt({ path: "/repo", branch: "main", isMain: true, committedAt: 10 }),
       wt({ path: "/wt/new", branch: "feat/new", committedAt: 900 }),
     ];
-    expect(sortWorktrees(worktrees).map((w) => w.path)).toEqual([
-      "/repo",
-      "/wt/new",
-      "/wt/old",
-    ]);
+    expect(sortWorktrees(worktrees).map((w) => w.path)).toEqual(["/repo", "/wt/new", "/wt/old"]);
   });
 
   it("puts undated worktrees last, keeps ties in order, and does not mutate", () => {
@@ -61,10 +55,7 @@ describe("sortWorktrees", () => {
       wt({ path: "/wt/feat", branch: "feat/x", committedAt: 900 }),
       wt({ path: "/wt/main", branch: "main", committedAt: 10 }),
     ];
-    expect(sortWorktrees(worktrees).map((w) => w.path)).toEqual([
-      "/wt/main",
-      "/wt/feat",
-    ]);
+    expect(sortWorktrees(worktrees).map((w) => w.path)).toEqual(["/wt/main", "/wt/feat"]);
   });
 });
 
@@ -75,11 +66,7 @@ describe("sortBranches", () => {
       branch({ name: "main", isCurrent: true, committedAt: 50 }),
       branch({ name: "feat/new", committedAt: 300 }),
     ];
-    expect(sortBranches(branches).map((b) => b.name)).toEqual([
-      "main",
-      "feat/new",
-      "feat/old",
-    ]);
+    expect(sortBranches(branches).map((b) => b.name)).toEqual(["main", "feat/new", "feat/old"]);
   });
 
   it("handles missing timestamps and an absent main", () => {
@@ -88,11 +75,7 @@ describe("sortBranches", () => {
       branch({ name: "feat/b", committedAt: 20 }),
       branch({ name: "feat/c", committedAt: 10 }),
     ];
-    expect(sortBranches(branches).map((b) => b.name)).toEqual([
-      "feat/b",
-      "feat/c",
-      "feat/a",
-    ]);
+    expect(sortBranches(branches).map((b) => b.name)).toEqual(["feat/b", "feat/c", "feat/a"]);
   });
 });
 
@@ -108,15 +91,13 @@ describe("filterWorktrees / filterBranches", () => {
   ];
 
   it("matches case-insensitively on branch or path and trims the query", () => {
-    expect(
-      filterWorktrees(worktrees, "  LOGIN ").map((w) => w.path)
-    ).toEqual(["/repo-wt/Feature-Login"]);
+    expect(filterWorktrees(worktrees, "  LOGIN ").map((w) => w.path)).toEqual([
+      "/repo-wt/Feature-Login",
+    ]);
     expect(filterWorktrees(worktrees, "feature").map((w) => w.path)).toEqual([
       "/repo-wt/Feature-Login",
     ]);
-    expect(filterBranches(branches, "FIX").map((b) => b.name)).toEqual([
-      "fix/typo",
-    ]);
+    expect(filterBranches(branches, "FIX").map((b) => b.name)).toEqual(["fix/typo"]);
   });
 
   it("returns everything for a blank query and nothing for a miss", () => {

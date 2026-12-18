@@ -112,19 +112,14 @@ beforeEach(() => {
     selectedFile: null,
     diffTabs: [],
     focusedBranch: null,
-    planSidebarOpen: true,
     settings: {
       version: 1,
       global: { ...DEFAULT_SETTINGS.global, theme: "system", locale: "zh-CN" },
       projects: {},
     },
     snapshot: makeSnapshot(),
-    planQueue: [],
-    simulation: null,
-    simulating: false,
     execution: null,
     errorBanner: null,
-    staleWarning: null,
     toast: null,
     gitVersion: { major: 2, minor: 54, patch: 0, raw: "git version 2.54.0" },
   });
@@ -166,7 +161,7 @@ describe("Worktree & Branch popover delete confirmations", () => {
             force: false,
           },
         }),
-      ])
+      ]),
     );
     expect(screen.queryByText("删除分支 feat/a？")).not.toBeInTheDocument();
   });
@@ -194,7 +189,7 @@ describe("Worktree & Branch popover delete confirmations", () => {
             force: true,
           },
         }),
-      ])
+      ]),
     );
   });
 
@@ -237,7 +232,7 @@ describe("Worktree & Branch popover delete confirmations", () => {
             force: false,
           },
         }),
-      ])
+      ]),
     );
   });
 
@@ -264,7 +259,7 @@ describe("Worktree & Branch popover delete confirmations", () => {
             force: true,
           },
         }),
-      ])
+      ]),
     );
   });
 });

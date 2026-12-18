@@ -35,8 +35,7 @@ describe("i18n seam", () => {
   it("each key interpolates the same placeholders in both locales", () => {
     const mismatched = Object.keys(zh).filter(
       (key) =>
-        JSON.stringify(placeholders(zh[key])) !==
-        JSON.stringify(placeholders(en[key] ?? ""))
+        JSON.stringify(placeholders(zh[key])) !== JSON.stringify(placeholders(en[key] ?? "")),
     );
     expect(mismatched).toEqual([]);
   });

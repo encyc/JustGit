@@ -111,27 +111,20 @@ describe("PrListSection", () => {
     ]);
     vi.mocked(prApi.prView).mockResolvedValue(
       // openPr reloads the detail via the store
-      (await import("./helpers")).prDetail({ number: 12 })
+      (await import("./helpers")).prDetail({ number: 12 }),
     );
     vi.mocked(prApi.prDiff).mockResolvedValue("");
     render(<PrListSection worktreePath="/repo" />);
     expect(await screen.findByText(/#12/)).toBeInTheDocument();
-    expect(screen.getByTestId("pr-list-item")).toHaveAttribute(
-      "data-checks",
-      "fail"
-    );
+    expect(screen.getByTestId("pr-list-item")).toHaveAttribute("data-checks", "fail");
     fireEvent.click(screen.getByTestId("pr-list-item"));
-    await waitFor(() =>
-      expect(usePrStore.getState().activePrTab).toBe(12)
-    );
+    await waitFor(() => expect(usePrStore.getState().activePrTab).toBe(12));
   });
 
   it("switches the state filter and reloads through the store", async () => {
     render(<PrListSection worktreePath="/repo" />);
     fireEvent.click(screen.getByRole("button", { name: "已关闭" }));
-    await waitFor(() =>
-      expect(prApi.prList).toHaveBeenLastCalledWith("/repo", "closed")
-    );
+    await waitFor(() => expect(prApi.prList).toHaveBeenLastCalledWith("/repo", "closed"));
   });
 
   it("explains a non-GitHub repository instead of crashing", async () => {
@@ -139,9 +132,7 @@ describe("PrListSection", () => {
       code: "gh_not_github_repo",
     });
     render(<PrListSection worktreePath="/repo" />);
-    expect(
-      await screen.findByText(/不是 GitHub 仓库/)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/不是 GitHub 仓库/)).toBeInTheDocument();
   });
 
   it("shows the create button when the current branch has no PR", async () => {
@@ -154,9 +145,7 @@ describe("PrListSection", () => {
 
   it("shows the current branch PR badge and opens it", async () => {
     vi.mocked(prApi.prForBranch).mockResolvedValue(prSummary({ number: 12 }));
-    vi.mocked(prApi.prView).mockResolvedValue(
-      (await import("./helpers")).prDetail({ number: 12 })
-    );
+    vi.mocked(prApi.prView).mockResolvedValue((await import("./helpers")).prDetail({ number: 12 }));
     vi.mocked(prApi.prDiff).mockResolvedValue("");
     render(<PrListSection worktreePath="/repo" />);
     const row = await screen.findByTestId("pr-current-branch");
@@ -184,9 +173,7 @@ describe("PrListSection", () => {
 
   it("leaves no list box behind when there are no PRs", async () => {
     render(<PrListSection worktreePath="/repo" />);
-    expect(
-      await screen.findByText("这个状态过滤下没有 PR。")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("这个状态过滤下没有 PR。")).toBeInTheDocument();
     expect(screen.queryByTestId("pr-list")).not.toBeInTheDocument();
   });
 });

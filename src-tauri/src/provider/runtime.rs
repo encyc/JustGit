@@ -7,8 +7,8 @@ use crate::github::GhClient;
 use crate::i18n::ApiError;
 
 use super::credentials::ProviderCredentialStore;
-use super::github::GitHubProvider;
 use super::gitee::GiteeProvider;
+use super::github::GitHubProvider;
 use super::gitlab::GitLabProvider;
 use super::http::HttpClient;
 use super::remote;

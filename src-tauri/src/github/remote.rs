@@ -32,7 +32,10 @@ impl GhRepoInfo {
 
 /// Pick the repo remote for GitHub: `origin` when it points at a usable host,
 /// otherwise the first remote whose host is github.com or one of the gh hosts.
-pub fn choose_repo_remote(remotes: &[(String, String)], auth_hosts: &[String]) -> Option<GhRepoInfo> {
+pub fn choose_repo_remote(
+    remotes: &[(String, String)],
+    auth_hosts: &[String],
+) -> Option<GhRepoInfo> {
     let usable = |info: &GhRepoInfo| -> bool {
         info.host == "github.com" || auth_hosts.iter().any(|host| host == &info.host)
     };
@@ -61,7 +64,11 @@ mod tests {
     use super::*;
 
     fn info(host: &str, owner: &str, name: &str) -> GhRepoInfo {
-        GhRepoInfo { host: host.into(), owner: owner.into(), name: name.into() }
+        GhRepoInfo {
+            host: host.into(),
+            owner: owner.into(),
+            name: name.into(),
+        }
     }
 
     #[test]
@@ -74,10 +81,25 @@ mod tests {
             "https://github.com/encyc/JustGit/",
         ] {
             let parsed = parse_remote_url(url).unwrap();
-            assert_eq!(GhRepoInfo { host: parsed.host, owner: parsed.owner, name: parsed.name }, info("github.com", "encyc", "JustGit"), "{url}");
+            assert_eq!(
+                GhRepoInfo {
+                    host: parsed.host,
+                    owner: parsed.owner,
+                    name: parsed.name
+                },
+                info("github.com", "encyc", "JustGit"),
+                "{url}"
+            );
         }
         let parsed = parse_remote_url("https://gitlab.com/a/b.git").unwrap();
-        assert_eq!(GhRepoInfo { host: parsed.host, owner: parsed.owner, name: parsed.name }, info("gitlab.com", "a", "b"));
+        assert_eq!(
+            GhRepoInfo {
+                host: parsed.host,
+                owner: parsed.owner,
+                name: parsed.name
+            },
+            info("gitlab.com", "a", "b")
+        );
         assert_eq!(parse_remote_url("/local/path/repo"), None);
         assert_eq!(parse_remote_url("https://github.com/only-owner"), None);
     }
@@ -88,7 +110,10 @@ mod tests {
         assert_eq!(
             parse_remote_v(out),
             vec![
-                ("origin".to_string(), "https://github.com/o/r.git".to_string()),
+                (
+                    "origin".to_string(),
+                    "https://github.com/o/r.git".to_string()
+                ),
                 ("upstream".to_string(), "git@github.com:u/r.git".to_string()),
             ]
         );
@@ -97,18 +122,35 @@ mod tests {
     #[test]
     fn choose_prefers_origin_then_any_github_host_remote() {
         let remotes = vec![
-            ("upstream".to_string(), "https://github.com/u/r.git".to_string()),
-            ("origin".to_string(), "https://github.com/o/r.git".to_string()),
+            (
+                "upstream".to_string(),
+                "https://github.com/u/r.git".to_string(),
+            ),
+            (
+                "origin".to_string(),
+                "https://github.com/o/r.git".to_string(),
+            ),
         ];
         assert_eq!(choose_repo_remote(&remotes, &[]).unwrap().owner, "o");
         let remotes = vec![
-            ("origin".to_string(), "https://gitlab.com/o/r.git".to_string()),
+            (
+                "origin".to_string(),
+                "https://gitlab.com/o/r.git".to_string(),
+            ),
             ("fork".to_string(), "https://github.com/f/r.git".to_string()),
         ];
         assert_eq!(choose_repo_remote(&remotes, &[]).unwrap().owner, "f");
         assert_eq!(choose_repo_remote(&remotes[..1], &[]), None);
-        let ent = vec![("origin".to_string(), "https://github.acme.com/o/r.git".to_string())];
-        assert_eq!(choose_repo_remote(&ent, &["github.acme.com".to_string()]).unwrap().host, "github.acme.com");
+        let ent = vec![(
+            "origin".to_string(),
+            "https://github.acme.com/o/r.git".to_string(),
+        )];
+        assert_eq!(
+            choose_repo_remote(&ent, &["github.acme.com".to_string()])
+                .unwrap()
+                .host,
+            "github.acme.com"
+        );
         assert_eq!(choose_repo_remote(&ent, &[]), None);
     }
 }

@@ -4,12 +4,7 @@ import { Terminal as XTerm, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { ChevronDown, Plus, Terminal, Trash2, X } from "lucide-react";
-import {
-  terminalKill,
-  terminalResize,
-  terminalSpawn,
-  terminalWrite,
-} from "../api/tauri";
+import { terminalKill, terminalResize, terminalSpawn, terminalWrite } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 
@@ -227,29 +222,23 @@ function TerminalPane({
 
     const init = async () => {
       try {
-        unlistenData = await listen<TerminalDataEvent>(
-          "terminal-data",
-          (ev) => {
-            if (ev.payload?.sessionId === sessionIdRef.current) {
-              term.write(ev.payload.data);
-            }
+        unlistenData = await listen<TerminalDataEvent>("terminal-data", (ev) => {
+          if (ev.payload?.sessionId === sessionIdRef.current) {
+            term.write(ev.payload.data);
           }
-        );
-        unlistenExit = await listen<TerminalExitEvent>(
-          "terminal-exit",
-          (ev) => {
-            if (ev.payload?.sessionId === sessionIdRef.current) {
-              sessionIdRef.current = null;
-              term.writeln("\r\n\x1b[90m[process exited]\x1b[0m");
-              onExited(tab.id);
-            }
+        });
+        unlistenExit = await listen<TerminalExitEvent>("terminal-exit", (ev) => {
+          if (ev.payload?.sessionId === sessionIdRef.current) {
+            sessionIdRef.current = null;
+            term.writeln("\r\n\x1b[90m[process exited]\x1b[0m");
+            onExited(tab.id);
           }
-        );
+        });
 
         const sid = await terminalSpawn(
           tab.cwd || null,
           Math.max(term.cols || 80, 20),
-          Math.max(term.rows || 14, 6)
+          Math.max(term.rows || 14, 6),
         );
         if (disposed) {
           void terminalKill(sid);
@@ -266,9 +255,7 @@ function TerminalPane({
         term.focus();
       } catch (e) {
         if (!disposed) {
-          term.writeln(
-            `\x1b[31mFailed to start terminal: ${String(e)}\x1b[0m`
-          );
+          term.writeln(`\x1b[31mFailed to start terminal: ${String(e)}\x1b[0m`);
         }
       }
     };
@@ -303,8 +290,7 @@ function TerminalPane({
 }
 
 export function TerminalPanel({ hidden = false }: { hidden?: boolean }) {
-  const { activeWorktreePath, repoPath, settings, setTerminalOpen } =
-    useJustGitStore();
+  const { activeWorktreePath, repoPath, settings, setTerminalOpen } = useJustGitStore();
   const { t } = useI18n();
   const baseCwd = activeWorktreePath ?? repoPath ?? "";
 
@@ -361,9 +347,7 @@ export function TerminalPanel({ hidden = false }: { hidden?: boolean }) {
   };
 
   const handleExited = useCallback((tabId: string) => {
-    setTabs((prev) =>
-      prev.map((item) => (item.id === tabId ? { ...item, exited: true } : item))
-    );
+    setTabs((prev) => prev.map((item) => (item.id === tabId ? { ...item, exited: true } : item)));
   }, []);
 
   const onStartDrag = useCallback(
@@ -395,7 +379,7 @@ export function TerminalPanel({ hidden = false }: { hidden?: boolean }) {
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onUp);
     },
-    [height]
+    [height],
   );
 
   // Never render anything until the user opens the terminal at least once.
@@ -421,9 +405,7 @@ export function TerminalPanel({ hidden = false }: { hidden?: boolean }) {
       >
         <div
           className={`h-[2px] w-12 rounded-full transition-colors ${
-            dragging
-              ? "bg-accent w-20"
-              : "bg-subtle group-hover:bg-accent/70 group-hover:w-16"
+            dragging ? "bg-accent w-20" : "bg-subtle group-hover:bg-accent/70 group-hover:w-16"
           }`}
         />
       </div>

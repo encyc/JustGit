@@ -39,9 +39,7 @@ export function AboutTab() {
     };
   }, []);
 
-  const gitLabel = gitVersion
-    ? `${gitVersion.major}.${gitVersion.minor}.${gitVersion.patch}`
-    : "—";
+  const gitLabel = gitVersion ? `${gitVersion.major}.${gitVersion.minor}.${gitVersion.patch}` : "—";
 
   const updateStatus = (() => {
     switch (updatePhase) {
@@ -69,8 +67,7 @@ export function AboutTab() {
     }
   })();
 
-  const updateBusy =
-    updatePhase === "checking" || updatePhase === "downloading";
+  const updateBusy = updatePhase === "checking" || updatePhase === "downloading";
 
   const handleConfirm = async () => {
     const ok = await resetGlobalSettings();
@@ -98,9 +95,7 @@ export function AboutTab() {
         <div className="flex flex-wrap items-center gap-2">
           <span
             data-testid="update-status"
-            className={`text-[11px] ${
-              updatePhase === "error" ? "text-danger" : "text-ink-muted"
-            }`}
+            className={`text-[11px] ${updatePhase === "error" ? "text-danger" : "text-ink-muted"}`}
           >
             {updateStatus}
           </span>

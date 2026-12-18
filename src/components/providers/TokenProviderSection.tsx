@@ -1,10 +1,7 @@
 import { useState } from "react";
 import * as prApi from "../../api/provider";
 import { useI18n } from "../../i18n/useI18n";
-import type {
-  ProviderCredentialStatus,
-  ProviderKind,
-} from "../../types/provider";
+import type { ProviderCredentialStatus, ProviderKind } from "../../types/provider";
 
 interface TokenProviderSectionProps {
   provider: Extract<ProviderKind, "gitee" | "gitlab">;
@@ -32,7 +29,7 @@ export function TokenProviderSection({
 
   const normalizedHost = (allowCustomHost ? host.trim() : defaultHost) || defaultHost;
   const savedForCurrentHost = credentials.find(
-    (c) => c.provider === provider && c.host === normalizedHost && c.hasToken
+    (c) => c.provider === provider && c.host === normalizedHost && c.hasToken,
   );
 
   const handleSave = async () => {
@@ -41,11 +38,7 @@ export function TokenProviderSection({
     setMessage(null);
     setError(null);
     try {
-      const next = await prApi.providerSaveToken(
-        provider,
-        normalizedHost,
-        token.trim()
-      );
+      const next = await prApi.providerSaveToken(provider, normalizedHost, token.trim());
       onUpdated(next);
       setToken("");
       setMessage(t("providers.savedSuccess", { host: normalizedHost }));
@@ -62,14 +55,8 @@ export function TokenProviderSection({
     setMessage(null);
     setError(null);
     try {
-      const res = await prApi.providerTestToken(
-        provider,
-        targetHost,
-        token.trim()
-      );
-      setMessage(
-        t("providers.testSuccess", { host: targetHost, login: res.login })
-      );
+      const res = await prApi.providerTestToken(provider, targetHost, token.trim());
+      setMessage(t("providers.testSuccess", { host: targetHost, login: res.login }));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -92,9 +79,7 @@ export function TokenProviderSection({
     }
   };
 
-  const providerCreds = credentials.filter(
-    (c) => c.provider === provider && c.hasToken
-  );
+  const providerCreds = credentials.filter((c) => c.provider === provider && c.hasToken);
 
   return (
     <section
@@ -186,12 +171,8 @@ export function TokenProviderSection({
         </ul>
       )}
 
-      {message && (
-        <p className="text-[11px] text-lane-2">{message}</p>
-      )}
-      {error && (
-        <p className="text-[11px] text-danger">{error}</p>
-      )}
+      {message && <p className="text-[11px] text-lane-2">{message}</p>}
+      {error && <p className="text-[11px] text-danger">{error}</p>}
     </section>
   );
 }

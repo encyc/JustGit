@@ -79,7 +79,10 @@ mod tests {
 
     #[test]
     fn parse_which_output_takes_first_line() {
-        assert_eq!(parse_which_output("/opt/homebrew/bin/gh\n"), Some(PathBuf::from("/opt/homebrew/bin/gh")));
+        assert_eq!(
+            parse_which_output("/opt/homebrew/bin/gh\n"),
+            Some(PathBuf::from("/opt/homebrew/bin/gh"))
+        );
         assert_eq!(parse_which_output("\n"), None);
     }
 
@@ -111,10 +114,21 @@ mod tests {
             std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // PATH 里没有 gh、登录 shell 也没输出 → 走候选路径（模拟打包应用从 Finder 启动）
-        assert_eq!(pick_gh(&[dir.path().join("empty")], None, &[dir.path().join("nope"), exe.clone()]), Some(exe));
+        assert_eq!(
+            pick_gh(
+                &[dir.path().join("empty")],
+                None,
+                &[dir.path().join("nope"), exe.clone()]
+            ),
+            Some(exe)
+        );
         // 登录 shell 输出优先于候选路径
         assert_eq!(
-            pick_gh(&[], Some("/somewhere/else/gh\n"), &[dir.path().join("nope")]),
+            pick_gh(
+                &[],
+                Some("/somewhere/else/gh\n"),
+                &[dir.path().join("nope")]
+            ),
             Some(PathBuf::from("/somewhere/else/gh"))
         );
         // 都没有 → None

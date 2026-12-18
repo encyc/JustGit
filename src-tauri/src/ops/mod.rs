@@ -3,8 +3,10 @@
 //! 这里是 operation 语义的唯一来源：`cli_explain` 展示给用户的命令与
 //! `PlanExecutor` 真正执行的命令都从 [`invocations`] 取，因此不会各说各话。
 
+use crate::git::paths::ensure_relative;
 use crate::git::GitError;
 use crate::models::{GitOperation, MergeStrategy, OperationKind, PullMode, RebaseStep};
+use std::path::Path;
 
 fn s(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| item.to_string()).collect()
@@ -19,7 +21,8 @@ fn with_paths(mut head: Vec<String>, files: &[String]) -> Vec<String> {
 /// Reject anything that is not a bare object id (4–64 hex digits), so a
 /// commit handed to git can never be read as an option or another ref.
 pub fn ensure_oid(rev: &str) -> Result<(), GitError> {
-    let plain_object_id = (4..=64).contains(&rev.len()) && rev.chars().all(|c| c.is_ascii_hexdigit());
+    let plain_object_id =
+        (4..=64).contains(&rev.len()) && rev.chars().all(|c| c.is_ascii_hexdigit());
     if plain_object_id {
         Ok(())
     } else {
@@ -44,15 +47,233 @@ pub fn squash_commit_message(source_branch: &str, squash_message: Option<&str>) 
 /// Branch and remote names travel as git arguments, so nothing git could read
 /// as an option or a range may pass through.
 pub fn ensure_ref_name(name: &str) -> Result<(), GitError> {
+    let invalid_char = name.chars().any(|c| {
+        c.is_whitespace() || c.is_control() || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+    });
+    let invalid_component = name
+        .split('/')
+        .any(|component| component.is_empty() || component.starts_with('.'));
     let ok = !name.is_empty()
         && !name.starts_with('-')
+        && !name.starts_with('+')
         && !name.contains("..")
-        && !name.chars().any(|c| c.is_whitespace() || c.is_control());
+        && !name.contains("@{")
+        && name != "@"
+        && !name.ends_with('.')
+        && !name.ends_with(".lock")
+        && !invalid_char
+        && !invalid_component;
     if ok {
         Ok(())
     } else {
         Err(GitError::ParseError(format!("invalid ref name: {name}")))
     }
+}
+
+fn ensure_revision(value: &str) -> Result<(), GitError> {
+    if value.is_empty()
+        || value.starts_with('-')
+        || value.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        Err(GitError::ParseError(format!(
+            "invalid revision argument: {value}"
+        )))
+    } else {
+        Ok(())
+    }
+}
+
+fn ensure_cli_path(path: &Path) -> Result<(), GitError> {
+    let value = path.to_string_lossy();
+    if value.is_empty() || value.starts_with('-') || value.chars().any(|c| c.is_control()) {
+        Err(GitError::ParseError(format!(
+            "invalid path argument: {}",
+            path.display()
+        )))
+    } else {
+        Ok(())
+    }
+}
+
+fn ensure_relative_paths(files: &[String]) -> Result<(), GitError> {
+    files.iter().try_for_each(|file| ensure_relative(file))
+}
+
+fn ensure_config_key(key: &str) -> Result<(), GitError> {
+    if key.is_empty()
+        || key.starts_with('-')
+        || key.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        Err(GitError::ParseError(format!("invalid config key: {key}")))
+    } else {
+        Ok(())
+    }
+}
+
+fn validate_kind(kind: &OperationKind, strict: bool) -> Result<(), GitError> {
+    let revision = |value: &str| {
+        if strict {
+            ensure_ref_name(value)
+        } else {
+            ensure_revision(value)
+        }
+    };
+    let oid = |value: &str| {
+        if strict {
+            ensure_oid(value)
+        } else {
+            ensure_revision(value)
+        }
+    };
+    match kind {
+        OperationKind::Commit { files, .. } => ensure_relative_paths(files)?,
+        OperationKind::BranchCreate { name, start_point } => {
+            revision(name)?;
+            revision(start_point)?;
+        }
+        OperationKind::BranchSwitch { branch } | OperationKind::BranchDelete { branch, .. } => {
+            revision(branch)?;
+        }
+        OperationKind::BranchRename { from, to } => {
+            revision(from)?;
+            revision(to)?;
+        }
+        OperationKind::RemoteBranchDelete { remote, branch } => {
+            revision(remote)?;
+            revision(branch)?;
+        }
+        OperationKind::Merge {
+            source_branch,
+            target_branch,
+            ..
+        } => {
+            revision(source_branch)?;
+            revision(target_branch)?;
+        }
+        OperationKind::WorktreeAdd {
+            path,
+            branch,
+            start_point,
+            ..
+        } => {
+            ensure_cli_path(path)?;
+            revision(branch)?;
+            if let Some(value) = start_point {
+                revision(value)?;
+            }
+        }
+        OperationKind::WorktreeRemove { path, .. } => ensure_cli_path(path)?,
+        OperationKind::Fetch { remote, .. } => {
+            if let Some(value) = remote {
+                revision(value)?;
+            }
+        }
+        OperationKind::Pull { remote, .. } => revision(remote)?,
+        OperationKind::TagCreate { name, target, .. } => {
+            revision(name)?;
+            revision(target)?;
+        }
+        OperationKind::TagDelete { name } => revision(name)?,
+        OperationKind::TagPush { remote, tag } => {
+            revision(remote)?;
+            revision(tag)?;
+        }
+        OperationKind::Push { remote, branch, .. } => {
+            revision(remote)?;
+            revision(branch)?;
+        }
+        OperationKind::StashPush { files, .. } => ensure_relative_paths(files)?,
+        OperationKind::Stage { files }
+        | OperationKind::Unstage { files }
+        | OperationKind::Discard { files } => ensure_relative_paths(files)?,
+        OperationKind::StashApply { .. }
+        | OperationKind::StashPop { .. }
+        | OperationKind::StashDrop { .. }
+        | OperationKind::StashClear
+        | OperationKind::WorktreePrune => {}
+        OperationKind::CherryPick {
+            commits,
+            target_branch,
+            ..
+        } => {
+            revision(target_branch)?;
+            for commit in commits {
+                oid(commit)?;
+            }
+        }
+        OperationKind::Revert { commits } => {
+            for commit in commits {
+                oid(commit)?;
+            }
+        }
+        OperationKind::Reset { target, .. } => oid(target)?,
+        OperationKind::Rebase { upstream } => revision(upstream)?,
+        OperationKind::RebaseInteractive { upstream, steps } => {
+            revision(upstream)?;
+            for step in steps {
+                let hash = match step {
+                    RebaseStep::Pick { hash }
+                    | RebaseStep::Squash { hash, .. }
+                    | RebaseStep::Fixup { hash }
+                    | RebaseStep::Reword { hash, .. }
+                    | RebaseStep::Drop { hash } => hash,
+                };
+                oid(hash)?;
+            }
+        }
+        OperationKind::SetUpstream { branch, upstream } => {
+            revision(branch)?;
+            if let Some(value) = upstream {
+                revision(value)?;
+            }
+        }
+        OperationKind::StashBranch { name, .. } => revision(name)?,
+        OperationKind::ConfigSet { key, .. } => ensure_config_key(key)?,
+        OperationKind::RemoteAdd { name, url } | OperationKind::RemoteSetUrl { name, url } => {
+            revision(name)?;
+            if strict
+                && (url.is_empty() || url.starts_with('-') || url.chars().any(|c| c.is_control()))
+            {
+                return Err(GitError::ParseError(format!("invalid remote URL: {url}")));
+            }
+            if !strict {
+                ensure_revision(url)?;
+            }
+        }
+        OperationKind::RemoteRename { from, to } => {
+            revision(from)?;
+            revision(to)?;
+        }
+        OperationKind::RemoteDelete { name } => revision(name)?,
+        OperationKind::CheckoutCommit { hash } => oid(hash)?,
+        OperationKind::PatchApply { files } => {
+            for file in files {
+                ensure_cli_path(file)?;
+            }
+        }
+        OperationKind::WorktreeLock { path, .. } => ensure_cli_path(path)?,
+        OperationKind::WorktreeMove { from, to } => {
+            ensure_cli_path(from)?;
+            ensure_cli_path(to)?;
+        }
+    }
+    Ok(())
+}
+
+/// Validate a write operation immediately before execution. This deliberately
+/// rejects malformed revisions/OIDs instead of letting Git interpret them.
+pub fn validate(operation: &GitOperation) -> Result<(), GitError> {
+    ensure_cli_path(&operation.worktree_path)?;
+    validate_kind(&operation.kind, true)
+}
+
+/// Simulation may report a malformed target as a normal `Invalid` step (for
+/// example Reset onto "main"); only option injection must fail before any Git
+/// invocation. Keep that UX while still refusing strings Git could read as a
+/// flag.
+pub fn validate_for_simulation(operation: &GitOperation) -> Result<(), GitError> {
+    ensure_cli_path(&operation.worktree_path)?;
+    validate_kind(&operation.kind, false)
 }
 
 fn discard_restore_args(files: &[String]) -> Vec<String> {
@@ -69,7 +290,11 @@ pub fn discard_restore_file(file: &str) -> Vec<String> {
 
 /// `git cherry-pick` up to the commit arguments. Empty picks are kept with
 /// `--allow-empty`, which only means something when commits are made.
-pub fn cherry_pick_args(no_commit: bool, keep_empty: bool, mainline_parent: Option<u32>) -> Vec<String> {
+pub fn cherry_pick_args(
+    no_commit: bool,
+    keep_empty: bool,
+    mainline_parent: Option<u32>,
+) -> Vec<String> {
     let mut args = s(&["cherry-pick"]);
     if no_commit {
         args.push("--no-commit".to_string());
@@ -142,7 +367,11 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             vec![s(&["branch", "-m", from.as_str(), to.as_str()])]
         }
         OperationKind::BranchDelete { branch, force } => {
-            vec![s(&["branch", if *force { "-D" } else { "-d" }, branch.as_str()])]
+            vec![s(&[
+                "branch",
+                if *force { "-D" } else { "-d" },
+                branch.as_str(),
+            ])]
         }
         OperationKind::RemoteBranchDelete { remote, branch } => {
             vec![s(&["push", remote.as_str(), "--delete", branch.as_str()])]
@@ -155,7 +384,12 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
         } => match strategy {
             MergeStrategy::FfOnly => vec![s(&["merge", "--ff-only", source_branch.as_str()])],
             MergeStrategy::NoFf => {
-                vec![s(&["merge", "--no-ff", "--no-edit", source_branch.as_str()])]
+                vec![s(&[
+                    "merge",
+                    "--no-ff",
+                    "--no-edit",
+                    source_branch.as_str(),
+                ])]
             }
             MergeStrategy::Squash => vec![
                 s(&["merge", "--squash", source_branch.as_str()]),
@@ -243,13 +477,11 @@ pub fn invocations(op: &GitOperation) -> Vec<Vec<String>> {
             vec![s(&["tag", "-d", name.as_str()])]
         }
         OperationKind::TagPush { remote, tag } => {
-            vec![s(
-                &[
-                    "push",
-                    remote.as_str(),
-                    &format!("refs/tags/{}:refs/tags/{}", tag, tag),
-                ],
-            )]
+            vec![s(&[
+                "push",
+                remote.as_str(),
+                &format!("refs/tags/{}:refs/tags/{}", tag, tag),
+            ])]
         }
         OperationKind::Push {
             remote,
@@ -443,6 +675,67 @@ mod tests {
     }
 
     #[test]
+    fn validate_rejects_option_like_refs_and_relative_path_escapes() {
+        let op = |kind| GitOperation {
+            id: "1".into(),
+            worktree_path: PathBuf::from("/repo"),
+            kind,
+        };
+        assert!(validate(&op(OperationKind::Rebase {
+            upstream: "--exec=touch /tmp/pwned".into(),
+        }))
+        .is_err());
+        assert!(validate(&op(OperationKind::Stage {
+            files: vec!["../outside".into()],
+        }))
+        .is_err());
+        assert!(validate(&op(OperationKind::Push {
+            remote: "origin".into(),
+            branch: "+main".into(),
+            set_upstream: false,
+        }))
+        .is_err());
+        for bad in [
+            ":main",
+            "main:other",
+            "*",
+            "main?",
+            "main[0]",
+            "main\\x",
+            "main~1",
+            "main^",
+            "main@{1}",
+            "main.lock",
+            "foo/.bar",
+            "foo//bar",
+            "foo/",
+            "foo.",
+        ] {
+            assert!(ensure_ref_name(bad).is_err(), "{bad} should be rejected");
+        }
+        for good in ["feat/x", "release-1.2", "main", "topic/sub", "foo+bar"] {
+            assert!(ensure_ref_name(good).is_ok(), "{good} should be allowed");
+        }
+        assert!(validate(&op(OperationKind::BranchCreate {
+            name: "feat/x".into(),
+            start_point: "main".into(),
+        }))
+        .is_ok());
+
+        // Simulation keeps producing structured Invalid steps for an
+        // unresolvable, but option-safe, target ("main" is not an OID).
+        assert!(validate_for_simulation(&op(OperationKind::Reset {
+            target: "main".into(),
+            mode: crate::models::ResetMode::Mixed,
+        }))
+        .is_ok());
+        assert!(validate_for_simulation(&op(OperationKind::Rebase {
+            upstream: "--exec=true".into(),
+        }))
+        .is_err());
+    }
+
+    #[test]
     fn cherry_pick_invocation_passes_commits_in_order_with_their_options() {
         let op = |kind| GitOperation {
             id: "1".into(),
@@ -467,7 +760,10 @@ mod tests {
             message: None,
             keep_empty: true,
         }));
-        assert_eq!(merge_keep, vec![s(&["cherry-pick", "--allow-empty", "-m", "2", "mmm"])]);
+        assert_eq!(
+            merge_keep,
+            vec![s(&["cherry-pick", "--allow-empty", "-m", "2", "mmm"])]
+        );
     }
 
     #[test]
@@ -607,7 +903,11 @@ mod tests {
                 remote: "origin".into(),
                 tag: "v0.1.10".into(),
             })),
-            vec![s(&["push", "origin", "refs/tags/v0.1.10:refs/tags/v0.1.10"])]
+            vec![s(&[
+                "push",
+                "origin",
+                "refs/tags/v0.1.10:refs/tags/v0.1.10"
+            ])]
         );
     }
 
@@ -683,7 +983,12 @@ mod tests {
                 name: "upstream".into(),
                 url: "https://example.com/x.git".into(),
             })),
-            vec![s(&["remote", "add", "upstream", "https://example.com/x.git"])]
+            vec![s(&[
+                "remote",
+                "add",
+                "upstream",
+                "https://example.com/x.git"
+            ])]
         );
         assert_eq!(
             invocations(&op(OperationKind::RemoteSetUrl {
@@ -715,9 +1020,15 @@ mod tests {
             invocations(&op(OperationKind::RebaseInteractive {
                 upstream: "main".into(),
                 steps: vec![
-                    RebaseStep::Pick { hash: "aaa1111".into() },
-                    RebaseStep::Drop { hash: "bbb2222".into() },
-                    RebaseStep::Fixup { hash: "ccc3333".into() },
+                    RebaseStep::Pick {
+                        hash: "aaa1111".into()
+                    },
+                    RebaseStep::Drop {
+                        hash: "bbb2222".into()
+                    },
+                    RebaseStep::Fixup {
+                        hash: "ccc3333".into()
+                    },
                     RebaseStep::Reword {
                         hash: "ddd4444".into(),
                         message: "feat: reworded".into(),
@@ -749,7 +1060,13 @@ mod tests {
                 allow_empty: true,
                 sign: true,
             })),
-            vec![s(&["commit", "-S", "--allow-empty", "-m", "empty but real"])]
+            vec![s(&[
+                "commit",
+                "-S",
+                "--allow-empty",
+                "-m",
+                "empty but real"
+            ])]
         );
         assert_eq!(
             invocations(&op(OperationKind::Commit {
@@ -785,14 +1102,22 @@ mod tests {
                 from: PathBuf::from("/repo/.worktrees/wt"),
                 to: PathBuf::from("/repo/.worktrees/wt2"),
             })),
-            vec![s(&["worktree", "move", "/repo/.worktrees/wt", "/repo/.worktrees/wt2"])]
+            vec![s(&[
+                "worktree",
+                "move",
+                "/repo/.worktrees/wt",
+                "/repo/.worktrees/wt2"
+            ])]
         );
     }
 
     #[test]
     fn ref_names_cannot_pose_as_options() {
         for sneaky in ["-m", "--delete", "a..b", "with space", ""] {
-            assert!(ensure_ref_name(sneaky).is_err(), "{sneaky} should be rejected");
+            assert!(
+                ensure_ref_name(sneaky).is_err(),
+                "{sneaky} should be rejected"
+            );
         }
         assert!(ensure_ref_name("feat/a").is_ok());
         assert!(ensure_ref_name("main.v2").is_ok());

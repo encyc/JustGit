@@ -22,7 +22,6 @@ beforeEach(() => {
   useJustGitStore.setState({
     repoPath: "/repo",
     activeWorktreePath: "/repo",
-    planQueue: [],
     settings: DEFAULT_SETTINGS,
   });
 });
@@ -44,9 +43,7 @@ describe("RepoConfigSection", () => {
 
     const name = await screen.findByTestId("repo-config-name");
     expect(name).toHaveValue("Base Name");
-    expect(screen.getByTestId("repo-config-email")).toHaveValue(
-      "base@justgit.dev"
-    );
+    expect(screen.getByTestId("repo-config-email")).toHaveValue("base@justgit.dev");
     // rows list every local entry
     expect(screen.getAllByTestId("repo-config-row")).toHaveLength(2);
 
@@ -61,7 +58,7 @@ describe("RepoConfigSection", () => {
             value: "Renamed",
           },
         }),
-      ])
+      ]),
     );
   });
 
@@ -83,12 +80,10 @@ describe("RepoConfigSection", () => {
             value: null,
           },
         }),
-      ])
+      ]),
     );
     // the row's own remove button unsets directly
     fireEvent.click(screen.getByTestId("repo-config-name-unset"));
-    await waitFor(() =>
-      expect(tauriApi.simulatePlan).toHaveBeenCalledTimes(2)
-    );
+    await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalledTimes(2));
   });
 });

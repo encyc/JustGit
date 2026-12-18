@@ -103,11 +103,7 @@ export function DiffContent({
                     <div
                       data-testid="diff-line"
                       data-diff-hunk={hunkMarker}
-                      data-kind={
-                        line.type === "add" || line.type === "del"
-                          ? line.type
-                          : undefined
-                      }
+                      data-kind={line.type === "add" || line.type === "del" ? line.type : undefined}
                       data-line={line.newLine ?? undefined}
                       data-source-line={line.newLine ?? undefined}
                       className={`group flex items-start ${lineClass(line.type)}`}
@@ -128,17 +124,12 @@ export function DiffContent({
                       </span>
                       {line.type === "meta" ? (
                         <span className="flex-1 whitespace-pre-wrap break-all pr-4">
-                          {line.content.includes("No newline")
-                            ? t("diff.noNewline")
-                            : line.content}
+                          {line.content.includes("No newline") ? t("diff.noNewline") : line.content}
                         </span>
                       ) : (
                         <span
                           className="flex-1 whitespace-pre-wrap break-all pr-4"
-                          {...codeProps(
-                            line.content,
-                            highlights?.get(line.content)
-                          )}
+                          {...codeProps(line.content, highlights?.get(line.content))}
                         />
                       )}
                     </div>
@@ -186,10 +177,7 @@ export function DiffContent({
                   splitChangeBlockIdx += 1;
                   inChange = true;
                 }
-              } else if (
-                row.left?.type === "context" ||
-                row.right?.type === "context"
-              ) {
+              } else if (row.left?.type === "context" || row.right?.type === "context") {
                 inChange = false;
               }
               return (
@@ -199,60 +187,51 @@ export function DiffContent({
                     data-testid="diff-split-row"
                     data-diff-hunk={hunkMarker}
                     data-kind={rowKind}
-                  data-line={row.right?.newLine ?? row.left?.newLine ?? undefined}
-                  data-source-line={
-                    row.right?.newLine ?? row.left?.newLine ?? undefined
-                  }
-                  className="group flex items-stretch border-b border-subtle/20"
-                >
-                  {[row.left, row.right].map((cell, side) => (
-                    <div
-                      key={side}
-                      className={`flex items-start w-1/2 min-w-0 ${
-                        side === 1 ? "border-l border-subtle/60" : ""
-                      } ${cell ? lineClass(cell.type) : "bg-surface/30"}`}
-                    >
-                      {cell ? (
-                        <>
-                          {renderLineAction && (
-                            <span className="w-[16px] h-[20px] shrink-0 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                              {renderLineAction(cell, side === 1 ? "right" : "left")}
+                    data-line={row.right?.newLine ?? row.left?.newLine ?? undefined}
+                    data-source-line={row.right?.newLine ?? row.left?.newLine ?? undefined}
+                    className="group flex items-stretch border-b border-subtle/20"
+                  >
+                    {[row.left, row.right].map((cell, side) => (
+                      <div
+                        key={side}
+                        className={`flex items-start w-1/2 min-w-0 ${
+                          side === 1 ? "border-l border-subtle/60" : ""
+                        } ${cell ? lineClass(cell.type) : "bg-surface/30"}`}
+                      >
+                        {cell ? (
+                          <>
+                            {renderLineAction && (
+                              <span className="w-[16px] h-[20px] shrink-0 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                {renderLineAction(cell, side === 1 ? "right" : "left")}
+                              </span>
+                            )}
+                            <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
+                              {cell.type === "add" ? (cell.newLine ?? "") : (cell.oldLine ?? "")}
                             </span>
-                          )}
-                          <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
-                            {cell.type === "add"
-                              ? cell.newLine ?? ""
-                              : cell.oldLine ?? ""}
-                          </span>
-                          <span className="w-[18px] shrink-0 text-center select-none text-ink-dim">
-                            {marker(cell.type)}
-                          </span>
-                          {cell.type === "meta" ? (
-                            <span className="flex-1 whitespace-pre-wrap break-all pr-3">
-                              {t("diff.noNewline")}
+                            <span className="w-[18px] shrink-0 text-center select-none text-ink-dim">
+                              {marker(cell.type)}
                             </span>
-                          ) : (
-                            <span
-                              className="flex-1 whitespace-pre-wrap break-all pr-3"
-                              {...codeProps(
-                                cell.content,
-                                highlights?.get(cell.content)
-                              )}
-                            />
-                          )}
-                        </>
-                      ) : (
-                        <span className="px-2 text-ink-dim/50 select-none">
-                          {" "}
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                {row.left && renderAfterLine?.(row.left, "left")}
-                {row.right && renderAfterLine?.(row.right, "right")}
-              </Fragment>
-            );
+                            {cell.type === "meta" ? (
+                              <span className="flex-1 whitespace-pre-wrap break-all pr-3">
+                                {t("diff.noNewline")}
+                              </span>
+                            ) : (
+                              <span
+                                className="flex-1 whitespace-pre-wrap break-all pr-3"
+                                {...codeProps(cell.content, highlights?.get(cell.content))}
+                              />
+                            )}
+                          </>
+                        ) : (
+                          <span className="px-2 text-ink-dim/50 select-none"> </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {row.left && renderAfterLine?.(row.left, "left")}
+                  {row.right && renderAfterLine?.(row.right, "right")}
+                </Fragment>
+              );
             })}
           </div>
         );

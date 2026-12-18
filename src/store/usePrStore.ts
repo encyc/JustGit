@@ -3,13 +3,7 @@ import { useJustGitStore } from "./useJustGitStore";
 import * as prerefApi from "../api/provider";
 import * as ghApi from "../api/github";
 import type { ApiError } from "../types/git";
-import type {
-  GhStatus,
-  PrDetail,
-  PrFilter,
-  PrSummary,
-  RepoInfo,
-} from "../types/provider";
+import type { GhStatus, PrDetail, PrFilter, PrSummary, RepoInfo } from "../types/provider";
 
 function toApiError(error: unknown): ApiError {
   if (typeof error === "object" && error !== null && "code" in error) {
@@ -188,8 +182,7 @@ export const usePrStore = create<PrState>((set, get) => ({
       if (state.activePrTab !== number) {
         return { openPrTabs };
       }
-      const activePrTab =
-        openPrTabs[Math.min(index, openPrTabs.length - 1)] ?? null;
+      const activePrTab = openPrTabs[Math.min(index, openPrTabs.length - 1)] ?? null;
       return {
         openPrTabs,
         activePrTab,

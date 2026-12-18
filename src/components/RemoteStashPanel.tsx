@@ -1,24 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  Archive,
-  Download,
-  Eye,
-  Loader2,
-  RefreshCw,
-  Trash2,
-  Upload,
-} from "lucide-react";
+import { Archive, Download, Eye, Loader2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import { fetchStashDiff } from "../api/tauri";
 import { copyText } from "../utils/clipboard";
 import { parseUnifiedDiff } from "../utils/diff";
 import { DiffContent } from "./DiffContent";
-import {
-  ContextMenuHost,
-  useContextMenu,
-  type ContextMenuItem,
-} from "./ContextMenu";
+import { ContextMenuHost, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import type { OperationKind, StashEntry } from "../types/git";
 
 export function RemoteStashPanel({
@@ -30,19 +18,15 @@ export function RemoteStashPanel({
   onOpenStashBranch?: (index: number) => void;
   onOpenRemoteManage?: () => void;
 } = {}) {
-  const { snapshot, repoPath, activeWorktreePath, executeNow, settings } =
-    useJustGitStore();
+  const { snapshot, repoPath, activeWorktreePath, executeNow, settings } = useJustGitStore();
   const { t } = useI18n();
   const remotes = snapshot?.remotes ?? [];
   const remoteBranches = snapshot?.remoteBranches ?? [];
   const stashes = snapshot?.stashes ?? [];
   const currentBranch = snapshot?.activeStatus.branch ?? null;
-  const worktreePath =
-    activeWorktreePath ?? snapshot?.repoPath ?? null;
+  const worktreePath = activeWorktreePath ?? snapshot?.repoPath ?? null;
 
-  const [remote, setRemote] = useState(
-    () => remotes[0] ?? ""
-  );
+  const [remote, setRemote] = useState(() => remotes[0] ?? "");
   const [prune, setPrune] = useState(settings.global.fetchPrune);
   const [fetchTags, setFetchTags] = useState(false);
   // The pull strategy comes from Settings → Git; the panel no longer
@@ -54,22 +38,16 @@ export function RemoteStashPanel({
     branch: string;
   } | null>(null);
   const [stashMessage, setStashMessage] = useState("");
-  const [includeUntracked, setIncludeUntracked] = useState(
-    settings.global.stashIncludeUntracked
-  );
+  const [includeUntracked, setIncludeUntracked] = useState(settings.global.stashIncludeUntracked);
   /** The stash whose diff is expanded below its row. */
   const [openStashDiff, setOpenStashDiff] = useState<number | null>(null);
   const [stashDiffRaw, setStashDiffRaw] = useState("");
-  const [stashDiffStatus, setStashDiffStatus] = useState<
-    "loading" | "ready" | "empty" | "error"
-  >("ready");
+  const [stashDiffStatus, setStashDiffStatus] = useState<"loading" | "ready" | "empty" | "error">(
+    "ready",
+  );
   /** The clear-all confirm. "Branch from stash" is routed through a modal. */
   const [confirmStashClear, setConfirmStashClear] = useState(false);
-  const {
-    menu: contextMenu,
-    open: openContextMenu,
-    close: closeContextMenu,
-  } = useContextMenu();
+  const { menu: contextMenu, open: openContextMenu, close: closeContextMenu } = useContextMenu();
 
   useEffect(() => {
     if (remotes.length === 0) {
@@ -131,9 +109,7 @@ export function RemoteStashPanel({
           <>
             <div className="flex items-center gap-1.5">
               <label className="flex items-center gap-1 min-w-0 flex-1">
-                <span className="text-ink-dim shrink-0">
-                  {t("sidebar.remoteSelect")}
-                </span>
+                <span className="text-ink-dim shrink-0">{t("sidebar.remoteSelect")}</span>
                 <select
                   value={remote}
                   onChange={(e) => setRemote(e.target.value)}
@@ -171,9 +147,7 @@ export function RemoteStashPanel({
                 disabled={!canSync || busyOp !== null}
                 aria-busy={busyOp === "fetch"}
                 title={t("sidebar.fetchTitle")}
-                onClick={() =>
-                  void run({ type: "fetch", remote, prune, tags: fetchTags })
-                }
+                onClick={() => void run({ type: "fetch", remote, prune, tags: fetchTags })}
                 className={`${btn} flex-1 justify-center`}
               >
                 {busyOp === "fetch" ? (
@@ -189,9 +163,7 @@ export function RemoteStashPanel({
                 aria-busy={busyOp === "fetch"}
                 title={t("remote.fetchAll")}
                 data-testid="fetch-all"
-                onClick={() =>
-                  void run({ type: "fetch", remote: null, prune, tags: fetchTags })
-                }
+                onClick={() => void run({ type: "fetch", remote: null, prune, tags: fetchTags })}
                 className={`${btn} flex-1 justify-center`}
               >
                 {busyOp === "fetch" ? (
@@ -300,9 +272,7 @@ export function RemoteStashPanel({
                 }}
                 className="flex items-center justify-between gap-2 px-1.5 h-[20px] rounded-[2px] hover:bg-elevated"
               >
-                <span className="truncate font-mono text-[11px] text-ink-muted">
-                  {rb.name}
-                </span>
+                <span className="truncate font-mono text-[11px] text-ink-muted">{rb.name}</span>
                 <span className="shrink-0 font-mono text-[10px] text-ink-dim">
                   {rb.headOid.slice(0, 7)}
                 </span>
@@ -392,15 +362,13 @@ export function RemoteStashPanel({
                         id: "apply",
                         label: t("menu.stash.apply", { index: entry.index }),
                         disabled: !worktreePath,
-                        onSelect: () =>
-                          void run({ type: "stashApply", index: entry.index }),
+                        onSelect: () => void run({ type: "stashApply", index: entry.index }),
                       },
                       {
                         id: "pop",
                         label: t("menu.stash.pop", { index: entry.index }),
                         disabled: !worktreePath,
-                        onSelect: () =>
-                          void run({ type: "stashPop", index: entry.index }),
+                        onSelect: () => void run({ type: "stashPop", index: entry.index }),
                       },
                       {
                         id: "copy-message",
@@ -413,8 +381,7 @@ export function RemoteStashPanel({
                         danger: true,
                         separatorBefore: true,
                         disabled: !worktreePath,
-                        onSelect: () =>
-                          void run({ type: "stashDrop", index: entry.index }),
+                        onSelect: () => void run({ type: "stashDrop", index: entry.index }),
                       },
                     ];
                     openContextMenu(e, items);
@@ -425,9 +392,7 @@ export function RemoteStashPanel({
                     <div className="truncate text-[11px] text-ink" title={entry.message}>
                       {entry.refname}: {entry.message}
                     </div>
-                    <div className="truncate text-[10px] text-ink-dim">
-                      {entry.date}
-                    </div>
+                    <div className="truncate text-[10px] text-ink-dim">{entry.date}</div>
                   </div>
                   <div className="flex items-center gap-0.5 shrink-0">
                     <button
@@ -536,7 +501,7 @@ export function RemoteStashPanel({
                   const target = confirmRemoteDelete;
                   setConfirmRemoteDelete(null);
                   if (!worktreePath) return;
-                  // A remote write joins the plan queue for preview first,
+                  // Every remote write runs after confirmation and preflight,
                   // like every other remote mutation.
                   void executeNow({
                     id: crypto.randomUUID(),
@@ -560,9 +525,7 @@ export function RemoteStashPanel({
       {confirmStashClear && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
           <div className="bg-surface border border-subtle rounded-md max-w-md w-full p-5 space-y-3 shadow-2xl">
-            <h3 className="text-sm font-semibold text-ink">
-              {t("stash.clearConfirmTitle")}
-            </h3>
+            <h3 className="text-sm font-semibold text-ink">{t("stash.clearConfirmTitle")}</h3>
             <p className="text-xs text-ink-muted leading-relaxed">
               {t("stash.clearConfirmBody", { count: stashes.length })}
             </p>
@@ -577,8 +540,8 @@ export function RemoteStashPanel({
                 onClick={() => {
                   setConfirmStashClear(false);
                   if (!worktreePath) return;
-                  // Clearing cannot be undone, so it joins the plan queue
-                  // like every other destructive step.
+                  // Clearing cannot be undone, so it runs through the same
+                  // confirmation and preflight as every other destructive step.
                   void executeNow({
                     id: crypto.randomUUID(),
                     worktreePath,

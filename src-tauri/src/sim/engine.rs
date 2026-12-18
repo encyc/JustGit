@@ -1,10 +1,16 @@
-use crate::cherrypick::{first_parent_gap, mainline_base, resolve_commits, supports_merge_base, MainlineError, ResolveError};
+use super::state::{EphemeralOdb, VirtualRepoState, VirtualWorktree};
+use crate::cherrypick::{
+    first_parent_gap, mainline_base, resolve_commits, supports_merge_base, MainlineError,
+    ResolveError,
+};
 use crate::cli_explain::explain_operation;
 use crate::git::{GitAdapter, GitError};
 use crate::i18n::{msg, Message};
-use crate::models::{GitOperation, MergeStrategy, OperationExplanation, OperationKind, PullMode, RebaseStep};
+use crate::models::{
+    GitOperation, MergeStrategy, OperationDomain, OperationExplanation, OperationKind, PullMode,
+    RebaseStep,
+};
 use crate::ops::squash_commit_message;
-use super::state::{EphemeralOdb, VirtualRepoState, VirtualWorktree};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -163,8 +169,26 @@ impl SimulationEngine {
                 });
                 continue;
             }
+            // Cherry-pick already checks each commit id with its own detailed
+            // message inside simulate_step; let it own that diagnostic.
+            if !matches!(op.kind, OperationKind::CherryPick { .. })
+                && crate::ops::validate_for_simulation(op).is_err()
+            {
+                let step = invalid_step(op, explanation, msg("sim.invalidOperation"));
+                state.record_step_status(step.status);
+                steps.push(step);
+                continue;
+            }
 
-            let step = self.simulate_step(idx, op, explanation, repo_path, &odb, &mut state, &mut virtual_commits)?;
+            let step = self.simulate_step(
+                idx,
+                op,
+                explanation,
+                repo_path,
+                &odb,
+                &mut state,
+                &mut virtual_commits,
+            )?;
             state.record_step_status(step.status);
             steps.push(step);
         }
@@ -190,9 +214,87 @@ impl SimulationEngine {
         state: &mut VirtualRepoState,
         virtual_commits: &mut Vec<VirtualCommitNode>,
     ) -> Result<StepSimulation, GitError> {
-        let wt_key = std::fs::canonicalize(&op.worktree_path).unwrap_or_else(|_| op.worktree_path.clone());
-        let odb_envs = odb.envs();
+        match op.kind.domain() {
+            OperationDomain::Commit => self.simulate_commit_domain(
+                idx,
+                op,
+                explanation,
+                repo_path,
+                odb,
+                state,
+                virtual_commits,
+            ),
+            OperationDomain::BranchAndTag => self.simulate_branch_tag_domain(
+                idx,
+                op,
+                explanation,
+                repo_path,
+                odb,
+                state,
+                virtual_commits,
+            ),
+            OperationDomain::History => self.simulate_history_domain(
+                idx,
+                op,
+                explanation,
+                repo_path,
+                odb,
+                state,
+                virtual_commits,
+            ),
+            OperationDomain::Sync => self.simulate_sync_domain(
+                idx,
+                op,
+                explanation,
+                repo_path,
+                odb,
+                state,
+                virtual_commits,
+            ),
+            OperationDomain::WorktreeFiles => self.simulate_worktree_files_domain(
+                idx,
+                op,
+                explanation,
+                repo_path,
+                odb,
+                state,
+                virtual_commits,
+            ),
+            OperationDomain::Worktree => self.simulate_worktree_domain(
+                idx,
+                op,
+                explanation,
+                repo_path,
+                odb,
+                state,
+                virtual_commits,
+            ),
+            OperationDomain::ConfigAndRemote => self.simulate_config_remote_domain(
+                idx,
+                op,
+                explanation,
+                repo_path,
+                odb,
+                state,
+                virtual_commits,
+            ),
+        }
+    }
 
+    #[allow(clippy::too_many_arguments)]
+    fn simulate_commit_domain(
+        &self,
+        idx: usize,
+        op: &GitOperation,
+        explanation: OperationExplanation,
+        repo_path: &Path,
+        odb: &EphemeralOdb,
+        state: &mut VirtualRepoState,
+        virtual_commits: &mut Vec<VirtualCommitNode>,
+    ) -> Result<StepSimulation, GitError> {
+        let wt_key =
+            std::fs::canonicalize(&op.worktree_path).unwrap_or_else(|_| op.worktree_path.clone());
+        let odb_envs = odb.envs();
         match &op.kind {
             OperationKind::Commit {
                 files,
@@ -215,7 +317,11 @@ impl SimulationEngine {
                 };
                 let head_oid = state.head_of(&branch).cloned();
                 if *amend && head_oid.is_none() {
-                    return Ok(invalid_step(op, explanation, msg("sim.commit.noHeadToAmend")));
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.commit.noHeadToAmend"),
+                    ));
                 }
 
                 let tmp_index = odb.scratch_path(&format!("index_{}", idx));
@@ -238,7 +344,12 @@ impl SimulationEngine {
                         let blob_oid = hash_out.stdout.trim();
                         self.adapter.run(
                             repo_path,
-                            &["update-index", "--add", "--cacheinfo", &format!("100644,{},{}", blob_oid, f)],
+                            &[
+                                "update-index",
+                                "--add",
+                                "--cacheinfo",
+                                &format!("100644,{},{}", blob_oid, f),
+                            ],
                             &envs,
                         )?;
                         diff_summary.push(FileDiffStat {
@@ -246,7 +357,11 @@ impl SimulationEngine {
                             status: "modified".to_string(),
                         });
                     } else {
-                        self.adapter.run_allow_exit(repo_path, &["update-index", "--force-remove", "--", f], &envs)?;
+                        self.adapter.run_allow_exit(
+                            repo_path,
+                            &["update-index", "--force-remove", "--", f],
+                            &envs,
+                        )?;
                         diff_summary.push(FileDiffStat {
                             path: f.clone(),
                             status: "deleted".to_string(),
@@ -271,13 +386,23 @@ impl SimulationEngine {
                     head_oid.into_iter().collect()
                 };
 
-                let tree_oid = self.adapter.run(repo_path, &["write-tree"], &envs)?.stdout.trim().to_string();
+                let tree_oid = self
+                    .adapter
+                    .run(repo_path, &["write-tree"], &envs)?
+                    .stdout
+                    .trim()
+                    .to_string();
                 let mut commit_args = vec!["commit-tree", &tree_oid, "-m", message];
                 for p in &parents {
                     commit_args.push("-p");
                     commit_args.push(p);
                 }
-                let new_oid = self.adapter.run(repo_path, &commit_args, &envs)?.stdout.trim().to_string();
+                let new_oid = self
+                    .adapter
+                    .run(repo_path, &commit_args, &envs)?
+                    .stdout
+                    .trim()
+                    .to_string();
                 let short_hash = new_oid.chars().take(7).collect();
 
                 state.set_head(&branch, new_oid.clone());
@@ -312,13 +437,35 @@ impl SimulationEngine {
                     explanation,
                 })
             }
+            _ => unreachable!(),
+        }
+    }
 
+    #[allow(clippy::too_many_arguments)]
+    fn simulate_branch_tag_domain(
+        &self,
+        _idx: usize,
+        op: &GitOperation,
+        explanation: OperationExplanation,
+        repo_path: &Path,
+        odb: &EphemeralOdb,
+        state: &mut VirtualRepoState,
+        _virtual_commits: &mut Vec<VirtualCommitNode>,
+    ) -> Result<StepSimulation, GitError> {
+        let wt_key =
+            std::fs::canonicalize(&op.worktree_path).unwrap_or_else(|_| op.worktree_path.clone());
+        let odb_envs = odb.envs();
+        match &op.kind {
             OperationKind::BranchCreate { name, start_point } => {
                 if name.trim().is_empty() {
                     return Ok(invalid_step(op, explanation, msg("sim.branch.nameEmpty")));
                 }
                 if state.has_branch(name) {
-                    return Ok(invalid_step(op, explanation, msg("sim.branch.exists").param("name", name)));
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.branch.exists").param("name", name),
+                    ));
                 }
                 let oid = if let Some(v) = state.head_of(start_point) {
                     v.clone()
@@ -341,7 +488,9 @@ impl SimulationEngine {
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
-                    message: msg("sim.branch.created").param("startPoint", start_point).param("name", name),
+                    message: msg("sim.branch.created")
+                        .param("startPoint", start_point)
+                        .param("name", name),
                     warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
@@ -349,16 +498,21 @@ impl SimulationEngine {
                     explanation,
                 })
             }
-
             OperationKind::BranchSwitch { branch } => {
                 if !state.has_branch(branch) {
-                    return Ok(invalid_step(op, explanation, msg("sim.branch.missing").param("branch", branch)));
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.branch.missing").param("branch", branch),
+                    ));
                 }
                 if let Some(other) = state.branch_checked_out_elsewhere(&wt_key, branch) {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        msg("sim.branch.checkedOutElsewhere").param("branch", branch).param("path", other.path.display()),
+                        msg("sim.branch.checkedOutElsewhere")
+                            .param("branch", branch)
+                            .param("path", other.path.display()),
                     ));
                 }
                 let Some(wt) = state.worktree(&wt_key) else {
@@ -409,7 +563,9 @@ impl SimulationEngine {
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
-                    message: msg("sim.branchRename.ready").param("from", from).param("to", to),
+                    message: msg("sim.branchRename.ready")
+                        .param("from", from)
+                        .param("to", to),
                     warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
@@ -439,9 +595,8 @@ impl SimulationEngine {
                 }
                 let mut warnings = Vec::new();
                 if state.has_branch(branch) {
-                    warnings.push(
-                        msg("sim.remoteBranchDelete.localExists").param("branch", branch),
-                    );
+                    warnings
+                        .push(msg("sim.remoteBranchDelete.localExists").param("branch", branch));
                 }
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
@@ -456,10 +611,13 @@ impl SimulationEngine {
                     explanation,
                 })
             }
-
             OperationKind::BranchDelete { branch, force } => {
                 if !state.has_branch(branch) {
-                    return Ok(invalid_step(op, explanation, msg("sim.branch.missing").param("branch", branch)));
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.branch.missing").param("branch", branch),
+                    ));
                 }
                 if state.worktree_on_branch(branch).is_some() {
                     return Ok(invalid_step(
@@ -469,7 +627,8 @@ impl SimulationEngine {
                     ));
                 }
                 let target_oid = state.head_of(branch).cloned().unwrap_or_default();
-                let main_wt_key = std::fs::canonicalize(repo_path).unwrap_or_else(|_| repo_path.to_path_buf());
+                let main_wt_key =
+                    std::fs::canonicalize(repo_path).unwrap_or_else(|_| repo_path.to_path_buf());
                 let head_branch = state
                     .worktree(&main_wt_key)
                     .and_then(|w| w.branch.as_deref())
@@ -515,7 +674,268 @@ impl SimulationEngine {
                     explanation,
                 })
             }
+            OperationKind::TagCreate {
+                name,
+                target,
+                message,
+            } => {
+                if crate::ops::ensure_ref_name(name).is_err() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.tag.invalidName").param("name", name),
+                    ));
+                }
+                if state.worktree(&wt_key).is_none() {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                let resolved = self
+                    .adapter
+                    .run_allow_exit(
+                        repo_path,
+                        &[
+                            "rev-parse",
+                            "--verify",
+                            "--quiet",
+                            &format!("{}^{{commit}}", target),
+                        ],
+                        &[],
+                    )
+                    .map(|out| out.code == 0)
+                    .unwrap_or(false);
+                if !resolved {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.reset.invalidTarget").param("target", target),
+                    ));
+                }
+                let taken = self
+                    .adapter
+                    .run_allow_exit(
+                        repo_path,
+                        &[
+                            "rev-parse",
+                            "--verify",
+                            "--quiet",
+                            &format!("refs/tags/{}", name),
+                        ],
+                        &[],
+                    )
+                    .map(|out| out.code == 0)
+                    .unwrap_or(false);
+                if taken {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.tag.taken").param("name", name),
+                    ));
+                }
+                let annotated = message
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|m| !m.is_empty())
+                    .is_some();
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: if annotated {
+                        msg("sim.tag.readyAnnotated")
+                            .param("name", name)
+                            .param("target", target.chars().take(7).collect::<String>())
+                    } else {
+                        msg("sim.tag.readyLightweight")
+                            .param("name", name)
+                            .param("target", target.chars().take(7).collect::<String>())
+                    },
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::TagDelete { name } => {
+                let exists = self
+                    .adapter
+                    .run_allow_exit(
+                        repo_path,
+                        &[
+                            "rev-parse",
+                            "--verify",
+                            "--quiet",
+                            &format!("refs/tags/{}", name),
+                        ],
+                        &[],
+                    )
+                    .map(|out| out.code == 0)
+                    .unwrap_or(false);
+                if !exists {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.tag.missing").param("name", name),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.tag.deleteReady").param("name", name),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::TagPush { remote, tag } => {
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if !remotes.iter().any(|r| r == remote) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.unknown").param("remote", remote),
+                    ));
+                }
+                let exists = self
+                    .adapter
+                    .run_allow_exit(
+                        repo_path,
+                        &[
+                            "rev-parse",
+                            "--verify",
+                            "--quiet",
+                            &format!("refs/tags/{}", tag),
+                        ],
+                        &[],
+                    )
+                    .map(|out| out.code == 0)
+                    .unwrap_or(false);
+                if !exists {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.tag.missing").param("name", tag),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.tag.pushReady")
+                        .param("remote", remote)
+                        .param("tag", tag),
+                    warnings: vec![msg("sim.tag.pushPublishes")],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::SetUpstream { branch, upstream } => {
+                if !state.has_branch(branch) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.branch.missing").param("branch", branch),
+                    ));
+                }
+                if let Some(u) = upstream {
+                    if crate::ops::ensure_ref_name(u).is_err() {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.config.invalidKey").param("key", u),
+                        ));
+                    }
+                    let resolved = self
+                        .adapter
+                        .run_allow_exit(
+                            repo_path,
+                            &["rev-parse", "--verify", "--quiet", u],
+                            &odb_envs,
+                        )
+                        .map(|out| out.code == 0)
+                        .unwrap_or(false);
+                    if !resolved {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.setUpstream.unknown").param("upstream", u),
+                        ));
+                    }
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: if upstream.is_some() {
+                        msg("sim.setUpstream.ready")
+                            .param("branch", branch)
+                            .param("upstream", upstream.as_deref().unwrap_or(""))
+                    } else {
+                        msg("sim.setUpstream.unset").param("branch", branch)
+                    },
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::CheckoutCommit { hash } => {
+                if crate::ops::ensure_oid(hash).is_err() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.reset.invalidTarget").param("target", hash),
+                    ));
+                }
+                if state.worktree(&wt_key).is_none() {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                let out = self.adapter.run_allow_exit(
+                    repo_path,
+                    &["cat-file", "-e", &format!("{hash}^{{commit}}")],
+                    &[],
+                )?;
+                if out.code != 0 {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.reset.invalidTarget").param("target", hash),
+                    ));
+                }
+                state.switch_branch_detached(&wt_key);
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.checkoutCommit.ready")
+                        .param("hash", hash.chars().take(7).collect::<String>()),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            _ => unreachable!(),
+        }
+    }
 
+    #[allow(clippy::too_many_arguments)]
+    fn simulate_history_domain(
+        &self,
+        _idx: usize,
+        op: &GitOperation,
+        explanation: OperationExplanation,
+        repo_path: &Path,
+        odb: &EphemeralOdb,
+        state: &mut VirtualRepoState,
+        virtual_commits: &mut Vec<VirtualCommitNode>,
+    ) -> Result<StepSimulation, GitError> {
+        let wt_key =
+            std::fs::canonicalize(&op.worktree_path).unwrap_or_else(|_| op.worktree_path.clone());
+        let odb_envs = odb.envs();
+        match &op.kind {
             OperationKind::Merge {
                 source_branch,
                 target_branch,
@@ -523,10 +943,18 @@ impl SimulationEngine {
                 squash_message,
             } => {
                 let Some(source_oid) = state.head_of(source_branch).cloned() else {
-                    return Ok(invalid_step(op, explanation, msg("sim.merge.sourceMissing").param("sourceBranch", source_branch)));
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.merge.sourceMissing").param("sourceBranch", source_branch),
+                    ));
                 };
                 let Some(target_oid) = state.head_of(target_branch).cloned() else {
-                    return Ok(invalid_step(op, explanation, msg("sim.merge.targetMissing").param("targetBranch", target_branch)));
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.merge.targetMissing").param("targetBranch", target_branch),
+                    ));
                 };
                 let Some(target_wt) = state.worktree_on_branch(target_branch).cloned() else {
                     return Ok(invalid_step(
@@ -539,14 +967,20 @@ impl SimulationEngine {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        msg("sim.merge.targetDirty").param("targetBranch", target_branch).param("count", target_wt.dirty_files.len()),
+                        msg("sim.merge.targetDirty")
+                            .param("targetBranch", target_branch)
+                            .param("count", target_wt.dirty_files.len()),
                     ));
                 }
 
                 // Check fast-forward eligibility
                 let is_ff = self
                     .adapter
-                    .run_allow_exit(repo_path, &["merge-base", "--is-ancestor", &target_oid, &source_oid], &odb_envs)?
+                    .run_allow_exit(
+                        repo_path,
+                        &["merge-base", "--is-ancestor", &target_oid, &source_oid],
+                        &odb_envs,
+                    )?
                     .code
                     == 0;
 
@@ -554,17 +988,22 @@ impl SimulationEngine {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        msg("sim.merge.ffDiverged").param("targetBranch", target_branch).param("sourceBranch", source_branch),
+                        msg("sim.merge.ffDiverged")
+                            .param("targetBranch", target_branch)
+                            .param("sourceBranch", source_branch),
                     ));
                 }
 
                 if *strategy == MergeStrategy::FfOnly && is_ff {
-                    let diff_summary = self.diff_trees(repo_path, &target_oid, &source_oid, &odb_envs)?;
+                    let diff_summary =
+                        self.diff_trees(repo_path, &target_oid, &source_oid, &odb_envs)?;
                     state.set_head(target_branch, source_oid.clone());
                     return Ok(StepSimulation {
                         op_id: op.id.clone(),
                         status: StepStatus::Ready,
-                        message: msg("sim.merge.ffReady").param("targetBranch", target_branch).param("sourceBranch", source_branch),
+                        message: msg("sim.merge.ffReady")
+                            .param("targetBranch", target_branch)
+                            .param("sourceBranch", source_branch),
                         warnings: vec![],
                         predicted_conflicts: vec![],
                         diff_summary,
@@ -604,7 +1043,8 @@ impl SimulationEngine {
                 }
 
                 let merged_tree = mt.stdout.lines().next().unwrap_or("").trim().to_string();
-                let diff_summary = self.diff_trees(repo_path, &target_oid, &merged_tree, &odb_envs)?;
+                let diff_summary =
+                    self.diff_trees(repo_path, &target_oid, &merged_tree, &odb_envs)?;
 
                 let commit_message = match strategy {
                     MergeStrategy::Squash => {
@@ -613,12 +1053,24 @@ impl SimulationEngine {
                     _ => format!("Merge branch '{}' into {}", source_branch, target_branch),
                 };
 
-                let mut commit_args = vec!["commit-tree", &merged_tree, "-m", &commit_message, "-p", &target_oid];
+                let mut commit_args = vec![
+                    "commit-tree",
+                    &merged_tree,
+                    "-m",
+                    &commit_message,
+                    "-p",
+                    &target_oid,
+                ];
                 if *strategy == MergeStrategy::NoFf {
                     commit_args.push("-p");
                     commit_args.push(&source_oid);
                 }
-                let new_oid = self.adapter.run(repo_path, &commit_args, &odb_envs)?.stdout.trim().to_string();
+                let new_oid = self
+                    .adapter
+                    .run(repo_path, &commit_args, &odb_envs)?
+                    .stdout
+                    .trim()
+                    .to_string();
                 let short_hash = new_oid.chars().take(7).collect();
 
                 state.set_head(target_branch, new_oid.clone());
@@ -638,7 +1090,9 @@ impl SimulationEngine {
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
-                    message: msg("sim.merge.clean").param("targetBranch", target_branch).param("count", diff_summary.len()),
+                    message: msg("sim.merge.clean")
+                        .param("targetBranch", target_branch)
+                        .param("count", diff_summary.len()),
                     warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary,
@@ -646,533 +1100,6 @@ impl SimulationEngine {
                     explanation,
                 })
             }
-
-            OperationKind::WorktreeAdd {
-                path,
-                branch,
-                create_branch,
-                start_point,
-            } => {
-                if path.exists() {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktreeAdd.dirExists").param("path", path.display())));
-                }
-                if *create_branch && state.has_branch(branch) {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktreeAdd.branchExists").param("branch", branch)));
-                }
-                if !*create_branch && !state.has_branch(branch) {
-                    return Ok(invalid_step(op, explanation, msg("sim.branch.missing").param("branch", branch)));
-                }
-                if state.worktree_on_branch(branch).is_some() {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktreeAdd.branchCheckedOut").param("branch", branch)));
-                }
-                if *create_branch {
-                    let sp = start_point.as_deref().unwrap_or("HEAD");
-                    let oid = if let Some(v) = state.head_of(sp) {
-                        v.clone()
-                    } else {
-                        let rev = self.adapter.run_allow_exit(
-                            repo_path,
-                            &["rev-parse", "--verify", sp],
-                            &odb_envs,
-                        )?;
-                        if rev.code != 0 {
-                            return Ok(invalid_step(
-                                op,
-                                explanation,
-                                msg("sim.branch.startInvalid").param("startPoint", sp),
-                            ));
-                        }
-                        rev.stdout.trim().to_string()
-                    };
-                    state.set_head(branch, oid);
-                }
-                state.add_worktree(path.clone(), Some(branch.clone()));
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message: msg("sim.worktreeAdd.ready").param("path", path.display()).param("branch", branch),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-
-            OperationKind::WorktreeRemove { path, force } => {
-                let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
-                let Some(wt) = state.worktree(&key).cloned() else {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktreeRemove.missing")));
-                };
-                if !wt.dirty_files.is_empty() && !*force {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.worktreeRemove.dirty"),
-                    ));
-                }
-                state.remove_worktree(&key);
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Warning,
-                    message: msg("sim.worktreeRemove.ready").param("path", path.display()),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-
-            OperationKind::Fetch {
-                remote,
-                prune,
-                tags,
-            } => {
-                let (message, warnings) = match remote {
-                    Some(r) => {
-                        let remotes = self.adapter.list_remotes(repo_path)?;
-                        if !remotes.iter().any(|x| x == r) {
-                            return Ok(invalid_step(
-                                op,
-                                explanation,
-                                msg("sim.remote.unknown").param("remote", r),
-                            ));
-                        }
-                        (
-                            msg("sim.remote.fetch")
-                                .param("remote", r)
-                                .param("prune", if *prune { "true" } else { "false" }),
-                            vec![],
-                        )
-                    }
-                    None => (
-                        msg("sim.fetchAll.ready")
-                            .param("prune", if *prune { "true" } else { "false" })
-                            .param("tags", if *tags { "true" } else { "false" }),
-                        vec![],
-                    ),
-                };
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message,
-                    warnings,
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-
-            OperationKind::Pull { remote, mode } => {
-                let remotes = self.adapter.list_remotes(repo_path)?;
-                if !remotes.iter().any(|r| r == remote) {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.remote.unknown").param("remote", remote),
-                    ));
-                }
-                let Some(wt) = state.worktree(&wt_key) else {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
-                };
-                if let Some(branch) = wt.branch.clone() {
-                    let upstream = format!("{remote}/{branch}");
-                    // Remote refs are not part of the virtual branch map; the
-                    // real ref decides what a pull would integrate.
-                    let upstream_oid = self
-                        .adapter
-                        .run_allow_exit(
-                            repo_path,
-                            &["rev-parse", "--verify", "--quiet", &upstream],
-                            &[],
-                        )
-                        .ok()
-                        .filter(|out| out.code == 0)
-                        .map(|out| out.stdout.trim().to_string())
-                        .filter(|oid| !oid.is_empty());
-                    let Some(local) = state.head_of(&branch).cloned() else {
-                        return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
-                    };
-                    let Some(upstream_oid) = upstream_oid else {
-                        return Ok(invalid_step(
-                            op,
-                            explanation,
-                            msg("sim.pull.noUpstream")
-                                .param("branch", branch)
-                                .param("upstream", upstream),
-                        ));
-                    };
-                    match mode {
-                        // a diverged pull is exactly what rebase is for
-                        PullMode::Rebase => {}
-                        PullMode::FfOnly => {
-                            if local != upstream_oid
-                                && !self.is_ancestor(repo_path, &local, &upstream_oid)
-                            {
-                                return Ok(invalid_step(
-                                    op,
-                                    explanation,
-                                    msg("sim.pull.diverged")
-                                        .param("branch", branch)
-                                        .param("upstream", upstream),
-                                ));
-                            }
-                        }
-                        PullMode::Merge => {}
-                    }
-                }
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message: msg("sim.remote.pull").param("remote", remote),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-            OperationKind::TagCreate {
-                name,
-                target,
-                message,
-            } => {
-                if crate::ops::ensure_ref_name(name).is_err() {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.tag.invalidName").param("name", name),
-                    ));
-                }
-                if state.worktree(&wt_key).is_none() {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
-                }
-                let resolved = self
-                    .adapter
-                    .run_allow_exit(
-                        repo_path,
-                        &["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", target)],
-                        &[],
-                    )
-                    .map(|out| out.code == 0)
-                    .unwrap_or(false);
-                if !resolved {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.reset.invalidTarget").param("target", target),
-                    ));
-                }
-                let taken = self
-                    .adapter
-                    .run_allow_exit(
-                        repo_path,
-                        &["rev-parse", "--verify", "--quiet", &format!("refs/tags/{}", name)],
-                        &[],
-                    )
-                    .map(|out| out.code == 0)
-                    .unwrap_or(false);
-                if taken {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.tag.taken").param("name", name),
-                    ));
-                }
-                let annotated = message
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|m| !m.is_empty())
-                    .is_some();
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message: if annotated {
-                        msg("sim.tag.readyAnnotated")
-                            .param("name", name)
-                            .param("target", &target.chars().take(7).collect::<String>())
-                    } else {
-                        msg("sim.tag.readyLightweight")
-                            .param("name", name)
-                            .param("target", &target.chars().take(7).collect::<String>())
-                    },
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-            OperationKind::TagDelete { name } => {
-                let exists = self
-                    .adapter
-                    .run_allow_exit(
-                        repo_path,
-                        &["rev-parse", "--verify", "--quiet", &format!("refs/tags/{}", name)],
-                        &[],
-                    )
-                    .map(|out| out.code == 0)
-                    .unwrap_or(false);
-                if !exists {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.tag.missing").param("name", name),
-                    ));
-                }
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Warning,
-                    message: msg("sim.tag.deleteReady").param("name", name),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-            OperationKind::TagPush { remote, tag } => {
-                let remotes = self.adapter.list_remotes(repo_path)?;
-                if !remotes.iter().any(|r| r == remote) {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.remote.unknown").param("remote", remote),
-                    ));
-                }
-                let exists = self
-                    .adapter
-                    .run_allow_exit(
-                        repo_path,
-                        &["rev-parse", "--verify", "--quiet", &format!("refs/tags/{}", tag)],
-                        &[],
-                    )
-                    .map(|out| out.code == 0)
-                    .unwrap_or(false);
-                if !exists {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.tag.missing").param("name", tag),
-                    ));
-                }
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Warning,
-                    message: msg("sim.tag.pushReady")
-                        .param("remote", remote)
-                        .param("tag", tag),
-                    warnings: vec![msg("sim.tag.pushPublishes")],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-
-            OperationKind::Push {
-                remote,
-                branch,
-                set_upstream,
-            } => {
-                let remotes = self.adapter.list_remotes(repo_path)?;
-                if !remotes.iter().any(|r| r == remote) {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.remote.unknown").param("remote", remote),
-                    ));
-                }
-                if !state.has_branch(branch) {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.push.branchMissing").param("branch", branch),
-                    ));
-                }
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message: msg("sim.remote.push")
-                        .param("remote", remote)
-                        .param("branch", branch)
-                        .param("setUpstream", if *set_upstream { "true" } else { "false" }),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-
-            OperationKind::StashPush {
-                message,
-                include_untracked,
-                files,
-            } => {
-                let Some(wt) = state.worktree(&wt_key).cloned() else {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
-                };
-                let matching: Vec<String> = if files.is_empty() {
-                    wt.dirty_files.iter().cloned().collect()
-                } else {
-                    files
-                        .iter()
-                        .filter(|f| wt.dirty_files.contains(*f))
-                        .cloned()
-                        .collect()
-                };
-                if matching.is_empty() {
-                    return Ok(invalid_step(op, explanation, msg("sim.stash.nothing")));
-                }
-                state.clear_dirty(&wt_key, &matching);
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message: msg("sim.stash.push")
-                        .param("count", matching.len())
-                        .param(
-                            "message",
-                            message.clone().unwrap_or_default(),
-                        )
-                        .param(
-                            "includeUntracked",
-                            if *include_untracked { "true" } else { "false" },
-                        ),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-
-            OperationKind::Stage { files } => {
-                if files.is_empty() {
-                    return Ok(invalid_step(op, explanation, msg("sim.stage.noFiles")));
-                }
-                let Some(wt) = state.worktree(&wt_key).cloned() else {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
-                };
-                let matching = files
-                    .iter()
-                    .filter(|f| wt.dirty_files.contains(*f))
-                    .count();
-                if matching == 0 {
-                    return Ok(invalid_step(op, explanation, msg("sim.stage.nothing")));
-                }
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message: msg("sim.stage.ready").param("count", matching),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-
-            OperationKind::Unstage { files } => {
-                if files.is_empty() {
-                    return Ok(invalid_step(op, explanation, msg("sim.unstage.noFiles")));
-                }
-                if !state.has_worktree(&wt_key) {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
-                }
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message: msg("sim.unstage.ready").param("count", files.len()),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-
-            OperationKind::Discard { files } => {
-                if files.is_empty() {
-                    return Ok(invalid_step(op, explanation, msg("sim.discard.noFiles")));
-                }
-                let Some(wt) = state.worktree(&wt_key).cloned() else {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
-                };
-                for file in files {
-                    if !wt.dirty_files.contains(file) {
-                        return Ok(invalid_step(
-                            op,
-                            explanation,
-                            msg("sim.discard.notDirty").param("file", file),
-                        ));
-                    }
-                }
-                state.clear_dirty(&wt_key, files);
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Warning,
-                    message: msg("sim.discard.warning").param("count", files.len()),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-
-            OperationKind::StashApply { index } | OperationKind::StashPop { index } => {
-                if !state.has_worktree(&wt_key) {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
-                }
-                let stashes = self.adapter.list_stashes(repo_path)?;
-                if !stashes.iter().any(|s| s.index == *index) {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.stash.missing").param("index", index),
-                    ));
-                }
-                let code = if matches!(op.kind, OperationKind::StashPop { .. }) {
-                    "sim.stash.pop"
-                } else {
-                    "sim.stash.apply"
-                };
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message: msg(code).param("index", index),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-
-            OperationKind::StashDrop { index } => {
-                let stashes = self.adapter.list_stashes(repo_path)?;
-                if !stashes.iter().any(|s| s.index == *index) {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.stash.missing").param("index", index),
-                    ));
-                }
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Warning,
-                    message: msg("sim.stash.drop").param("index", index),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-
             OperationKind::CherryPick {
                 commits,
                 target_branch,
@@ -1182,7 +1109,11 @@ impl SimulationEngine {
                 ..
             } => {
                 if commits.is_empty() {
-                    return Ok(invalid_step(op, explanation, msg("sim.cherryPick.noCommits")));
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.cherryPick.noCommits"),
+                    ));
                 }
                 let Some(target_oid) = state.head_of(target_branch).cloned() else {
                     return Ok(invalid_step(
@@ -1270,9 +1201,13 @@ impl SimulationEngine {
 
                 let mut warnings = Vec::new();
                 for pair in picked.windows(2) {
-                    if let Some(gaps) =
-                        first_parent_gap(&self.adapter, repo_path, &pair[0].oid, &pair[1].oid, &odb_envs)?
-                    {
+                    if let Some(gaps) = first_parent_gap(
+                        &self.adapter,
+                        repo_path,
+                        &pair[0].oid,
+                        &pair[1].oid,
+                        &odb_envs,
+                    )? {
                         if gaps > 0 {
                             warnings.push(msg("sim.cherryPick.gapWarning").param("count", gaps));
                         }
@@ -1333,7 +1268,13 @@ impl SimulationEngine {
                                 explanation,
                             });
                         }
-                        merged.stdout.lines().next().unwrap_or("").trim().to_string()
+                        merged
+                            .stdout
+                            .lines()
+                            .next()
+                            .unwrap_or("")
+                            .trim()
+                            .to_string()
                     };
 
                     // The target already holds everything this commit adds:
@@ -1372,10 +1313,14 @@ impl SimulationEngine {
                     created_commit_hash = Some(new_oid);
                 }
                 if skipped > 0 && !*no_commit {
-                    warnings.insert(0, msg("sim.cherryPick.emptySkipped").param("count", skipped));
+                    warnings.insert(
+                        0,
+                        msg("sim.cherryPick.emptySkipped").param("count", skipped),
+                    );
                 }
 
-                let diff_summary = self.diff_trees(repo_path, &target_oid, &head_tree, &odb_envs)?;
+                let diff_summary =
+                    self.diff_trees(repo_path, &target_oid, &head_tree, &odb_envs)?;
                 if *no_commit {
                     // The picks end up staged, not committed.
                     state.mark_dirty(&target_wt.path, touched);
@@ -1395,7 +1340,11 @@ impl SimulationEngine {
                 };
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
-                    status: if warnings.is_empty() { StepStatus::Ready } else { StepStatus::Warning },
+                    status: if warnings.is_empty() {
+                        StepStatus::Ready
+                    } else {
+                        StepStatus::Warning
+                    },
                     message,
                     warnings,
                     predicted_conflicts: vec![],
@@ -1509,7 +1458,13 @@ impl SimulationEngine {
                             explanation,
                         });
                     }
-                    let tree = merged.stdout.lines().next().unwrap_or("").trim().to_string();
+                    let tree = merged
+                        .stdout
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
                     if tree == head_tree {
                         // git stops on a revert that would be empty.
                         return Ok(invalid_step(
@@ -1520,7 +1475,10 @@ impl SimulationEngine {
                                 .param("subject", &commit.subject),
                         ));
                     }
-                    let message = format!("Revert \"{}\"\n\nThis reverts commit {}.", commit.subject, commit.oid);
+                    let message = format!(
+                        "Revert \"{}\"\n\nThis reverts commit {}.",
+                        commit.subject, commit.oid
+                    );
                     let new_oid = self
                         .adapter
                         .run(
@@ -1577,9 +1535,11 @@ impl SimulationEngine {
                         msg("sim.reset.invalidTarget").param("target", target),
                     ));
                 }
-                let out = self
-                    .adapter
-                    .run_allow_exit(repo_path, &["cat-file", "-e", &format!("{target}^{{commit}}")], &[])?;
+                let out = self.adapter.run_allow_exit(
+                    repo_path,
+                    &["cat-file", "-e", &format!("{target}^{{commit}}")],
+                    &[],
+                )?;
                 if out.code != 0 {
                     return Ok(invalid_step(
                         op,
@@ -1614,13 +1574,13 @@ impl SimulationEngine {
                 let message = match mode {
                     crate::models::ResetMode::Soft => msg("sim.reset.readySoft")
                         .param("branch", &branch)
-                        .param("target", &target.chars().take(7).collect::<String>()),
+                        .param("target", target.chars().take(7).collect::<String>()),
                     crate::models::ResetMode::Mixed => msg("sim.reset.readyMixed")
                         .param("branch", &branch)
-                        .param("target", &target.chars().take(7).collect::<String>()),
+                        .param("target", target.chars().take(7).collect::<String>()),
                     crate::models::ResetMode::Hard => msg("sim.reset.readyHard")
                         .param("branch", &branch)
-                        .param("target", &target.chars().take(7).collect::<String>()),
+                        .param("target", target.chars().take(7).collect::<String>()),
                 };
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
@@ -1791,7 +1751,13 @@ impl SimulationEngine {
                             explanation,
                         });
                     }
-                    let tree = merged.stdout.lines().next().unwrap_or("").trim().to_string();
+                    let tree = merged
+                        .stdout
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
                     let new_oid = self
                         .adapter
                         .run(
@@ -1817,15 +1783,18 @@ impl SimulationEngine {
 
                 let mut warnings = Vec::new();
                 if dropped_merges > 0 {
-                    warnings.push(
-                        msg("sim.rebase.mergesDropped").param("count", dropped_merges)
-                    );
+                    warnings.push(msg("sim.rebase.mergesDropped").param("count", dropped_merges));
                 }
-                let diff_summary = self.diff_trees(repo_path, &branch_head, &head_tree, &odb_envs)?;
+                let diff_summary =
+                    self.diff_trees(repo_path, &branch_head, &head_tree, &odb_envs)?;
                 state.set_head(&branch, head);
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
-                    status: if warnings.is_empty() { StepStatus::Ready } else { StepStatus::Warning },
+                    status: if warnings.is_empty() {
+                        StepStatus::Ready
+                    } else {
+                        StepStatus::Warning
+                    },
                     message: msg("sim.rebase.ready")
                         .param("count", picked.len())
                         .param("branch", branch)
@@ -1895,18 +1864,21 @@ impl SimulationEngine {
                             op,
                             explanation,
                             msg("sim.rebaseI.duplicate")
-                                .param("hash", &hash.chars().take(7).collect::<String>()),
+                                .param("hash", hash.chars().take(7).collect::<String>()),
                         ));
                     }
-                    let in_range = self.is_ancestor(repo_path, upstream, hash)
-                        && self.is_ancestor(repo_path, hash, &branch_head)
+                    // Rebase targets commonly diverge. A todo commit belongs
+                    // to the replay range when it is on this branch and not
+                    // already contained in the upstream branch.
+                    let in_range = self.is_ancestor(repo_path, hash, &branch_head)
+                        && !self.is_ancestor(repo_path, hash, upstream)
                         && hash != upstream.as_str();
                     if !in_range {
                         return Ok(invalid_step(
                             op,
                             explanation,
                             msg("sim.rebaseI.outOfRange")
-                                .param("hash", &hash.chars().take(7).collect::<String>()),
+                                .param("hash", hash.chars().take(7).collect::<String>()),
                         ));
                     }
                     if let RebaseStep::Squash { message, .. } = step {
@@ -1920,12 +1892,13 @@ impl SimulationEngine {
                     }
                     // The first kept step cannot fold into anything.
                     if index == 0
-                        && matches!(
-                            step,
-                            RebaseStep::Squash { .. } | RebaseStep::Fixup { .. }
-                        )
+                        && matches!(step, RebaseStep::Squash { .. } | RebaseStep::Fixup { .. })
                     {
-                        return Ok(invalid_step(op, explanation, msg("sim.rebaseI.squashFirst")));
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.rebaseI.squashFirst"),
+                        ));
                     }
                 }
 
@@ -2047,8 +2020,15 @@ impl SimulationEngine {
                             explanation,
                         });
                     }
-                    let tree = merged.stdout.lines().next().unwrap_or("").trim().to_string();
-                    let folds = matches!(step, RebaseStep::Squash { .. } | RebaseStep::Fixup { .. });
+                    let tree = merged
+                        .stdout
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    let folds =
+                        matches!(step, RebaseStep::Squash { .. } | RebaseStep::Fixup { .. });
                     if tree == head_tree {
                         // The commit adds nothing here: a real rebase with
                         // --empty=drop drops it, and folding nothing changes
@@ -2060,18 +2040,25 @@ impl SimulationEngine {
                         // Replace the previous kept commit with the folded
                         // result: same parents, new tree, message per action.
                         let Some(prev) = virtual_commits.last_mut() else {
-                            return Ok(invalid_step(op, explanation, msg("sim.rebaseI.squashFirst")));
+                            return Ok(invalid_step(
+                                op,
+                                explanation,
+                                msg("sim.rebaseI.squashFirst"),
+                            ));
                         };
                         if prev.step_id != op.id {
-                            return Ok(invalid_step(op, explanation, msg("sim.rebaseI.squashFirst")));
+                            return Ok(invalid_step(
+                                op,
+                                explanation,
+                                msg("sim.rebaseI.squashFirst"),
+                            ));
                         }
                         let parents = prev.parents.clone();
                         let message = match (step, message.clone()) {
                             (RebaseStep::Squash { .. }, Some(m)) => m,
                             _ => prev.message.clone(),
                         };
-                        let mut commit_args: Vec<&str> =
-                            vec!["commit-tree", &tree, "-m", &message];
+                        let mut commit_args: Vec<&str> = vec!["commit-tree", &tree, "-m", &message];
                         for p in &parents {
                             commit_args.push("-p");
                             commit_args.push(p);
@@ -2118,11 +2105,16 @@ impl SimulationEngine {
                 if skipped > 0 {
                     warnings.push(msg("sim.cherryPick.emptySkipped").param("count", skipped));
                 }
-                let diff_summary = self.diff_trees(repo_path, &branch_head, &head_tree, &odb_envs)?;
+                let diff_summary =
+                    self.diff_trees(repo_path, &branch_head, &head_tree, &odb_envs)?;
                 state.set_head(&branch, head);
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
-                    status: if warnings.is_empty() { StepStatus::Ready } else { StepStatus::Warning },
+                    status: if warnings.is_empty() {
+                        StepStatus::Ready
+                    } else {
+                        StepStatus::Warning
+                    },
                     message: msg("sim.rebaseI.ready")
                         .param("count", steps.len() - skipped)
                         .param("branch", branch)
@@ -2174,45 +2166,127 @@ impl SimulationEngine {
                     explanation,
                 })
             }
-            OperationKind::SetUpstream { branch, upstream } => {
-                if !state.has_branch(branch) {
+            _ => unreachable!(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn simulate_sync_domain(
+        &self,
+        _idx: usize,
+        op: &GitOperation,
+        explanation: OperationExplanation,
+        repo_path: &Path,
+        odb: &EphemeralOdb,
+        state: &mut VirtualRepoState,
+        _virtual_commits: &mut Vec<VirtualCommitNode>,
+    ) -> Result<StepSimulation, GitError> {
+        let wt_key =
+            std::fs::canonicalize(&op.worktree_path).unwrap_or_else(|_| op.worktree_path.clone());
+        let _odb_envs = odb.envs();
+        match &op.kind {
+            OperationKind::Fetch {
+                remote,
+                prune,
+                tags,
+            } => {
+                let (message, warnings) = match remote {
+                    Some(r) => {
+                        let remotes = self.adapter.list_remotes(repo_path)?;
+                        if !remotes.iter().any(|x| x == r) {
+                            return Ok(invalid_step(
+                                op,
+                                explanation,
+                                msg("sim.remote.unknown").param("remote", r),
+                            ));
+                        }
+                        (
+                            msg("sim.remote.fetch")
+                                .param("remote", r)
+                                .param("prune", if *prune { "true" } else { "false" }),
+                            vec![],
+                        )
+                    }
+                    None => (
+                        msg("sim.fetchAll.ready")
+                            .param("prune", if *prune { "true" } else { "false" })
+                            .param("tags", if *tags { "true" } else { "false" }),
+                        vec![],
+                    ),
+                };
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message,
+                    warnings,
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::Pull { remote, mode } => {
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if !remotes.iter().any(|r| r == remote) {
                     return Ok(invalid_step(
                         op,
                         explanation,
-                        msg("sim.branch.missing").param("branch", branch),
+                        msg("sim.remote.unknown").param("remote", remote),
                     ));
                 }
-                if let Some(u) = upstream {
-                    if crate::ops::ensure_ref_name(u).is_err() {
-                        return Ok(invalid_step(
-                            op,
-                            explanation,
-                            msg("sim.config.invalidKey").param("key", u),
-                        ));
-                    }
-                    let resolved = self
+                let Some(wt) = state.worktree(&wt_key) else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                if let Some(branch) = wt.branch.clone() {
+                    let upstream = format!("{remote}/{branch}");
+                    // Remote refs are not part of the virtual branch map; the
+                    // real ref decides what a pull would integrate.
+                    let upstream_oid = self
                         .adapter
-                        .run_allow_exit(repo_path, &["rev-parse", "--verify", "--quiet", u], &odb_envs)
-                        .map(|out| out.code == 0)
-                        .unwrap_or(false);
-                    if !resolved {
+                        .run_allow_exit(
+                            repo_path,
+                            &["rev-parse", "--verify", "--quiet", &upstream],
+                            &[],
+                        )
+                        .ok()
+                        .filter(|out| out.code == 0)
+                        .map(|out| out.stdout.trim().to_string())
+                        .filter(|oid| !oid.is_empty());
+                    let Some(local) = state.head_of(&branch).cloned() else {
+                        return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                    };
+                    let Some(upstream_oid) = upstream_oid else {
                         return Ok(invalid_step(
                             op,
                             explanation,
-                            msg("sim.setUpstream.unknown").param("upstream", u),
+                            msg("sim.pull.noUpstream")
+                                .param("branch", branch)
+                                .param("upstream", upstream),
                         ));
+                    };
+                    match mode {
+                        // a diverged pull is exactly what rebase is for
+                        PullMode::Rebase => {}
+                        PullMode::FfOnly => {
+                            if local != upstream_oid
+                                && !self.is_ancestor(repo_path, &local, &upstream_oid)
+                            {
+                                return Ok(invalid_step(
+                                    op,
+                                    explanation,
+                                    msg("sim.pull.diverged")
+                                        .param("branch", branch)
+                                        .param("upstream", upstream),
+                                ));
+                            }
+                        }
+                        PullMode::Merge => {}
                     }
                 }
                 Ok(StepSimulation {
                     op_id: op.id.clone(),
                     status: StepStatus::Ready,
-                    message: if upstream.is_some() {
-                        msg("sim.setUpstream.ready")
-                            .param("branch", branch)
-                            .param("upstream", upstream.as_deref().unwrap_or(""))
-                    } else {
-                        msg("sim.setUpstream.unset").param("branch", branch)
-                    },
+                    message: msg("sim.remote.pull").param("remote", remote),
                     warnings: vec![],
                     predicted_conflicts: vec![],
                     diff_summary: vec![],
@@ -2220,16 +2294,213 @@ impl SimulationEngine {
                     explanation,
                 })
             }
-            OperationKind::WorktreePrune => Ok(StepSimulation {
-                op_id: op.id.clone(),
-                status: StepStatus::Ready,
-                message: msg("sim.worktreePrune.ready"),
-                warnings: vec![],
-                predicted_conflicts: vec![],
-                diff_summary: vec![],
-                created_commit_hash: None,
-                explanation,
-            }),
+            OperationKind::Push {
+                remote,
+                branch,
+                set_upstream,
+            } => {
+                let remotes = self.adapter.list_remotes(repo_path)?;
+                if !remotes.iter().any(|r| r == remote) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.remote.unknown").param("remote", remote),
+                    ));
+                }
+                if !state.has_branch(branch) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.push.branchMissing").param("branch", branch),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.remote.push")
+                        .param("remote", remote)
+                        .param("branch", branch)
+                        .param("setUpstream", if *set_upstream { "true" } else { "false" }),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn simulate_worktree_files_domain(
+        &self,
+        _idx: usize,
+        op: &GitOperation,
+        explanation: OperationExplanation,
+        repo_path: &Path,
+        odb: &EphemeralOdb,
+        state: &mut VirtualRepoState,
+        _virtual_commits: &mut Vec<VirtualCommitNode>,
+    ) -> Result<StepSimulation, GitError> {
+        let wt_key =
+            std::fs::canonicalize(&op.worktree_path).unwrap_or_else(|_| op.worktree_path.clone());
+        let odb_envs = odb.envs();
+        match &op.kind {
+            OperationKind::StashPush {
+                message,
+                include_untracked,
+                files,
+            } => {
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                let matching: Vec<String> = if files.is_empty() {
+                    wt.dirty_files.iter().cloned().collect()
+                } else {
+                    files
+                        .iter()
+                        .filter(|f| wt.dirty_files.contains(*f))
+                        .cloned()
+                        .collect()
+                };
+                if matching.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.stash.nothing")));
+                }
+                state.clear_dirty(&wt_key, &matching);
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.stash.push")
+                        .param("count", matching.len())
+                        .param("message", message.clone().unwrap_or_default())
+                        .param(
+                            "includeUntracked",
+                            if *include_untracked { "true" } else { "false" },
+                        ),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::Stage { files } => {
+                if files.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.stage.noFiles")));
+                }
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                let matching = files.iter().filter(|f| wt.dirty_files.contains(*f)).count();
+                if matching == 0 {
+                    return Ok(invalid_step(op, explanation, msg("sim.stage.nothing")));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.stage.ready").param("count", matching),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::Unstage { files } => {
+                if files.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.unstage.noFiles")));
+                }
+                if !state.has_worktree(&wt_key) {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.unstage.ready").param("count", files.len()),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::Discard { files } => {
+                if files.is_empty() {
+                    return Ok(invalid_step(op, explanation, msg("sim.discard.noFiles")));
+                }
+                let Some(wt) = state.worktree(&wt_key).cloned() else {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                };
+                for file in files {
+                    if !wt.dirty_files.contains(file) {
+                        return Ok(invalid_step(
+                            op,
+                            explanation,
+                            msg("sim.discard.notDirty").param("file", file),
+                        ));
+                    }
+                }
+                state.clear_dirty(&wt_key, files);
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.discard.warning").param("count", files.len()),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::StashApply { index } | OperationKind::StashPop { index } => {
+                if !state.has_worktree(&wt_key) {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                let stashes = self.adapter.list_stashes(repo_path)?;
+                if !stashes.iter().any(|s| s.index == *index) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.stash.missing").param("index", index),
+                    ));
+                }
+                let code = if matches!(op.kind, OperationKind::StashPop { .. }) {
+                    "sim.stash.pop"
+                } else {
+                    "sim.stash.apply"
+                };
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg(code).param("index", index),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::StashDrop { index } => {
+                let stashes = self.adapter.list_stashes(repo_path)?;
+                if !stashes.iter().any(|s| s.index == *index) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.stash.missing").param("index", index),
+                    ));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.stash.drop").param("index", index),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
             OperationKind::StashBranch { name, index } => {
                 if crate::ops::ensure_ref_name(name).is_err() {
                     return Ok(invalid_step(
@@ -2267,7 +2538,12 @@ impl SimulationEngine {
                     .adapter
                     .run_allow_exit(
                         repo_path,
-                        &["rev-parse", "--verify", "--quiet", &format!("stash@{{{}}}", index)],
+                        &[
+                            "rev-parse",
+                            "--verify",
+                            "--quiet",
+                            &format!("stash@{{{}}}", index),
+                        ],
                         &odb_envs,
                     )
                     .ok()
@@ -2287,7 +2563,11 @@ impl SimulationEngine {
                 // state, so the diff against its base is what lands dirty.
                 let base = self
                     .adapter
-                    .run(repo_path, &["rev-parse", &format!("stash@{{{}}}^", index)], &odb_envs)?
+                    .run(
+                        repo_path,
+                        &["rev-parse", &format!("stash@{{{}}}^", index)],
+                        &odb_envs,
+                    )?
                     .stdout
                     .trim()
                     .to_string();
@@ -2322,6 +2602,204 @@ impl SimulationEngine {
                     explanation,
                 })
             }
+            _ => unreachable!(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn simulate_worktree_domain(
+        &self,
+        _idx: usize,
+        op: &GitOperation,
+        explanation: OperationExplanation,
+        repo_path: &Path,
+        odb: &EphemeralOdb,
+        state: &mut VirtualRepoState,
+        _virtual_commits: &mut Vec<VirtualCommitNode>,
+    ) -> Result<StepSimulation, GitError> {
+        let _wt_key =
+            std::fs::canonicalize(&op.worktree_path).unwrap_or_else(|_| op.worktree_path.clone());
+        let odb_envs = odb.envs();
+        match &op.kind {
+            OperationKind::WorktreeAdd {
+                path,
+                branch,
+                create_branch,
+                start_point,
+            } => {
+                if path.exists() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.worktreeAdd.dirExists").param("path", path.display()),
+                    ));
+                }
+                if *create_branch && state.has_branch(branch) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.worktreeAdd.branchExists").param("branch", branch),
+                    ));
+                }
+                if !*create_branch && !state.has_branch(branch) {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.branch.missing").param("branch", branch),
+                    ));
+                }
+                if state.worktree_on_branch(branch).is_some() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.worktreeAdd.branchCheckedOut").param("branch", branch),
+                    ));
+                }
+                if *create_branch {
+                    let sp = start_point.as_deref().unwrap_or("HEAD");
+                    let oid = if let Some(v) = state.head_of(sp) {
+                        v.clone()
+                    } else {
+                        let rev = self.adapter.run_allow_exit(
+                            repo_path,
+                            &["rev-parse", "--verify", sp],
+                            &odb_envs,
+                        )?;
+                        if rev.code != 0 {
+                            return Ok(invalid_step(
+                                op,
+                                explanation,
+                                msg("sim.branch.startInvalid").param("startPoint", sp),
+                            ));
+                        }
+                        rev.stdout.trim().to_string()
+                    };
+                    state.set_head(branch, oid);
+                }
+                state.add_worktree(path.clone(), Some(branch.clone()));
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.worktreeAdd.ready")
+                        .param("path", path.display())
+                        .param("branch", branch),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::WorktreeRemove { path, force } => {
+                let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+                let Some(wt) = state.worktree(&key).cloned() else {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.worktreeRemove.missing"),
+                    ));
+                };
+                if !wt.dirty_files.is_empty() && !*force {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.worktreeRemove.dirty"),
+                    ));
+                }
+                state.remove_worktree(&key);
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Warning,
+                    message: msg("sim.worktreeRemove.ready").param("path", path.display()),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::WorktreePrune => Ok(StepSimulation {
+                op_id: op.id.clone(),
+                status: StepStatus::Ready,
+                message: msg("sim.worktreePrune.ready"),
+                warnings: vec![],
+                predicted_conflicts: vec![],
+                diff_summary: vec![],
+                created_commit_hash: None,
+                explanation,
+            }),
+            OperationKind::WorktreeLock { path, locked } => {
+                let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+                if state.worktree(&key).is_none() {
+                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
+                }
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: if *locked {
+                        msg("sim.worktreeLock.ready").param("path", path.display())
+                    } else {
+                        msg("sim.worktreeUnlock.ready").param("path", path.display())
+                    },
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            OperationKind::WorktreeMove { from, to } => {
+                let key = std::fs::canonicalize(from).unwrap_or_else(|_| from.clone());
+                let Some(wt) = state.worktree(&key).cloned() else {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.worktreeRemove.missing"),
+                    ));
+                };
+                if to.exists() {
+                    return Ok(invalid_step(
+                        op,
+                        explanation,
+                        msg("sim.worktreeAdd.dirExists").param("path", to.display()),
+                    ));
+                }
+                // The directory moves with everything in it, dirty files
+                // included.
+                state.remove_worktree(&key);
+                state.add_worktree(to.clone(), wt.branch);
+                Ok(StepSimulation {
+                    op_id: op.id.clone(),
+                    status: StepStatus::Ready,
+                    message: msg("sim.worktreeMove.ready")
+                        .param("from", from.display())
+                        .param("to", to.display()),
+                    warnings: vec![],
+                    predicted_conflicts: vec![],
+                    diff_summary: vec![],
+                    created_commit_hash: None,
+                    explanation,
+                })
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn simulate_config_remote_domain(
+        &self,
+        _idx: usize,
+        op: &GitOperation,
+        explanation: OperationExplanation,
+        repo_path: &Path,
+        odb: &EphemeralOdb,
+        _state: &mut VirtualRepoState,
+        _virtual_commits: &mut Vec<VirtualCommitNode>,
+    ) -> Result<StepSimulation, GitError> {
+        let _wt_key =
+            std::fs::canonicalize(&op.worktree_path).unwrap_or_else(|_| op.worktree_path.clone());
+        let _odb_envs = odb.envs();
+        match &op.kind {
             OperationKind::ConfigSet { key, value } => {
                 let key_ok = !key.is_empty()
                     && !key.starts_with('-')
@@ -2475,96 +2953,17 @@ impl SimulationEngine {
                     explanation,
                 })
             }
-            OperationKind::CheckoutCommit { hash } => {
-                if crate::ops::ensure_oid(hash).is_err() {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.reset.invalidTarget").param("target", hash),
-                    ));
-                }
-                if state.worktree(&wt_key).is_none() {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
-                }
-                let out = self.adapter.run_allow_exit(
-                    repo_path,
-                    &["cat-file", "-e", &format!("{hash}^{{commit}}")],
-                    &[],
-                )?;
-                if out.code != 0 {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.reset.invalidTarget").param("target", hash),
-                    ));
-                }
-                state.switch_branch_detached(&wt_key);
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message: msg("sim.checkoutCommit.ready")
-                        .param("hash", &hash.chars().take(7).collect::<String>()),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-            OperationKind::WorktreeLock { path, locked } => {
-                let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
-                if state.worktree(&key).is_none() {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktree.missing")));
-                }
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message: if *locked {
-                        msg("sim.worktreeLock.ready").param("path", path.display())
-                    } else {
-                        msg("sim.worktreeUnlock.ready").param("path", path.display())
-                    },
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
-            OperationKind::WorktreeMove { from, to } => {
-                let key = std::fs::canonicalize(from).unwrap_or_else(|_| from.clone());
-                let Some(wt) = state.worktree(&key).cloned() else {
-                    return Ok(invalid_step(op, explanation, msg("sim.worktreeRemove.missing")));
-                };
-                if to.exists() {
-                    return Ok(invalid_step(
-                        op,
-                        explanation,
-                        msg("sim.worktreeAdd.dirExists").param("path", to.display()),
-                    ));
-                }
-                // The directory moves with everything in it, dirty files
-                // included.
-                state.remove_worktree(&key);
-                state.add_worktree(to.clone(), wt.branch);
-                Ok(StepSimulation {
-                    op_id: op.id.clone(),
-                    status: StepStatus::Ready,
-                    message: msg("sim.worktreeMove.ready")
-                        .param("from", from.display())
-                        .param("to", to.display()),
-                    warnings: vec![],
-                    predicted_conflicts: vec![],
-                    diff_summary: vec![],
-                    created_commit_hash: None,
-                    explanation,
-                })
-            }
+            _ => unreachable!(),
         }
     }
 
     /// `rev-parse <rev>^{tree}`: the tree a commit resolves to.
-    fn object_tree(&self, repo_path: &Path, rev: &str, envs: &[(&str, &str)]) -> Result<String, GitError> {
+    fn object_tree(
+        &self,
+        repo_path: &Path,
+        rev: &str,
+        envs: &[(&str, &str)],
+    ) -> Result<String, GitError> {
         Ok(self
             .adapter
             .run(repo_path, &["rev-parse", &format!("{rev}^{{tree}}")], envs)?
@@ -2577,7 +2976,12 @@ impl SimulationEngine {
     fn empty_tree(&self, repo_path: &Path, envs: &[(&str, &str)]) -> Result<String, GitError> {
         Ok(self
             .adapter
-            .run_with_stdin(repo_path, &["hash-object", "-t", "tree", "--stdin"], envs, &[])?
+            .run_with_stdin(
+                repo_path,
+                &["hash-object", "-t", "tree", "--stdin"],
+                envs,
+                &[],
+            )?
             .stdout
             .trim()
             .to_string())
@@ -2603,7 +3007,11 @@ impl SimulationEngine {
         b: &str,
         envs: &[(&str, &str)],
     ) -> Result<Vec<FileDiffStat>, GitError> {
-        let out = self.adapter.run(repo_path, &["diff-tree", "--no-commit-id", "-r", "--name-status", a, b], envs)?;
+        let out = self.adapter.run(
+            repo_path,
+            &["diff-tree", "--no-commit-id", "-r", "--name-status", a, b],
+            envs,
+        )?;
         let mut stats = Vec::new();
         for line in out.stdout.lines() {
             let mut parts = line.splitn(2, '\t');
@@ -2651,8 +3059,8 @@ fn parse_merge_tree_conflicts(stdout: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::TempDir;
     use crate::models::{GitOperation, MergeStrategy, OperationKind, PullMode};
+    use tempfile::TempDir;
 
     fn count_objects(objects_dir: &Path) -> usize {
         let mut count = 0;
@@ -2673,8 +3081,12 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("auth.ts"), "export const v = 1;\n").unwrap();
         adapter.run(dir, &["add", "auth.ts"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
@@ -2687,13 +3099,17 @@ mod tests {
             std::fs::write(dir.join("feat.ts"), "export const f = true;\n").unwrap();
             adapter.run(dir, &["add", "feat.ts"], &[]).unwrap();
         }
-        adapter.run(dir, &["commit", "-m", "feat work"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "feat work"], &[])
+            .unwrap();
 
         adapter.run(dir, &["switch", "main"], &[]).unwrap();
         if conflict {
             std::fs::write(dir.join("auth.ts"), "export const v = 3;\n").unwrap();
             adapter.run(dir, &["add", "auth.ts"], &[]).unwrap();
-            adapter.run(dir, &["commit", "-m", "main diverge"], &[]).unwrap();
+            adapter
+                .run(dir, &["commit", "-m", "main diverge"], &[])
+                .unwrap();
         }
         (tmp, adapter)
     }
@@ -2885,13 +3301,19 @@ mod tests {
     /// main: init (a=1,c=1), feat: f1 edits a, f2 adds b, f3 makes f2 empty
     /// again, f4 edits a with main also touching a (conflict). `main_moves`
     /// makes main edit a so picking f1 conflicts.
-    fn setup_cherry_repo(main_moves: bool) -> (TempDir, GitAdapter, String, String, String, String) {
+    fn setup_cherry_repo(
+        main_moves: bool,
+    ) -> (TempDir, GitAdapter, String, String, String, String) {
         let tmp = TempDir::new().unwrap();
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
         std::fs::write(dir.join("c.txt"), "c1\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
@@ -2906,7 +3328,9 @@ mod tests {
         adapter.run(dir, &["commit", "-m", "f2 b"], &[]).unwrap();
         let f2 = rev_parse(dir, &adapter, "HEAD");
         adapter.run(dir, &["rm", "-q", "b.txt"], &[]).unwrap();
-        adapter.run(dir, &["commit", "-m", "f3 drop b"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-m", "f3 drop b"], &[])
+            .unwrap();
         // f4 changes a to the same value main will have, so picking it last is
         // empty on main when main is unchanged, conflicting when main moved.
         std::fs::write(dir.join("a.txt"), "a-main\n").unwrap();
@@ -2923,7 +3347,12 @@ mod tests {
     }
 
     fn rev_parse(dir: &Path, adapter: &GitAdapter, spec: &str) -> String {
-        adapter.run(dir, &["rev-parse", spec], &[]).unwrap().stdout.trim().to_string()
+        adapter
+            .run(dir, &["rev-parse", spec], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string()
     }
 
     /// `b.txt` on main already holds f2's change, so picking f2 is empty.
@@ -2954,11 +3383,17 @@ mod tests {
         assert_eq!(empty.params["count"], "1");
         assert_eq!(res.virtual_commits.len(), 2);
         assert_eq!(
-            res.virtual_commits.iter().map(|c| c.message.as_str()).collect::<Vec<_>>(),
+            res.virtual_commits
+                .iter()
+                .map(|c| c.message.as_str())
+                .collect::<Vec<_>>(),
             vec!["f1 a", "f4 a"]
         );
         // each virtual commit is parented on the previous one
-        assert_eq!(res.virtual_commits[1].parents[0], res.virtual_commits[0].hash);
+        assert_eq!(
+            res.virtual_commits[1].parents[0],
+            res.virtual_commits[0].hash
+        );
         assert_eq!(res.virtual_refs["main"], res.virtual_commits[1].hash);
     }
 
@@ -3008,13 +3443,18 @@ mod tests {
         let next = GitOperation {
             id: "2".into(),
             worktree_path: dir.to_path_buf(),
-            kind: OperationKind::BranchSwitch { branch: "feat".into() },
+            kind: OperationKind::BranchSwitch {
+                branch: "feat".into(),
+            },
         };
         let res = engine.simulate_plan(dir, &[op, next]).unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Ready);
         assert_eq!(res.steps[0].message.code, "sim.cherryPick.readyNoCommit");
         assert!(res.virtual_commits.is_empty());
-        assert_eq!(res.virtual_refs["main"], rev_parse(dir, &GitAdapter::new(), "main"));
+        assert_eq!(
+            res.virtual_refs["main"],
+            rev_parse(dir, &GitAdapter::new(), "main")
+        );
         // staged changes dirty main's worktree, so the switch is rejected
         assert_eq!(res.steps[1].status, StepStatus::Invalid);
         assert_eq!(res.steps[1].message.code, "sim.branchSwitch.dirty");
@@ -3025,12 +3465,16 @@ mod tests {
         let (tmp, adapter, _f1, _f2, _f4, _main) = setup_cherry_repo(false);
         let dir = tmp.path();
         let adapter = adapter.clone();
-        adapter.run(dir, &["switch", "-c", "side", "feat~3"], &[]).unwrap();
+        adapter
+            .run(dir, &["switch", "-c", "side", "feat~3"], &[])
+            .unwrap();
         std::fs::write(dir.join("s.txt"), "s\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "side s"], &[]).unwrap();
         adapter.run(dir, &["switch", "feat"], &[]).unwrap();
-        adapter.run(dir, &["merge", "--no-ff", "-m", "merge side", "side"], &[]).unwrap();
+        adapter
+            .run(dir, &["merge", "--no-ff", "-m", "merge side", "side"], &[])
+            .unwrap();
         let merge = rev_parse(dir, &adapter, "HEAD");
         adapter.run(dir, &["switch", "main"], &[]).unwrap();
 
@@ -3043,7 +3487,10 @@ mod tests {
         assert!(!res.can_apply);
 
         let mut fixed = cherry_pick_op("1", dir, vec![&merge], "main");
-        if let OperationKind::CherryPick { mainline_parent, .. } = &mut fixed.kind {
+        if let OperationKind::CherryPick {
+            mainline_parent, ..
+        } = &mut fixed.kind
+        {
             *mainline_parent = Some(1);
         }
         let res = engine.simulate_plan(dir, &[fixed]).unwrap();
@@ -3064,13 +3511,20 @@ mod tests {
         assert_eq!(res.steps[0].message.code, "sim.cherryPick.commitInvalid");
 
         let res = engine
-            .simulate_plan(dir, &[cherry_pick_op("1", dir, vec!["deadbeefdeadbeef"], "main")])
+            .simulate_plan(
+                dir,
+                &[cherry_pick_op("1", dir, vec!["deadbeefdeadbeef"], "main")],
+            )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
         assert_eq!(res.steps[0].message.code, "sim.cherryPick.commitMissing");
 
-        std::fs::write(dir.join("dirty.txt"), "dirty
-").unwrap();
+        std::fs::write(
+            dir.join("dirty.txt"),
+            "dirty
+",
+        )
+        .unwrap();
         let res = engine
             .simulate_plan(dir, &[cherry_pick_op("1", dir, vec![&f1], "main")])
             .unwrap();
@@ -3147,8 +3601,12 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
         std::fs::write(dir.join("b.txt"), "b1\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
@@ -3158,7 +3616,9 @@ mod tests {
         adapter.run(dir, &["commit", "-am", "grow b"], &[]).unwrap();
         let c2 = rev_parse(dir, &adapter, "HEAD");
         std::fs::write(dir.join("a.txt"), "a3\n").unwrap();
-        adapter.run(dir, &["commit", "-am", "change a"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-am", "change a"], &[])
+            .unwrap();
         let c3 = rev_parse(dir, &adapter, "HEAD");
         (tmp, adapter, init, c2, c3)
     }
@@ -3172,7 +3632,13 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Revert { commits: vec![c2.clone()] })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Revert {
+                        commits: vec![c2.clone()],
+                    },
+                )],
             )
             .unwrap();
         assert!(res.can_apply, "{:?}", res.steps[0].message);
@@ -3182,7 +3648,11 @@ mod tests {
         assert_eq!(res.virtual_commits[0].branch, "main");
         assert_eq!(res.virtual_refs["main"], res.virtual_commits[0].hash);
         // the reverted content is back to init's, a.txt keeps c3's change
-        let stats: Vec<&str> = res.steps[0].diff_summary.iter().map(|s| s.path.as_str()).collect();
+        let stats: Vec<&str> = res.steps[0]
+            .diff_summary
+            .iter()
+            .map(|s| s.path.as_str())
+            .collect();
         assert_eq!(stats, vec!["b.txt"]);
         let _ = (init, c3);
     }
@@ -3201,7 +3671,9 @@ mod tests {
                 &[op(
                     "1",
                     dir,
-                    OperationKind::Revert { commits: vec![init.clone()] },
+                    OperationKind::Revert {
+                        commits: vec![init.clone()],
+                    },
                 )],
             )
             .unwrap();
@@ -3219,12 +3691,20 @@ mod tests {
         let engine = SimulationEngine::new(adapter.clone());
         // put b.txt back by hand: reverting grow b then changes nothing
         std::fs::write(dir.join("b.txt"), "b1\n").unwrap();
-        adapter.run(dir, &["commit", "-am", "undo b by hand"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "-am", "undo b by hand"], &[])
+            .unwrap();
 
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Revert { commits: vec![c2.clone()] })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Revert {
+                        commits: vec![c2.clone()],
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3245,7 +3725,10 @@ mod tests {
                 &[op(
                     "1",
                     dir,
-                    OperationKind::Reset { target: init.clone(), mode: crate::models::ResetMode::Hard },
+                    OperationKind::Reset {
+                        target: init.clone(),
+                        mode: crate::models::ResetMode::Hard,
+                    },
                 )],
             )
             .unwrap();
@@ -3259,7 +3742,10 @@ mod tests {
                 &[op(
                     "1",
                     dir,
-                    OperationKind::Reset { target: init.clone(), mode: crate::models::ResetMode::Mixed },
+                    OperationKind::Reset {
+                        target: init.clone(),
+                        mode: crate::models::ResetMode::Mixed,
+                    },
                 )],
             )
             .unwrap();
@@ -3280,7 +3766,10 @@ mod tests {
                 &[op(
                     "1",
                     dir,
-                    OperationKind::Reset { target: "main".into(), mode: crate::models::ResetMode::Mixed },
+                    OperationKind::Reset {
+                        target: "main".into(),
+                        mode: crate::models::ResetMode::Mixed,
+                    },
                 )],
             )
             .unwrap();
@@ -3293,8 +3782,12 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
         adapter.run(dir, &["add", "-A"], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
@@ -3310,7 +3803,11 @@ mod tests {
         }
 
         adapter.run(dir, &["switch", "main"], &[]).unwrap();
-        std::fs::write(dir.join("a.txt"), if conflict { "a-main\n" } else { "a2\n" }).unwrap();
+        std::fs::write(
+            dir.join("a.txt"),
+            if conflict { "a-main\n" } else { "a2\n" },
+        )
+        .unwrap();
         adapter.run(dir, &["commit", "-am", "m2"], &[]).unwrap();
         adapter.run(dir, &["switch", "feat"], &[]).unwrap();
         (tmp, adapter)
@@ -3325,7 +3822,13 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Rebase { upstream: "main".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Rebase {
+                        upstream: "main".into(),
+                    },
+                )],
             )
             .unwrap();
         assert!(res.can_apply, "{:?}", res.steps[0].message);
@@ -3334,7 +3837,11 @@ mod tests {
         assert_eq!(res.virtual_commits.len(), 1);
         assert_eq!(res.virtual_commits[0].branch, "feat");
         assert_eq!(res.virtual_commits[0].parents.len(), 1);
-        let stats: Vec<&str> = res.steps[0].diff_summary.iter().map(|s| s.path.as_str()).collect();
+        let stats: Vec<&str> = res.steps[0]
+            .diff_summary
+            .iter()
+            .map(|s| s.path.as_str())
+            .collect();
         // the replay brings main's a.txt onto the branch; f.txt is unchanged
         assert!(stats.contains(&"a.txt"));
     }
@@ -3348,7 +3855,13 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Rebase { upstream: "main".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Rebase {
+                        upstream: "main".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::ConflictPredicted);
@@ -3361,7 +3874,13 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Rebase { upstream: "main".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Rebase {
+                        upstream: "main".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Warning);
@@ -3379,7 +3898,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::BranchRename { from: "feat".into(), to: "main".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::BranchRename {
+                        from: "feat".into(),
+                        to: "main".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3388,7 +3914,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::BranchRename { from: "feat".into(), to: "-rf".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::BranchRename {
+                        from: "feat".into(),
+                        to: "-rf".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3397,7 +3930,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::BranchRename { from: "feat".into(), to: "feat/renamed".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::BranchRename {
+                        from: "feat".into(),
+                        to: "feat/renamed".into(),
+                    },
+                )],
             )
             .unwrap();
         assert!(res.can_apply, "{:?}", res.steps[0].message);
@@ -3416,7 +3956,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::RemoteBranchDelete { remote: "origin".into(), branch: "feat".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::RemoteBranchDelete {
+                        remote: "origin".into(),
+                        branch: "feat".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3424,16 +3971,35 @@ mod tests {
         // create a real remote with a pushed branch
         let bare = tmp.path().join("origin.git");
         adapter
-            .run(dir, &["init", "--bare", "-b", "main", bare.to_str().unwrap()], &[])
+            .run(
+                dir,
+                &["init", "--bare", "-b", "main", bare.to_str().unwrap()],
+                &[],
+            )
             .unwrap();
-        adapter.run(dir, &["remote", "add", "origin", bare.to_str().unwrap()], &[]).unwrap();
-        adapter.run(dir, &["push", "-u", "origin", "feat"], &[]).unwrap();
+        adapter
+            .run(
+                dir,
+                &["remote", "add", "origin", bare.to_str().unwrap()],
+                &[],
+            )
+            .unwrap();
+        adapter
+            .run(dir, &["push", "-u", "origin", "feat"], &[])
+            .unwrap();
 
         // the local `feat` still exists -> warning, but applicable
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::RemoteBranchDelete { remote: "origin".into(), branch: "feat".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::RemoteBranchDelete {
+                        remote: "origin".into(),
+                        branch: "feat".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Warning);
@@ -3447,32 +4013,64 @@ mod tests {
         let dir = tmp.path();
         let bare = tmp.path().join("origin.git");
         adapter
-            .run(dir, &["init", "--bare", "-b", "main", bare.to_str().unwrap()], &[])
+            .run(
+                dir,
+                &["init", "--bare", "-b", "main", bare.to_str().unwrap()],
+                &[],
+            )
             .unwrap();
-        adapter.run(dir, &["remote", "add", "origin", bare.to_str().unwrap()], &[]).unwrap();
-        adapter.run(dir, &["push", "-u", "origin", "feat"], &[]).unwrap();
+        adapter
+            .run(
+                dir,
+                &["remote", "add", "origin", bare.to_str().unwrap()],
+                &[],
+            )
+            .unwrap();
+        adapter
+            .run(dir, &["push", "-u", "origin", "feat"], &[])
+            .unwrap();
         // fetch main from main's own checkout
-        adapter.run(dir, &["push", "origin", "main:main"], &[]).unwrap();
+        adapter
+            .run(dir, &["push", "origin", "main:main"], &[])
+            .unwrap();
 
         let engine = SimulationEngine::new(adapter.clone());
         // rewind local feat behind the pushed tip: still an ancestor, ff ok
-        adapter.run(dir, &["reset", "--hard", "HEAD~1"], &[]).unwrap();
+        adapter
+            .run(dir, &["reset", "--hard", "HEAD~1"], &[])
+            .unwrap();
 
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Pull { remote: "origin".into(), mode: PullMode::Rebase })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Pull {
+                        remote: "origin".into(),
+                        mode: PullMode::Rebase,
+                    },
+                )],
             )
             .unwrap();
         assert!(res.can_apply, "{:?}", res.steps[0].message);
 
         // a local commit the upstream lacks makes the histories diverge
-        adapter.run(dir, &["commit", "--allow-empty", "-m", "local work"], &[]).unwrap();
+        adapter
+            .run(dir, &["commit", "--allow-empty", "-m", "local work"], &[])
+            .unwrap();
 
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Pull { remote: "origin".into(), mode: PullMode::FfOnly })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Pull {
+                        remote: "origin".into(),
+                        mode: PullMode::FfOnly,
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3482,7 +4080,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Pull { remote: "origin".into(), mode: PullMode::Rebase })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Pull {
+                        remote: "origin".into(),
+                        mode: PullMode::Rebase,
+                    },
+                )],
             )
             .unwrap();
         assert!(res.can_apply);
@@ -3494,9 +4099,19 @@ mod tests {
         let dir = tmp.path();
         let bare = tmp.path().join("origin.git");
         adapter
-            .run(dir, &["init", "--bare", "-b", "main", bare.to_str().unwrap()], &[])
+            .run(
+                dir,
+                &["init", "--bare", "-b", "main", bare.to_str().unwrap()],
+                &[],
+            )
             .unwrap();
-        adapter.run(dir, &["remote", "add", "origin", bare.to_str().unwrap()], &[]).unwrap();
+        adapter
+            .run(
+                dir,
+                &["remote", "add", "origin", bare.to_str().unwrap()],
+                &[],
+            )
+            .unwrap();
         adapter.run(dir, &["push", "origin", "main"], &[]).unwrap();
         let engine = SimulationEngine::new(adapter.clone());
 
@@ -3505,11 +4120,15 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::TagCreate {
-                    name: "v1".into(),
-                    target: init.clone(),
-                    message: None,
-                })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::TagCreate {
+                        name: "v1".into(),
+                        target: init.clone(),
+                        message: None,
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3518,11 +4137,15 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::TagCreate {
-                    name: "v2".into(),
-                    target: "zzzz9999".into(),
-                    message: None,
-                })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::TagCreate {
+                        name: "v2".into(),
+                        target: "zzzz9999".into(),
+                        message: None,
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3539,7 +4162,13 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::TagDelete { name: "nope".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::TagDelete {
+                        name: "nope".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3548,7 +4177,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::TagPush { remote: "origin".into(), tag: "v1".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::TagPush {
+                        remote: "origin".into(),
+                        tag: "v1".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Warning);
@@ -3557,7 +4193,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::TagPush { remote: "upstream".into(), tag: "v1".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::TagPush {
+                        remote: "upstream".into(),
+                        tag: "v1".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3572,7 +4215,15 @@ mod tests {
         let all = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Fetch { remote: None, prune: true, tags: false })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Fetch {
+                        remote: None,
+                        prune: true,
+                        tags: false,
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(all.steps[0].status, StepStatus::Ready);
@@ -3581,7 +4232,15 @@ mod tests {
         let named = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::Fetch { remote: Some("origin".into()), prune: false, tags: true })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::Fetch {
+                        remote: Some("origin".into()),
+                        prune: false,
+                        tags: true,
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(named.steps[0].status, StepStatus::Invalid);
@@ -3599,10 +4258,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::SetUpstream {
-                    branch: "main".into(),
-                    upstream: Some("origin/main".into()),
-                })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::SetUpstream {
+                        branch: "main".into(),
+                        upstream: Some("origin/main".into()),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3612,10 +4275,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::SetUpstream {
-                    branch: "ghost".into(),
-                    upstream: None,
-                })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::SetUpstream {
+                        branch: "ghost".into(),
+                        upstream: None,
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3626,16 +4293,26 @@ mod tests {
             .run(tmp.path(), &["init", "--bare", bare.to_str().unwrap()], &[])
             .unwrap();
         setup_adapter
-            .run(dir, &["remote", "add", "origin", bare.to_str().unwrap()], &[])
+            .run(
+                dir,
+                &["remote", "add", "origin", bare.to_str().unwrap()],
+                &[],
+            )
             .unwrap();
-        setup_adapter.run(dir, &["push", "origin", "main"], &[]).unwrap();
+        setup_adapter
+            .run(dir, &["push", "origin", "main"], &[])
+            .unwrap();
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::SetUpstream {
-                    branch: "main".into(),
-                    upstream: Some("origin/main".into()),
-                })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::SetUpstream {
+                        branch: "main".into(),
+                        upstream: Some("origin/main".into()),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Ready);
@@ -3643,7 +4320,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::SetUpstream { branch: "main".into(), upstream: None })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::SetUpstream {
+                        branch: "main".into(),
+                        upstream: None,
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Ready);
@@ -3656,8 +4340,12 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
         adapter.run(dir, &["add", "."], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
@@ -3665,14 +4353,23 @@ mod tests {
 
         std::fs::write(dir.join("a.txt"), "a2\n").unwrap();
         std::fs::write(dir.join("new.txt"), "n\n").unwrap();
-        adapter.run(dir, &["stash", "push", "-u", "-m", "wip"], &[]).unwrap();
+        adapter
+            .run(dir, &["stash", "push", "-u", "-m", "wip"], &[])
+            .unwrap();
 
         let engine = SimulationEngine::new(adapter);
         // a taken name is invalid
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::StashBranch { name: "main".into(), index: 0 })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::StashBranch {
+                        name: "main".into(),
+                        index: 0,
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3680,14 +4377,25 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::StashBranch { name: "rescue".into(), index: 0 })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::StashBranch {
+                        name: "rescue".into(),
+                        index: 0,
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Ready);
         assert_eq!(res.steps[0].message.code, "sim.stashBranch.ready");
         assert_eq!(res.virtual_refs["rescue"], init);
         // the stash's files are predicted dirty on the worktree
-        let paths: Vec<_> = res.steps[0].diff_summary.iter().map(|f| f.path.clone()).collect();
+        let paths: Vec<_> = res.steps[0]
+            .diff_summary
+            .iter()
+            .map(|f| f.path.clone())
+            .collect();
         assert!(paths.contains(&"a.txt".to_string()));
         let _ = engine;
     }
@@ -3698,20 +4406,23 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
         adapter.run(dir, &["add", "."], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
         std::fs::write(dir.join("a.txt"), "a2\n").unwrap();
-        adapter.run(dir, &["stash", "push", "-m", "wip"], &[]).unwrap();
+        adapter
+            .run(dir, &["stash", "push", "-m", "wip"], &[])
+            .unwrap();
 
         let engine = SimulationEngine::new(adapter);
         let res = engine
-            .simulate_plan(
-                dir,
-                &[op("1", dir, OperationKind::StashClear)],
-            )
+            .simulate_plan(dir, &[op("1", dir, OperationKind::StashClear)])
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Warning);
         assert_eq!(res.steps[0].message.params["count"], "1");
@@ -3724,8 +4435,12 @@ mod tests {
         let dir = tmp.path();
         let adapter = GitAdapter::new();
         adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(dir, &["config", "user.name", "Base"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "Base"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
         adapter.run(dir, &["add", "."], &[]).unwrap();
         adapter.run(dir, &["commit", "-m", "init"], &[]).unwrap();
@@ -3735,7 +4450,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::ConfigSet { key: "-x".into(), value: Some("v".into()) })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::ConfigSet {
+                        key: "-x".into(),
+                        value: Some("v".into()),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3743,7 +4465,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::ConfigSet { key: "core.something".into(), value: None })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::ConfigSet {
+                        key: "core.something".into(),
+                        value: None,
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3751,7 +4480,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::ConfigSet { key: "user.name".into(), value: Some("Next".into()) })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::ConfigSet {
+                        key: "user.name".into(),
+                        value: Some("Next".into()),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Ready);
@@ -3760,7 +4496,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::ConfigSet { key: "user.name".into(), value: None })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::ConfigSet {
+                        key: "user.name".into(),
+                        value: None,
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Ready);
@@ -3771,27 +4514,41 @@ mod tests {
     fn simulate_remote_crud_checks_existence_and_name_shape() {
         let (tmp, adapter) = setup_diverged_repo(false);
         let dir = tmp.path();
-        adapter.run(dir, &["remote", "add", "origin", "https://example.com/x.git"], &[]).unwrap();
+        adapter
+            .run(
+                dir,
+                &["remote", "add", "origin", "https://example.com/x.git"],
+                &[],
+            )
+            .unwrap();
         let engine = SimulationEngine::new(adapter);
 
         // adding a taken name is invalid; a fresh name is ready
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::RemoteAdd {
-                    name: "origin".into(),
-                    url: "https://example.com/y.git".into(),
-                })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::RemoteAdd {
+                        name: "origin".into(),
+                        url: "https://example.com/y.git".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::RemoteAdd {
-                    name: "upstream".into(),
-                    url: "https://example.com/y.git".into(),
-                })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::RemoteAdd {
+                        name: "upstream".into(),
+                        url: "https://example.com/y.git".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Ready);
@@ -3800,20 +4557,28 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::RemoteSetUrl {
-                    name: "ghost".into(),
-                    url: "https://example.com/z.git".into(),
-                })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::RemoteSetUrl {
+                        name: "ghost".into(),
+                        url: "https://example.com/z.git".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::RemoteSetUrl {
-                    name: "origin".into(),
-                    url: "git@host:x.git".into(),
-                })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::RemoteSetUrl {
+                        name: "origin".into(),
+                        url: "git@host:x.git".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Ready);
@@ -3822,26 +4587,34 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::RemoteRename {
-                    from: "origin".into(),
-                    to: "origin".into(),
-                })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::RemoteRename {
+                        from: "origin".into(),
+                        to: "origin".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::RemoteDelete { name: "origin".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::RemoteDelete {
+                        name: "origin".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Warning);
-        assert!(
-            res.steps[0]
-                .warnings
-                .iter()
-                .any(|w| w.code == "sim.remoteDelete.noUndo")
-        );
+        assert!(res.steps[0]
+            .warnings
+            .iter()
+            .any(|w| w.code == "sim.remoteDelete.noUndo"));
     }
 
     #[test]
@@ -3854,7 +4627,13 @@ mod tests {
         let res = engine
             .simulate_plan(
                 dir,
-                &[op("1", dir, OperationKind::CheckoutCommit { hash: "main".into() })],
+                &[op(
+                    "1",
+                    dir,
+                    OperationKind::CheckoutCommit {
+                        hash: "main".into(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);
@@ -3891,13 +4670,23 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let adapter = GitAdapter::new();
         adapter.run(&dir, &["init", "-b", "main"], &[]).unwrap();
-        adapter.run(&dir, &["config", "user.email", "test@justgit.dev"], &[]).unwrap();
-        adapter.run(&dir, &["config", "user.name", "JustGit Test"], &[]).unwrap();
+        adapter
+            .run(&dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(&dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
         std::fs::write(dir.join("a.txt"), "a1\n").unwrap();
         adapter.run(&dir, &["add", "."], &[]).unwrap();
         adapter.run(&dir, &["commit", "-m", "init"], &[]).unwrap();
         let wt = dir.join(".worktrees/wt");
-        adapter.run(&dir, &["worktree", "add", "-b", "feat/wt", wt.to_str().unwrap()], &[]).unwrap();
+        adapter
+            .run(
+                &dir,
+                &["worktree", "add", "-b", "feat/wt", wt.to_str().unwrap()],
+                &[],
+            )
+            .unwrap();
         let moved = dir.join(".worktrees/wt-moved");
         std::fs::create_dir_all(&moved).unwrap();
 
@@ -3905,10 +4694,14 @@ mod tests {
         let res = engine
             .simulate_plan(
                 &dir,
-                &[op("1", &dir, OperationKind::WorktreeMove {
-                    from: wt.clone(),
-                    to: moved.clone(),
-                })],
+                &[op(
+                    "1",
+                    &dir,
+                    OperationKind::WorktreeMove {
+                        from: wt.clone(),
+                        to: moved.clone(),
+                    },
+                )],
             )
             .unwrap();
         assert_eq!(res.steps[0].status, StepStatus::Invalid);

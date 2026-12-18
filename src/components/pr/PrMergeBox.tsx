@@ -4,14 +4,7 @@ import * as prApi from "../../api/provider";
 import { useI18n } from "../../i18n/useI18n";
 import type { MergeMethod } from "../../types/provider";
 
-const BLOCKING_STATUSES = new Set([
-  "BEHIND",
-  "BLOCKED",
-  "DIRTY",
-  "UNSTABLE",
-  "DRAFT",
-  "UNKNOWN",
-]);
+const BLOCKING_STATUSES = new Set(["BEHIND", "BLOCKED", "DIRTY", "UNSTABLE", "DRAFT", "UNKNOWN"]);
 
 const METHODS: MergeMethod[] = ["merge", "squash", "rebase"];
 
@@ -64,7 +57,7 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
         detail.number,
         activeMethod,
         canDeleteBranch && mergeDeleteBranch,
-        detail.headRefName
+        detail.headRefName,
       );
       setConfirm(null);
       await afterWrite();
@@ -84,7 +77,7 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
         worktreePath,
         detail.number,
         canDeleteBranch && closeDeleteBranch,
-        detail.headRefName
+        detail.headRefName,
       );
       setConfirm(null);
       await afterWrite();
@@ -122,9 +115,7 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
             type="button"
             className={smallBtn}
             disabled={busy}
-            onClick={() =>
-              void runSimple(() => prApi.prReopen(worktreePath, detail.number))
-            }
+            onClick={() => void runSimple(() => prApi.prReopen(worktreePath, detail.number))}
           >
             {t("github.reopen")}
           </button>
@@ -136,9 +127,7 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
               type="button"
               className={smallBtn}
               disabled={busy}
-              onClick={() =>
-                void runSimple(() => prApi.prReady(worktreePath, detail.number))
-              }
+              onClick={() => void runSimple(() => prApi.prReady(worktreePath, detail.number))}
             >
               {t("github.ready")}
             </button>
@@ -221,16 +210,10 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
               })}
             </p>
             {canDeleteBranch && mergeDeleteBranch && (
-              <p className="text-[11px] text-ink-dim">
-                {t("github.merge.deleteBranch")}
-              </p>
+              <p className="text-[11px] text-ink-dim">{t("github.merge.deleteBranch")}</p>
             )}
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className={smallBtn}
-                onClick={() => setConfirm(null)}
-              >
+              <button type="button" className={smallBtn} onClick={() => setConfirm(null)}>
                 {t("common.cancel")}
               </button>
               <button
@@ -269,11 +252,7 @@ export function PrMergeBox({ worktreePath }: { worktreePath: string }) {
               </label>
             )}
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className={smallBtn}
-                onClick={() => setConfirm(null)}
-              >
+              <button type="button" className={smallBtn} onClick={() => setConfirm(null)}>
                 {t("common.cancel")}
               </button>
               <button

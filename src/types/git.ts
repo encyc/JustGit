@@ -163,8 +163,7 @@ export interface TagEntry {
 }
 
 export type CherryPickSource =
-  | { mode: "branch"; reference: string }
-  | { mode: "commits"; hashes: string[] };
+  { mode: "branch"; reference: string } | { mode: "commits"; hashes: string[] };
 
 export type CherryPickInclusion = "alreadyIncluded" | "notIncluded";
 
@@ -312,9 +311,7 @@ export interface ProjectRecord {
   lastOpenedAt: string;
 }
 
-export type InspectorTarget =
-  | { type: "wip" }
-  | { type: "commit"; hash: string };
+export type InspectorTarget = { type: "wip" } | { type: "commit"; hash: string };
 
 export interface CommitNode {
   hash: string;
@@ -334,11 +331,7 @@ export interface RepoFingerprint {
 }
 
 export type StepStatus =
-  | "ready"
-  | "warning"
-  | "conflictPredicted"
-  | "blockedByPrevious"
-  | "invalid";
+  "ready" | "warning" | "conflictPredicted" | "blockedByPrevious" | "invalid";
 
 export interface FileDiffStat {
   path: string;
@@ -375,20 +368,9 @@ export interface SimulationResult {
 }
 
 export type ExecutionState =
-  | "idle"
-  | "executing"
-  | "conflictPaused"
-  | "completed"
-  | "aborted"
-  | "failed"
-  | "recovery";
+  "idle" | "executing" | "conflictPaused" | "completed" | "aborted" | "failed" | "recovery";
 
-export type CherryPickCommitStatus =
-  | "pending"
-  | "applied"
-  | "conflicted"
-  | "skipped"
-  | "staged";
+export type CherryPickCommitStatus = "pending" | "applied" | "conflicted" | "skipped" | "staged";
 
 export interface CherryPickCommitState {
   hash: string;
@@ -454,9 +436,7 @@ export interface ConflictStages {
   isDeleteConflict: boolean;
 }
 
-export type ConflictResolution =
-  | { type: "keepContent"; content: string }
-  | { type: "deleteFile" };
+export type ConflictResolution = { type: "keepContent"; content: string } | { type: "deleteFile" };
 
 export interface BlameLine {
   /** 1-based line number in the viewed (worktree or requested ref) version. */

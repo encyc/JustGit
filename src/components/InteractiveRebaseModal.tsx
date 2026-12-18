@@ -53,17 +53,11 @@ interface DraftStep {
 
 /** The interactive rebase editor: reorder, rewrite or drop the commits
  *  between an upstream and the current branch, then run the replay. */
-export function InteractiveRebaseModal({
-  isOpen,
-  onClose,
-}: ModalProps) {
-  const { snapshot, repoPath, activeWorktreePath, executeNow } =
-    useJustGitStore();
+export function InteractiveRebaseModal({ isOpen, onClose }: ModalProps) {
+  const { snapshot, repoPath, activeWorktreePath, executeNow } = useJustGitStore();
   const { t, errorText } = useI18n();
   const currentBranch = snapshot?.activeStatus.branch ?? null;
-  const branches = (snapshot?.branches ?? []).filter(
-    (b) => b.name !== currentBranch
-  );
+  const branches = (snapshot?.branches ?? []).filter((b) => b.name !== currentBranch);
   const [upstream, setUpstream] = useState(branches[0]?.name ?? "");
   const [steps, setSteps] = useState<DraftStep[] | null>(null);
   const [mergeCount, setMergeCount] = useState(0);
@@ -72,9 +66,7 @@ export function InteractiveRebaseModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    const first = (snapshot?.branches ?? []).find(
-      (b) => b.name !== currentBranch
-    );
+    const first = (snapshot?.branches ?? []).find((b) => b.name !== currentBranch);
     setUpstream(first?.name ?? "");
     setSteps(null);
     setError(null);
@@ -99,7 +91,7 @@ export function InteractiveRebaseModal({
               subject: c.message,
               action: "pick" as DraftAction,
               message: c.message,
-            }))
+            })),
         );
       })
       .catch((e) => {
@@ -128,13 +120,10 @@ export function InteractiveRebaseModal({
     setSteps((prev) => {
       if (!prev) return prev;
       const next = [...prev];
-      const keptSoFar = next
-        .slice(0, index)
-        .filter((s) => s.action !== "drop");
+      const keptSoFar = next.slice(0, index).filter((s) => s.action !== "drop");
       if (action === "squash") {
         // Prefill the combined message: the previous kept subject plus ours.
-        const prevSubject =
-          keptSoFar[keptSoFar.length - 1]?.subject ?? next[index].subject;
+        const prevSubject = keptSoFar[keptSoFar.length - 1]?.subject ?? next[index].subject;
         next[index].message = `${prevSubject}\n\n${next[index].subject}`;
       } else if (action === "reword" && !next[index].message) {
         next[index].message = next[index].subject;
@@ -212,14 +201,8 @@ export function InteractiveRebaseModal({
     "h-[24px] rounded-[2px] bg-canvas border border-subtle px-1 text-[11px] text-ink outline-none focus:border-lane-0 cursor-pointer";
 
   return (
-    <ModalShell
-      title={t("modal.rebaseI.title")}
-      onClose={onClose}
-      widthClass="max-w-3xl"
-    >
-      <p className="text-xs text-ink-muted leading-relaxed">
-        {t("modal.rebaseI.body")}
-      </p>
+    <ModalShell title={t("modal.rebaseI.title")} onClose={onClose} widthClass="max-w-3xl">
+      <p className="text-xs text-ink-muted leading-relaxed">{t("modal.rebaseI.body")}</p>
       <label className="flex items-center gap-2">
         <span className="text-[11px] text-ink-muted shrink-0">
           {t("modal.rebaseI.upstreamLabel")}
@@ -289,9 +272,7 @@ export function InteractiveRebaseModal({
                 data-testid={`rebaseI-action-${i}`}
                 className={select}
               >
-                {(
-                  ["pick", "squash", "fixup", "reword", "drop"] as const
-                ).map((a) => (
+                {(["pick", "squash", "fixup", "reword", "drop"] as const).map((a) => (
                   <option key={a} value={a}>
                     {t(`modal.rebaseI.action.${a}`)}
                   </option>

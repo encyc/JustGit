@@ -116,7 +116,7 @@ export function parseConflictSegments(text: string): ConflictSegment[] {
 
 export function resolveHunkLines(
   hunk: ConflictHunk,
-  resolution: HunkResolution | undefined
+  resolution: HunkResolution | undefined,
 ): string[] {
   if (!resolution) {
     return [
@@ -137,7 +137,7 @@ export function resolveHunkLines(
 
 export function buildMergedText(
   segments: ConflictSegment[],
-  resolutions: Record<number, HunkResolution>
+  resolutions: Record<number, HunkResolution>,
 ): string {
   const out: string[] = [];
   for (const seg of segments) {

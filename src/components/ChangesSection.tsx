@@ -17,23 +17,11 @@ import {
 } from "lucide-react";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
-import {
-  buildFileTree,
-  flattenTree,
-  type TreeNode,
-} from "../utils/fileTree";
+import { buildFileTree, flattenTree, type TreeNode } from "../utils/fileTree";
 import { isStaged, preSelectedFiles } from "../workspace/intent";
 import { copyText } from "../utils/clipboard";
-import {
-  addIgnoreEntry,
-  fetchCommitMessage,
-  fetchRecentCommitMessages,
-} from "../api/tauri";
-import {
-  ContextMenuHost,
-  useContextMenu,
-  type ContextMenuItem,
-} from "./ContextMenu";
+import { addIgnoreEntry, fetchCommitMessage, fetchRecentCommitMessages } from "../api/tauri";
+import { ContextMenuHost, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import type { FileStatusEntry, OperationKind } from "../types/git";
 
 export function wipStatusLetter(entry: {
@@ -44,8 +32,7 @@ export function wipStatusLetter(entry: {
 }): string {
   if (entry.unmerged) return "!";
   if (entry.worktreeStatus === "?" || entry.indexStatus === "?") return "U";
-  const status =
-    entry.worktreeStatus !== "." ? entry.worktreeStatus : entry.indexStatus;
+  const status = entry.worktreeStatus !== "." ? entry.worktreeStatus : entry.indexStatus;
   return status === "." ? "M" : status;
 }
 
@@ -76,9 +63,7 @@ export function ChangesSection({
   const { t } = useI18n();
   const files: FileStatusEntry[] = snapshot?.activeStatus.files ?? [];
   const branch = snapshot?.activeStatus.branch ?? "HEAD";
-  const filesKey = files
-    .map((f) => `${f.path}:${f.indexStatus}:${f.worktreeStatus}`)
-    .join("|");
+  const filesKey = files.map((f) => `${f.path}:${f.indexStatus}:${f.worktreeStatus}`).join("|");
 
   const [open, setOpen] = useState(true);
   const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
@@ -99,19 +84,12 @@ export function ChangesSection({
   /** Recent full commit messages, offered for reuse in the message box. */
   const [recentMessages, setRecentMessages] = useState<string[]>([]);
   const [reuseOpen, setReuseOpen] = useState(false);
-  const {
-    menu: contextMenu,
-    open: openContextMenu,
-    close: closeContextMenu,
-  } = useContextMenu();
+  const { menu: contextMenu, open: openContextMenu, close: closeContextMenu } = useContextMenu();
 
   const headOid = snapshot?.activeStatus.headOid ?? null;
   const headCommit = useMemo(
-    () =>
-      headOid
-        ? snapshot?.commits.find((c) => c.hash === headOid)
-        : undefined,
-    [headOid, snapshot?.commits]
+    () => (headOid ? snapshot?.commits.find((c) => c.hash === headOid) : undefined),
+    [headOid, snapshot?.commits],
   );
 
   useEffect(() => {
@@ -158,30 +136,21 @@ export function ChangesSection({
   };
 
   const stagedFiles = useMemo(() => files.filter((f) => isStaged(f)), [files]);
-  const unstagedFiles = useMemo(
-    () => files.filter((f) => !isStaged(f)),
-    [files]
-  );
+  const unstagedFiles = useMemo(() => files.filter((f) => !isStaged(f)), [files]);
   // Bulk actions leave conflicted files alone: those are settled in the
   // conflict resolver, where each side is chosen on purpose.
   const bulkFiles = useMemo(() => files.filter((f) => !f.unmerged), [files]);
   // Untracked files count as unstaged here (their status is `?`), as does the
   // remaining worktree change of a partly staged file.
-  const needsStage = useMemo(
-    () => bulkFiles.filter((f) => f.worktreeStatus !== "."),
-    [bulkFiles]
-  );
-  const needsUnstage = useMemo(
-    () => bulkFiles.filter((f) => isStaged(f)),
-    [bulkFiles]
-  );
+  const needsStage = useMemo(() => bulkFiles.filter((f) => f.worktreeStatus !== "."), [bulkFiles]);
+  const needsUnstage = useMemo(() => bulkFiles.filter((f) => isStaged(f)), [bulkFiles]);
   const stagedRows = useMemo(
     () => flattenTree(buildFileTree(stagedFiles), collapsedDirs),
-    [stagedFiles, collapsedDirs]
+    [stagedFiles, collapsedDirs],
   );
   const unstagedRows = useMemo(
     () => flattenTree(buildFileTree(unstagedFiles), collapsedDirs),
-    [unstagedFiles, collapsedDirs]
+    [unstagedFiles, collapsedDirs],
   );
 
   const canCommit =
@@ -194,10 +163,7 @@ export function ChangesSection({
   const handleToggleAmend = async (next: boolean) => {
     setAmend(next);
     if (!next) {
-      if (
-        amendPrefill !== null &&
-        (message === amendPrefill || message.trim() === "")
-      ) {
+      if (amendPrefill !== null && (message === amendPrefill || message.trim() === "")) {
         setMessage("");
       }
       setAmendPrefill(null);
@@ -236,7 +202,7 @@ export function ChangesSection({
 
   const handleStageFile = async (path: string, staged: boolean) => {
     await runFileOperation(
-      staged ? { type: "unstage", files: [path] } : { type: "stage", files: [path] }
+      staged ? { type: "unstage", files: [path] } : { type: "stage", files: [path] },
     );
   };
 
@@ -258,7 +224,7 @@ export function ChangesSection({
 
   const toggleFile = (path: string) => {
     setSelectedFiles((prev) =>
-      prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
+      prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path],
     );
   };
 
@@ -302,7 +268,7 @@ export function ChangesSection({
     label: string,
     count: number,
     groupOpen: boolean,
-    onToggle: () => void
+    onToggle: () => void,
   ) => (
     <button
       onClick={onToggle}
@@ -346,8 +312,7 @@ export function ChangesSection({
       }
       const file = node.file as FileStatusEntry;
       const letter = wipStatusLetter(file);
-      const active =
-        selectedFile?.source === "wip" && selectedFile.path === file.path;
+      const active = selectedFile?.source === "wip" && selectedFile.path === file.path;
       const checked = selectedFiles.includes(file.path);
       const staged = isStaged(file);
       return (
@@ -412,17 +377,14 @@ export function ChangesSection({
                 danger: true,
                 separatorBefore: true,
                 disabled: !activeWorktreePath,
-                onSelect: () =>
-                  setPendingDiscard({ paths: [file.path], all: false }),
+                onSelect: () => setPendingDiscard({ paths: [file.path], all: false }),
               },
             ];
             openContextMenu(e, items);
           }}
           style={{ paddingLeft: 8 + depth * 12 }}
           className={`group mx-1 h-[24px] pr-2 rounded-[6px] flex items-center gap-1.5 text-[12px] cursor-pointer select-none transition ${
-            active
-              ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]"
-              : "text-ink hover:bg-elevated/70"
+            active ? "bg-[var(--sel-bg)] text-[var(--sel-fg)]" : "text-ink hover:bg-elevated/70"
           }`}
         >
           <input
@@ -435,18 +397,13 @@ export function ChangesSection({
             onClick={(e) => e.stopPropagation()}
             className="w-3 h-3 accent-lane-0 shrink-0 cursor-pointer"
           />
-          <FileText
-            className="w-3.5 h-3.5 shrink-0"
-            style={{ color: statusColor(letter) }}
-          />
+          <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: statusColor(letter) }} />
           <span className="truncate flex-1">{node.name}</span>
           <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
             <button
               type="button"
               title={staged ? t("menu.file.unstage") : t("menu.file.stage")}
-              aria-label={
-                staged ? t("menu.file.unstage") : t("menu.file.stage")
-              }
+              aria-label={staged ? t("menu.file.unstage") : t("menu.file.stage")}
               disabled={!activeWorktreePath}
               onClick={(e) => {
                 e.stopPropagation();
@@ -454,11 +411,7 @@ export function ChangesSection({
               }}
               className="p-0.5 rounded-[2px] text-ink-dim hover:text-ink hover:bg-surface disabled:opacity-30 cursor-pointer"
             >
-              {staged ? (
-                <Minus className="w-3 h-3" />
-              ) : (
-                <Plus className="w-3 h-3" />
-              )}
+              {staged ? <Minus className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
             </button>
             <button
               type="button"
@@ -504,10 +457,7 @@ export function ChangesSection({
     "h-[26px] w-[26px] rounded-[6px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:bg-elevated hover:border-strong disabled:opacity-30 disabled:hover:bg-elevated/60 disabled:cursor-not-allowed cursor-pointer transition";
 
   return (
-    <section
-      data-testid="changes-section"
-      className="pb-1"
-    >
+    <section data-testid="changes-section" className="pb-1">
       <div className="flex items-center px-1 pt-1">
         <button
           onClick={() => setOpen((v) => !v)}
@@ -594,9 +544,7 @@ export function ChangesSection({
       {open && (
         <div className="pb-1">
           {files.length === 0 ? (
-            <div className="px-3 py-2 text-[11px] text-ink-dim">
-              {t("changes.clean")}
-            </div>
+            <div className="px-3 py-2 text-[11px] text-ink-dim">{t("changes.clean")}</div>
           ) : (
             <>
               <div className="px-2 pb-1.5 space-y-1.5">
@@ -656,9 +604,7 @@ export function ChangesSection({
                     onChange={(e) => handleToggleAmend(e.target.checked)}
                     className="accent-accent rounded-[2px] cursor-pointer disabled:opacity-40"
                   />
-                  <span className={!headOid ? "opacity-40" : ""}>
-                    {t("changes.amend")}
-                  </span>
+                  <span className={!headOid ? "opacity-40" : ""}>{t("changes.amend")}</span>
                 </label>
                 <label className="flex items-center gap-1.5 text-[11px] text-ink-muted select-none cursor-pointer">
                   <input
@@ -669,11 +615,7 @@ export function ChangesSection({
                     data-testid="commit-allow-empty"
                     className="accent-accent rounded-[2px] cursor-pointer disabled:opacity-40"
                   />
-                  <span
-                    className={
-                      selectedFiles.length > 0 ? "opacity-40" : ""
-                    }
-                  >
+                  <span className={selectedFiles.length > 0 ? "opacity-40" : ""}>
                     {t("commit.allowEmpty")}
                   </span>
                 </label>
@@ -715,7 +657,7 @@ export function ChangesSection({
                       t("changes.stagedTitle", { count: stagedFiles.length }),
                       stagedFiles.length,
                       stagedOpen,
-                      () => setStagedOpen((v) => !v)
+                      () => setStagedOpen((v) => !v),
                     )}
                     {stagedOpen && renderRows(stagedRows, "staged")}
                     {unstagedFiles.length > 0 &&
@@ -725,7 +667,7 @@ export function ChangesSection({
                         }),
                         unstagedFiles.length,
                         unstagedOpen,
-                        () => setUnstagedOpen((v) => !v)
+                        () => setUnstagedOpen((v) => !v),
                       )}
                     {unstagedFiles.length > 0 &&
                       unstagedOpen &&
@@ -747,9 +689,7 @@ export function ChangesSection({
         >
           <div className="bg-surface border border-subtle rounded-md max-w-md w-full p-5 space-y-3 shadow-2xl">
             <h3 className="text-sm font-semibold text-ink">
-              {pendingDiscard.all
-                ? t("changes.discardAllConfirmTitle")
-                : t("changes.discardTitle")}
+              {pendingDiscard.all ? t("changes.discardAllConfirmTitle") : t("changes.discardTitle")}
             </h3>
             <p className="text-xs text-ink-muted leading-relaxed break-all">
               {pendingDiscard.all

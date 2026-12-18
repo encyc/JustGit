@@ -16,10 +16,7 @@ export function WorkspaceTabs({
   const showingWorkspace = activePrTab === null;
 
   return (
-    <div
-      data-testid="workspace-tabs"
-      className="flex-1 min-h-0 min-w-0 flex flex-col bg-canvas"
-    >
+    <div data-testid="workspace-tabs" className="flex-1 min-h-0 min-w-0 flex flex-col bg-canvas">
       <div className="h-[40px] px-2.5 shrink-0 bg-surface/50 border-b border-subtle flex items-center gap-1.5 select-none">
         <div
           role="tablist"
@@ -74,13 +71,7 @@ export function WorkspaceTabs({
         </div>
       </div>
 
-      <div
-        className={
-          showingWorkspace
-            ? "flex-1 min-h-0 min-w-0 flex flex-col"
-            : "hidden"
-        }
-      >
+      <div className={showingWorkspace ? "flex-1 min-h-0 min-w-0 flex flex-col" : "hidden"}>
         {children}
       </div>
       {!showingWorkspace && (

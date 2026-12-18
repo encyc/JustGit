@@ -91,11 +91,7 @@ describe("PrFilesPane", () => {
     });
     render(<PrFilesPane worktreePath="/repo" />);
 
-    dragSeparator(
-      screen.getByRole("separator", { name: /拖动调整 PR 文件列表宽度/ }),
-      220,
-      320
-    );
+    dragSeparator(screen.getByRole("separator", { name: /拖动调整 PR 文件列表宽度/ }), 220, 320);
     expect(useJustGitStore.getState().paneWidths.prFiles).toBe(320);
   });
 
@@ -121,8 +117,7 @@ describe("PrFilesPane inline comment trigger", () => {
         number: 12,
         files: [{ path: "a.ts", additions: 1, deletions: 1 }],
       }),
-      diffText:
-        "diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n-const b = 2;\n+const b = 3;\n",
+      diffText: "diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n-const b = 2;\n+const b = 3;\n",
     });
     render(<PrFilesPane worktreePath="/repo" />);
 

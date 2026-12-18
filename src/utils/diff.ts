@@ -31,8 +31,7 @@ const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
 export function parseUnifiedDiff(raw: string): ParsedDiff {
   if (!raw) return { isBinary: false, hunks: [] };
 
-  const isBinary =
-    /^Binary files .* differ$/m.test(raw) || /^GIT binary patch$/m.test(raw);
+  const isBinary = /^Binary files .* differ$/m.test(raw) || /^GIT binary patch$/m.test(raw);
   if (isBinary) return { isBinary: true, hunks: [] };
 
   const normalized = raw.replace(/\r\n/g, "\n");
@@ -154,7 +153,7 @@ export function countChangeBlocks(parsed: ParsedDiff): number {
 export function buildChangeBlockPatch(
   filePath: string,
   parsed: ParsedDiff,
-  changeIndex: number
+  changeIndex: number,
 ): string | null {
   let currentBlock = 0;
 
@@ -170,8 +169,7 @@ export function buildChangeBlockPatch(
       let end = i;
       while (
         end + 1 < hunk.lines.length &&
-        (isChangeLine(hunk.lines[end + 1]) ||
-          hunk.lines[end + 1].type === "meta")
+        (isChangeLine(hunk.lines[end + 1]) || hunk.lines[end + 1].type === "meta")
       ) {
         end += 1;
       }
@@ -267,4 +265,3 @@ export function sideBySideRows(hunk: DiffHunk): SideBySideRow[] {
 }
 
 export type OverviewMarkerType = "add" | "del" | "change";
-

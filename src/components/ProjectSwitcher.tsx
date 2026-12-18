@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Check,
-  ChevronsUpDown,
-  FolderGit2,
-  FolderOpen,
-  LayoutGrid,
-} from "lucide-react";
+import { Check, ChevronsUpDown, FolderGit2, FolderOpen, LayoutGrid } from "lucide-react";
 import { pickRepositoryFolder } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
@@ -16,8 +10,7 @@ const ITEM_CLASS =
   "w-full px-2.5 py-1.5 flex items-start gap-2 text-left cursor-pointer text-ink hover:bg-[var(--sel-bg)] hover:text-[var(--sel-fg)]";
 
 export function ProjectSwitcher() {
-  const { repoPath, recentProjects, openRepo, goHomeProjects } =
-    useJustGitStore();
+  const { repoPath, recentProjects, openRepo, goHomeProjects } = useJustGitStore();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -46,9 +39,7 @@ export function ProjectSwitcher() {
         setOpen(false);
       } else if (e.key === "ArrowDown" && e.target === triggerRef.current) {
         e.preventDefault();
-        menuRef.current
-          ?.querySelector<HTMLButtonElement>('[role="menuitemradio"]')
-          ?.focus();
+        menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitemradio"]')?.focus();
       }
     };
     window.addEventListener("mousedown", onPointerDown, true);
@@ -107,13 +98,9 @@ export function ProjectSwitcher() {
           data-tauri-drag-region="false"
           className="linear-popover absolute left-0 top-[calc(100%+6px)] z-[100] w-[300px] max-h-[60vh] overflow-y-auto py-1.5 rounded-[10px] text-[12px] text-ink select-none"
         >
-          <div className="px-2.5 pt-1 pb-1 text-[11px] text-ink-dim">
-            {t("project.recent")}
-          </div>
+          <div className="px-2.5 pt-1 pb-1 text-[11px] text-ink-dim">{t("project.recent")}</div>
           {projects.length === 0 && (
-            <div className="px-2.5 py-1.5 text-ink-dim">
-              {t("project.noRecents")}
-            </div>
+            <div className="px-2.5 py-1.5 text-ink-dim">{t("project.noRecents")}</div>
           )}
           {projects.map((proj) => {
             const isCurrent = proj.path === current?.path;
@@ -134,9 +121,7 @@ export function ProjectSwitcher() {
                   {isCurrent && <Check className="w-3.5 h-3.5 text-lane-0" />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">
-                    {proj.name}
-                  </span>
+                  <span className="block truncate font-medium">{proj.name}</span>
                   <span className="block truncate font-mono text-[11px] text-ink-dim">
                     {proj.path}
                   </span>

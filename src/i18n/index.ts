@@ -8,8 +8,7 @@ const zhCN = {
   "common.close": "关闭",
   "common.save": "保存",
   "common.applyNow": "立即 Apply",
-  "common.addToPlan": "加入计划",
-  "common.addToQueue": "加入计划队列",
+  "common.addToPlan": "确认执行",
   "common.moveUp": "上移第 {{index}} 步",
   "common.moveDown": "下移第 {{index}} 步",
   "common.deleteStep": "删除第 {{index}} 步",
@@ -43,17 +42,13 @@ const zhCN = {
   "settings.git.fetchPrune": "Fetch 默认 --prune",
   "settings.git.fetchPruneHint": "Fetch 时默认勾选清理已删除的远端分支。",
   "settings.git.pushSetUpstream": "Push 默认 --set-upstream",
-  "settings.git.pushSetUpstreamHint":
-    "Push 时默认把当前分支的上游设为所推远端。",
+  "settings.git.pushSetUpstreamHint": "Push 时默认把当前分支的上游设为所推远端。",
   "settings.git.stashIncludeUntracked": "Stash 面板默认包含未跟踪文件",
-  "settings.git.stashIncludeUntrackedHint":
-    "在 Stash 面板暂存改动时默认勾选包含未跟踪文件。",
+  "settings.git.stashIncludeUntrackedHint": "在 Stash 面板暂存改动时默认勾选包含未跟踪文件。",
   "settings.logs.limit": "历史加载条数上限",
-  "settings.logs.limitHint":
-    "每次读取命令历史时最多加载多少条（只影响查询，不清理日志文件）。",
+  "settings.logs.limitHint": "每次读取命令历史时最多加载多少条（只影响查询，不清理日志文件）。",
   "settings.logs.openOnApply": "执行完成后自动展开日志抽屉",
-  "settings.logs.openOnApplyHint":
-    "Apply、立即执行或冲突续做完成后自动展开底部日志抽屉。",
+  "settings.logs.openOnApplyHint": "Apply、立即执行或冲突续做完成后自动展开底部日志抽屉。",
   "settings.worktree.saved": "已保存",
   "settings.about.gitVersion": "Git 版本",
   "settings.about.settingsPath": "设置文件路径",
@@ -171,8 +166,7 @@ const zhCN = {
     "即将把当前 Worktree（{{worktree}}）从 {{current}} 切换到 {{branch}}，会改写该目录的工作文件；如果该目录正被 Agent 或编辑器使用，可能影响它们的上下文。",
   "sidebar.switchConfirmAction": "确认切换",
   "sidebar.deleteConfirmTitle": "删除分支 {{name}}？",
-  "sidebar.deleteConfirmBody":
-    "确认后将立即删除该分支。Git 默认拒绝删除含有未合并提交的分支。",
+  "sidebar.deleteConfirmBody": "确认后将立即删除该分支。Git 默认拒绝删除含有未合并提交的分支。",
   "sidebar.deleteForce": "强制删除（丢弃未合并提交；提交本身可经 reflog 找回）",
   "sidebar.deleteAction": "确认删除",
   "sidebar.removeWtConfirmTitle": "移除 Worktree {{name}}？",
@@ -292,35 +286,19 @@ const zhCN = {
   "diff.binary": "二进制文件无法显示文本 Diff。",
   "diff.noNewline": "\\ No newline at end of file",
 
-  // Plan sidebar
-  "plan.title": "操作计划队列",
-  "plan.subtitle": "先点选组合并预览，确认符合预期再 Apply",
-  "plan.empty":
-    "计划队列为空。可从 `// WIP` 提交、分支或合并向导中加入操作，先预览再 Apply。",
-  "plan.clear": "清空计划",
-  "plan.applyPlan": "Apply Plan ({{count}})",
+  // Status badges shared by guided operation previews.
   "plan.badge.ready": "预计成功",
   "plan.badge.warning": "有风险",
   "plan.badge.conflictPredicted": "预计冲突",
   "plan.badge.blockedByPrevious": "等待前置",
   "plan.badge.invalid": "不可执行",
-  "plan.predictedConflicts": "预测冲突文件: {{files}}",
-  "plan.warnings": "提示",
-  "plan.cherryPick.commits": "提交顺序：{{hashes}}",
-  "plan.cherryPick.editMessage": "编辑提交信息",
-  "plan.collapse": "收起计划侧栏",
-  "plan.expand": "展开计划侧栏",
-  "plan.resize": "拖动调整计划侧栏宽度，双击恢复默认",
 
   // CLI log drawer
-  "cli.noCommand": "暂无待执行或最近执行的 Git 命令",
+  "cli.noCommand": "暂无最近执行的 Git 命令",
   "cli.expand": "展开日志",
   "cli.collapse": "收起日志",
-  "cli.upcomingTab": "即将执行的命令 ({{count}})",
   "cli.historyTab": "命令学习日志 ({{count}})",
   "cli.searchPlaceholder": "搜索历史 Git 命令...",
-  "cli.upcomingEmpty":
-    "向计划队列添加操作后，此处会展示对应的真实 git 命令与参数白话解释。",
   "cli.historyEmpty": "暂无匹配的命令学习记录。",
 
   // Conflict resolver
@@ -356,7 +334,8 @@ const zhCN = {
   "conflict.hunkReset": "重选",
   "conflict.hunkEdit": "编辑",
   "conflict.expandLines": "展开 {{count}} 行未冲突代码",
-  "conflict.allResolvedHint": "点击「继续执行」自动完成提交并返回工作区；若已在外部完成提交，可直接返回工作区。",
+  "conflict.allResolvedHint":
+    "点击「继续执行」自动完成提交并返回工作区；若已在外部完成提交，可直接返回工作区。",
   "conflict.rollbackTitle": "确认回滚整个本次 Apply 计划？",
   "conflict.rollbackBody":
     "系统将中止当前冲突，并按逆序安全回退本次计划中已完成的步骤（已 Commit 的本地文件会通过 reset --mixed 保留在工作区，不会丢失代码）。",
@@ -380,40 +359,30 @@ const zhCN = {
   "modal.merge.prependSwitch": "前置切分支步骤",
   "modal.merge.card.ff.title": "Fast-Forward（快进合并）",
   "modal.merge.card.ff.flag": "--ff-only",
-  "modal.merge.card.ff.scenario":
-    "目标分支没有新提交，可以直接线性推进；若已分叉会直接阻止。",
-  "modal.merge.card.ff.graph":
-    "不产生合并节点，只前移分支指针，历史保持一条直线。",
-  "modal.merge.card.ff.rev":
-    "最干净也最安全，提交仍在原分支上，可用 reflog 找回指针。",
+  "modal.merge.card.ff.scenario": "目标分支没有新提交，可以直接线性推进；若已分叉会直接阻止。",
+  "modal.merge.card.ff.graph": "不产生合并节点，只前移分支指针，历史保持一条直线。",
+  "modal.merge.card.ff.rev": "最干净也最安全，提交仍在原分支上，可用 reflog 找回指针。",
   "modal.merge.card.noff.title": "No-FF（保留合并节点）",
   "modal.merge.card.noff.flag": "--no-ff",
-  "modal.merge.card.noff.scenario":
-    "功能分支合入 main，希望完整保留来源分支的开发轨迹。",
+  "modal.merge.card.noff.scenario": "功能分支合入 main，希望完整保留来源分支的开发轨迹。",
   "modal.merge.card.noff.graph": "生成双父合并节点，拓扑图出现分叉后再汇合。",
   "modal.merge.card.noff.rev": "安全，合并节点可用 reset 回退到第一父提交。",
   "modal.merge.card.squash.title": "Squash（压缩为单提交）",
   "modal.merge.card.squash.flag": "--squash",
-  "modal.merge.card.squash.scenario":
-    "多个零碎提交（例如 AI Agent 多轮试错）想压成 1 个干净提交。",
-  "modal.merge.card.squash.graph":
-    "目标分支只多出 1 个单父提交，来源分支的中间提交不进入历史。",
-  "modal.merge.card.squash.rev":
-    "原分支提交不受影响，但合入历史不可单独回退。",
+  "modal.merge.card.squash.scenario": "多个零碎提交（例如 AI Agent 多轮试错）想压成 1 个干净提交。",
+  "modal.merge.card.squash.graph": "目标分支只多出 1 个单父提交，来源分支的中间提交不进入历史。",
+  "modal.merge.card.squash.rev": "原分支提交不受影响，但合入历史不可单独回退。",
   "modal.merge.label.scenario": "适用场景：",
   "modal.merge.label.graph": "历史图影响：",
   "modal.merge.label.rev": "可逆性提示：",
   "modal.merge.squashLabel": "Squash 提交说明（必填）",
-  "modal.merge.squashPlaceholder":
-    "填写 Squash 合并后的单一提交说明...",
+  "modal.merge.squashPlaceholder": "填写 Squash 合并后的单一提交说明...",
   "modal.branch.title": "新建 Branch",
   "modal.branch.namePlaceholder": "例如: feat/login",
   "modal.branch.startPlaceholder": "起点分支，例如: main",
-  "modal.branch.hint":
-    "新分支会从起点提交处创建，不会自动切换当前分支。",
+  "modal.branch.hint": "新分支会从起点提交处创建，不会自动切换当前分支。",
   "modal.worktree.title": "新建 Worktree（平行工作区）",
-  "modal.worktree.desc":
-    "为并行开发或 AI Agent 创建独立工作目录，与当前目录互不干扰。",
+  "modal.worktree.desc": "为并行开发或 AI Agent 创建独立工作目录，与当前目录互不干扰。",
   "modal.worktree.pathPlaceholder": "Worktree 目录路径",
   "modal.worktree.branchPlaceholder": "分支名称，例如: feat/agent-1",
   "modal.worktree.createBranch": "同时新建该分支（git worktree add -b）",
@@ -454,8 +423,7 @@ const zhCN = {
   "modal.cherryPick.mainline.title": "Merge Commit 的 Mainline Parent",
   "modal.cherryPick.mainline.desc":
     "所选提交包含 Merge Commit，请选择以哪个父提交为基准计算改动（git cherry-pick -m）。",
-  "modal.cherryPick.mainline.multiHint":
-    "如选中多个 Merge Commit，此处选择会同时生效。",
+  "modal.cherryPick.mainline.multiHint": "如选中多个 Merge Commit，此处选择会同时生效。",
   "modal.cherryPick.mainline.required": "未选择 Mainline Parent 时不能执行。",
   "modal.cherryPick.mainline.parent": "Parent {{n}}",
   "modal.cherryPick.options.title": "执行选项",
@@ -468,8 +436,7 @@ const zhCN = {
   "modal.cherryPick.options.noCommitEmptyHint":
     "No Commit 模式下不会产生空提交，空提交策略不生效。",
   "modal.cherryPick.options.editMessage": "编辑提交信息（Edit Commit Message）",
-  "modal.cherryPick.options.editMessageHint":
-    "仅在选择单个提交且非 No Commit 模式时可用。",
+  "modal.cherryPick.options.editMessageHint": "仅在选择单个提交且非 No Commit 模式时可用。",
   "modal.cherryPick.options.messagePlaceholder": "Cherry-pick 后的新 Commit 提交说明…",
   "modal.cherryPick.options.messageRequired": "请输入新提交的提交说明。",
   "modal.cherryPick.preview.title": "预检预览",
@@ -481,7 +448,7 @@ const zhCN = {
   "modal.cherryPick.preview.pending": "选择提交后显示预检结果。",
   // VSCode-style workbench additions
   "changes.title": "更改 ({{count}})",
-  "changes.messagePlaceholder": "消息（⌘Enter 提交到 \"{{branch}}\"）",
+  "changes.messagePlaceholder": '消息（⌘Enter 提交到 "{{branch}}"）',
   "changes.commit": "提交到 {{branch}}",
   "changes.amend": "追加到最新提交 (Amend)",
   "changes.amendCommit": "Amend 到 {{branch}}",
@@ -502,8 +469,7 @@ const zhCN = {
     "相对仓库根目录的路径；分支名中的 / 会替换为 -。实际路径示例：{{example}}",
   "projectSettings.excludeHint":
     "位于仓库内的 Worktree 父目录会自动写入 .git/info/exclude，避免污染 git status。",
-  "projectSettings.invalidRoot":
-    "请输入仓库内的相对路径（不能是绝对路径或包含 ..）。",
+  "projectSettings.invalidRoot": "请输入仓库内的相对路径（不能是绝对路径或包含 ..）。",
 
   // App shell
   // Cherry-pick result
@@ -525,7 +491,6 @@ const zhCN = {
   "app.recoveryBanner":
     "检测到中断或异常的计划会话（状态: {{state}}{{error}}）。建议先安全回滚后再继续操作。",
   "app.rollbackSafe": "安全回滚计划",
-  "app.toast.planCompleted": "已成功执行 {{count}} 个操作",
   "app.toast.completed": "操作已成功执行",
   "app.toast.conflictResolved": "冲突已解决，计划全部执行完成",
   "app.toast.rolledBack": "已安全回滚本次计划",
@@ -549,10 +514,9 @@ const zhCN = {
   "errors.pending_recovery_session":
     "存在未完成的执行或异常恢复会话，请先继续、中止或回滚当前现场后再执行新计划。",
   "errors.no_active_session": "当前没有处于暂停状态的执行计划。",
-  "errors.invalid_session_state":
-    "当前会话状态不允许该操作（需处于 ConflictPaused 状态）。",
-  "errors.unresolved_conflicts":
-    "仍有 {{count}} 个冲突文件未解决，请先解决并标记为 Resolved。",
+  "errors.invalid_session_state": "当前会话状态不允许该操作（需处于 ConflictPaused 状态）。",
+  "errors.invalid_plan": "该计划未通过执行前的模拟校验，已阻止写入，请重新预演。",
+  "errors.unresolved_conflicts": "仍有 {{count}} 个冲突文件未解决，请先解决并标记为 Resolved。",
   "errors.merge_target_not_checked_out":
     "目标分支 `{{branch}}` 未在任何 Worktree 中检出，无法执行 Merge。",
   "errors.cherry_pick_target_not_checked_out":
@@ -563,20 +527,16 @@ const zhCN = {
     "工作区 `{{path}}` 有尚未完成的 Git 操作（Merge / Cherry-pick 等），请先处理。",
   "errors.invalid_commit": "无效的提交 ID：`{{hash}}`。",
   "errors.io_error": "文件读写失败",
+  "errors.settings_load_failed": "设置加载失败；为避免覆盖原文件，已阻止这次保存。",
   "errors.folder_picker_failed": "无法打开文件夹选择器",
   "errors.settings_root_empty": "Worktree 根目录不能为空。",
   "errors.settings_root_absolute": "Worktree 根目录必须是仓库内的相对路径。",
-  "errors.settings_root_parent":
-    "Worktree 根目录不能包含 `..` 或绝对路径。",
+  "errors.settings_root_parent": "Worktree 根目录不能包含 `..` 或绝对路径。",
   "errors.settings_root_invalid": "Worktree 根目录无效。",
-  "errors.settings_theme_invalid":
-    "主题设置无效（仅支持 system / light / dark）。",
-  "errors.settings_locale_invalid":
-    "语言设置无效（仅支持 zh-CN / en-US）。",
-  "errors.settings_diff_view_invalid":
-    "默认 Diff 视图设置无效（仅支持 inline / split）。",
-  "errors.settings_diff_scope_invalid":
-    "默认差异范围设置无效（仅支持 diff / full）。",
+  "errors.settings_theme_invalid": "主题设置无效（仅支持 system / light / dark）。",
+  "errors.settings_locale_invalid": "语言设置无效（仅支持 zh-CN / en-US）。",
+  "errors.settings_diff_view_invalid": "默认 Diff 视图设置无效（仅支持 inline / split）。",
+  "errors.settings_diff_scope_invalid": "默认差异范围设置无效（仅支持 diff / full）。",
   "errors.settings_log_limit_invalid": "日志条数上限需在 10 到 1000 之间。",
   "errors.settings_serialize_failed": "无法序列化设置",
 
@@ -599,8 +559,7 @@ const zhCN = {
     "从 `{{startPoint}}` 所在位置创建新分支 `{{name}}`，不会切换当前工作区。",
   "cli.branchCreate.summary": "创建新分支指针",
   "cli.branchSwitch.title": "切换到 Branch `{{branch}}`",
-  "cli.branchSwitch.consequence":
-    "将当前工作区切换到分支 `{{branch}}`（要求工作区先保持干净）。",
+  "cli.branchSwitch.consequence": "将当前工作区切换到分支 `{{branch}}`（要求工作区先保持干净）。",
   "cli.branchSwitch.summary": "安全切换当前工作区所在分支",
   "cli.branchDelete.title": "删除 Branch `{{branch}}`",
   "cli.branchDelete.consequenceForce":
@@ -635,12 +594,11 @@ const zhCN = {
   "cli.worktreeRemove.consequence":
     "从磁盘删除工作区目录 `{{path}}`（对应的分支本身不会被删除，但未提交文件将永久丢失）。",
   "cli.worktreeRemove.summary": "移除不再需要的 Worktree 目录",
-  "cli.worktreeRemove.flagForce":
-    "强制删除即使存在未提交改动的工作区目录（不可逆！）",
+  "cli.worktreeRemove.flagForce": "强制删除即使存在未提交改动的工作区目录（不可逆！）",
 
   // Backend simulation messages
-  "sim.blockedPrevious":
-    "前置步骤预计发生冲突或无法执行，需在 Apply 解决前置步骤后继续。",
+  "sim.blockedPrevious": "前置步骤预计发生冲突或无法执行，需在 Apply 解决前置步骤后继续。",
+  "sim.invalidOperation": "操作参数不合法，已阻止执行。",
   "sim.commit.noFiles": "未勾选任何要提交的文件。",
   "sim.commit.noMessage": "请填写 Commit 提交说明。",
   "sim.worktree.missing": "目标 Worktree 不存在。",
@@ -654,13 +612,11 @@ const zhCN = {
   "sim.branch.startInvalid": "起点引用 `{{startPoint}}` 不存在或无效。",
   "sim.branch.created": "将从 `{{startPoint}}` 创建分支 `{{name}}`",
   "sim.branch.missing": "分支 `{{branch}}` 不存在。",
-  "sim.branch.checkedOutElsewhere":
-    "分支 `{{branch}}` 已在另一个 Worktree（{{path}}）中检出。",
+  "sim.branch.checkedOutElsewhere": "分支 `{{branch}}` 已在另一个 Worktree（{{path}}）中检出。",
   "sim.branchSwitch.dirty":
     "当前工作区还有 {{count}} 个未提交改动，切换分支前请先在队列前排入 Commit。",
   "sim.branchSwitch.ready": "将切换工作区到分支 `{{branch}}`",
-  "sim.branchDelete.checkedOut":
-    "分支 `{{branch}}` 当前正被某个 Worktree 检出，无法删除。",
+  "sim.branchDelete.checkedOut": "分支 `{{branch}}` 当前正被某个 Worktree 检出，无法删除。",
   "sim.branchDelete.unmerged":
     "分支 `{{branch}}` 尚有未合并提交，安全删除会被 Git 阻止（可改选强制删除）。",
   "sim.branchDelete.warning":
@@ -689,27 +645,23 @@ const zhCN = {
   "sim.cherryPick.mainlineInvalid":
     "Mainline Parent `-m {{n}}` 超出范围：该 Merge Commit 只有 {{count}} 个父提交。",
   "sim.cherryPick.noPrediction":
-    "当前 Git {{version}} 低于 2.40，无法预演 Cherry-pick 的冲突结果；仍可加入计划队列执行。",
-  "sim.cherryPick.gapWarning":
-    "所选提交之间跳过了 {{count}} 个提交，可能存在依赖遗漏。",
+    "当前 Git {{version}} 低于 2.40，无法预演 Cherry-pick 的冲突结果；确认后仍会经预检并立即执行。",
+  "sim.cherryPick.gapWarning": "所选提交之间跳过了 {{count}} 个提交，可能存在依赖遗漏。",
   "sim.cherryPick.conflicts":
     "预检发现 cherry-pick `{{hash}}`（{{subject}}）时有 {{count}} 个文件冲突，Apply 时将暂停并进入冲突解决器。",
-  "sim.cherryPick.emptySkipped":
-    "有 {{count}} 个提交的改动已存在，执行时将跳过（空提交）。",
+  "sim.cherryPick.emptySkipped": "有 {{count}} 个提交的改动已存在，执行时将跳过（空提交）。",
   "sim.cherryPick.readyNoCommit":
     "预计应用 {{count}} 个提交的改动到 `{{targetBranch}}` 的暂存区（--no-commit，不创建提交）",
   "sim.cherryPick.ready":
     "预计 Cherry-pick {{count}} 个提交到 `{{targetBranch}}`（{{files}} 个文件变更）",
   "sim.worktreeAdd.dirExists": "目录 `{{path}}` 已存在。",
   "sim.worktreeAdd.branchExists": "分支 `{{branch}}` 已存在。",
-  "sim.worktreeAdd.branchCheckedOut":
-    "分支 `{{branch}}` 已被其他 Worktree 检出。",
+  "sim.worktreeAdd.branchCheckedOut": "分支 `{{branch}}` 已被其他 Worktree 检出。",
   "sim.worktreeAdd.ready": "将新建 Worktree 目录 `{{path}}` 并检出 `{{branch}}`",
   "sim.worktreeRemove.missing": "要移除的 Worktree 不存在。",
   "sim.worktreeRemove.dirty":
     "该 Worktree 存在未提交改动，安全移除会被阻止（需先 Commit 或勾选强制移除）。",
-  "sim.worktreeRemove.ready":
-    "注意：将从磁盘永久移除 Worktree `{{path}}`（不可逆操作）。",
+  "sim.worktreeRemove.ready": "注意：将从磁盘永久移除 Worktree `{{path}}`（不可逆操作）。",
 
   // Remote sync & stash
   "cli.fetch.title": "Fetch：从 `{{remote}}` 获取远端更新",
@@ -717,7 +669,8 @@ const zhCN = {
   "cli.fetch.summary": "从远端下载最新提交与分支引用",
   "cli.fetch.flagPrune": "同时清理远端已删除的分支引用",
   "cli.pull.title": "Pull：从 `{{remote}}` 拉取并合并",
-  "cli.pull.consequence": "把 `{{remote}}` 的新提交合并到当前分支；若有冲突会暂停并进入冲突解决器。",
+  "cli.pull.consequence":
+    "把 `{{remote}}` 的新提交合并到当前分支；若有冲突会暂停并进入冲突解决器。",
   "cli.pull.summary": "拉取远端更新并合并到当前分支",
   "cli.pull.flagNoRebase": "使用 Merge 方式整合远端提交，不改写已有提交历史",
   "cli.push.title": "Push：把 `{{branch}}` 推送到 `{{remote}}`",
@@ -729,13 +682,16 @@ const zhCN = {
   "cli.stashPush.summary": "把当前改动存入 Stash",
   "cli.stashPush.flagUntracked": "同时保存未跟踪文件",
   "cli.stashApply.title": "Stash Apply：恢复第 {{index}} 条 Stash",
-  "cli.stashApply.consequence": "把 `stash@{{{index}}}` 的改动应用到当前工作区，保留该 Stash 条目。",
+  "cli.stashApply.consequence":
+    "把 `stash@{{{index}}}` 的改动应用到当前工作区，保留该 Stash 条目。",
   "cli.stashApply.summary": "应用 Stash 改动但保留条目",
   "cli.stashPop.title": "Stash Pop：恢复并移除第 {{index}} 条 Stash",
-  "cli.stashPop.consequence": "把 `stash@{{{index}}}` 的改动应用到当前工作区，并在成功后删除该条目。",
+  "cli.stashPop.consequence":
+    "把 `stash@{{{index}}}` 的改动应用到当前工作区，并在成功后删除该条目。",
   "cli.stashPop.summary": "应用并移除 Stash 条目",
   "cli.stashDrop.title": "Stash Drop：删除第 {{index}} 条 Stash",
-  "cli.stashDrop.consequence": "永久删除 `stash@{{{index}}}`，该条目中的改动通常只能通过 reflog 找回。",
+  "cli.stashDrop.consequence":
+    "永久删除 `stash@{{{index}}}`，该条目中的改动通常只能通过 reflog 找回。",
   "cli.stashDrop.summary": "永久删除 Stash 条目",
   "cli.cherryPick.title": "Cherry-pick {{count}} 个提交到 `{{target}}`",
   "cli.cherryPick.consequence":
@@ -753,7 +709,8 @@ const zhCN = {
   "sim.remote.pull": "预计从 `{{remote}}` 拉取更新并合并到当前分支。",
   "sim.remote.push": "预计把 `{{branch}}` 推送到 `{{remote}}`（设置上游={{setUpstream}}）。",
   "sim.push.branchMissing": "本地分支 `{{branch}}` 不存在，无法推送。",
-  "sim.stash.push": "预计保存 {{count}} 个未提交文件到 Stash（包含未跟踪文件={{includeUntracked}}）。",
+  "sim.stash.push":
+    "预计保存 {{count}} 个未提交文件到 Stash（包含未跟踪文件={{includeUntracked}}）。",
   "sim.stash.nothing": "当前工作区没有可 Stash 的改动。",
   "sim.stash.missing": "Stash 条目 `stash@{{{index}}}` 不存在（可能已被其他操作修改）。",
   "sim.stash.apply": "预计应用 Stash `stash@{{{index}}}`（保留条目）。",
@@ -767,7 +724,8 @@ const zhCN = {
   "exec.log.stashPush": "保存 Stash",
   "exec.log.stashApply": "应用 Stash",
   "exec.log.stashPop": "弹出 Stash",
-  "exec.log.stashDrop": "删除 Stash", "exec.log.squashCommit": "完成 Squash Merge 提交",
+  "exec.log.stashDrop": "删除 Stash",
+  "exec.log.squashCommit": "完成 Squash Merge 提交",
   "exec.log.mergeContinue": "继续完成 Merge",
   "exec.log.rollbackCommit": "回退 Commit（保留工作区改动）",
   "exec.log.rollbackMerge": "回退 Merge 提交",
@@ -795,10 +753,11 @@ const zhCN = {
   "exec.log.squashCommitChanges": "提交 Squash Merge 改动",
   "exec.log.addWorktree": "创建 Worktree",
   "exec.log.removeWorktree": "移除 Worktree",
-  "exec.warning.worktreeDirty":
-    "新建的 Worktree `{{path}}` 存在未提交改动，已保留以防数据丢失。",
+  "exec.warning.worktreeDirty": "新建的 Worktree `{{path}}` 存在未提交改动，已保留以防数据丢失。",
   "exec.error.abortConflict": "中止当前冲突失败，请手动检查仓库状态。",
   "exec.error.rollback": "回滚失败，请手动检查仓库状态。",
+  "exec.error.checkpointMismatch":
+    "检测到已中断步骤留下了未记录的仓库变化，回滚未完成；请手动检查仓库状态。",
   legacy: "{{text}}",
   // File actions (stage / unstage / stash / discard)
   "menu.file.stage": "暂存此文件（Stage）",
@@ -825,7 +784,8 @@ const zhCN = {
   "cli.unstage.consequence": "把选中文件从暂存区移出，保留工作区中的改动。",
   "cli.unstage.summary": "把文件改动移出暂存区",
   "cli.discard.title": "Discard：放弃 {{count}} 个文件的更改",
-  "cli.discard.consequence": "把已跟踪文件恢复为 HEAD 版本，并删除未跟踪/新增文件；此操作不可撤销。",
+  "cli.discard.consequence":
+    "把已跟踪文件恢复为 HEAD 版本，并删除未跟踪/新增文件；此操作不可撤销。",
   "cli.discard.summary": "放弃文件更改并恢复为 HEAD",
   "cli.discard.flagWorktree": "同时改写工作区文件为 HEAD 内容",
   "sim.stage.noFiles": "没有选择要暂存的文件。",
@@ -960,8 +920,7 @@ const zhCN = {
   "github.cancel": "取消",
   "github.logout": "登出",
   "github.logoutConfirmTitle": "登出 {{login}}？",
-  "github.logoutConfirmBody":
-    "只会删除本机 gh 保存的凭据，不会在 GitHub 上吊销该 token。",
+  "github.logoutConfirmBody": "只会删除本机 gh 保存的凭据，不会在 GitHub 上吊销该 token。",
   "github.switchAccount": "切换",
   "github.active": "活跃",
   "github.source.keyring": "系统钥匙串",
@@ -988,19 +947,22 @@ const zhCN = {
 
   // Revert / Reset / Rebase
   "cli.revert.title": "Revert：回滚 {{count}} 个提交",
-  "cli.revert.consequence": "在每个被回滚提交的原位置之后追加一个内容相反的新提交；原提交保留在历史中。回滚顺序为新提交在前。",
+  "cli.revert.consequence":
+    "在每个被回滚提交的原位置之后追加一个内容相反的新提交；原提交保留在历史中。回滚顺序为新提交在前。",
   "cli.revert.summary": "生成内容相反的回滚提交",
-  "cli.revert.flagNoEdit": "直接使用自动生成的回滚说明（Revert \"<原说明>\"\"），不打开编辑器",
+  "cli.revert.flagNoEdit": '直接使用自动生成的回滚说明（Revert "<原说明>""），不打开编辑器',
   "cli.reset.title": "Reset（{{mode}}）：把分支指针移到 {{target}}",
   "cli.reset.consequenceSoft": "只移动分支指针：原提交的改动仍完整保留在暂存区。",
   "cli.reset.consequenceMixed": "移动分支指针并清空暂存区：差异保留在工作区，可重新暂存。",
-  "cli.reset.consequenceHard": "移动分支指针并把已跟踪文件重置为该提交的内容；仅在工作区干净时允许执行。",
+  "cli.reset.consequenceHard":
+    "移动分支指针并把已跟踪文件重置为该提交的内容；仅在工作区干净时允许执行。",
   "cli.reset.summary": "移动当前分支的指针",
   "cli.reset.flagSoft": "保留暂存区：被丢弃提交的改动仍处于已暂存状态",
   "cli.reset.flagMixed": "清空暂存区：被丢弃提交的改动留在工作区",
   "cli.reset.flagHard": "重置暂存区与工作区：要求工作区干净，被丢弃的提交可经 reflog 找回",
   "cli.rebase.title": "Rebase：把当前分支变基到 {{branch}}",
-  "cli.rebase.consequence": "把当前分支独有的提交逐个重放到 {{upstream}} 之上，历史变为线性；合并提交会被丢弃。",
+  "cli.rebase.consequence":
+    "把当前分支独有的提交逐个重放到 {{upstream}} 之上，历史变为线性；合并提交会被丢弃。",
   "cli.rebase.summary": "重放当前分支的提交",
   "cli.rebase.flagEmpty": "重放后变为空的提交会被自动丢弃",
   "sim.revert.noCommits": "没有选择要回滚的提交。",
@@ -1010,7 +972,8 @@ const zhCN = {
   "sim.revert.ready": "预计追加 {{count}} 个回滚提交，改动 {{files}} 个文件。",
   "sim.reset.detached": "当前处于 Detached HEAD，没有分支指针可以移动。",
   "sim.reset.invalidTarget": "{{target}} 不是有效的提交。",
-  "sim.reset.dirtyHard": "工作区有 {{count}} 个未提交改动，--hard 会丢弃它们；请先提交、暂存或放弃。",
+  "sim.reset.dirtyHard":
+    "工作区有 {{count}} 个未提交改动，--hard 会丢弃它们；请先提交、暂存或放弃。",
   "sim.reset.readySoft": "预计把 {{branch}} 移到 {{target}}，原提交的改动保留在暂存区。",
   "sim.reset.readyMixed": "预计把 {{branch}} 移到 {{target}}，差异保留在工作区。",
   "sim.reset.readyHard": "预计把 {{branch}} 连同工作区一起重置到 {{target}}。",
@@ -1020,7 +983,8 @@ const zhCN = {
   "sim.rebase.upToDate": "{{branch}} 已包含 {{upstream}} 的全部提交，无需变基。",
   "sim.rebase.mergesDropped": "{{count}} 个合并提交将被丢弃（普通 rebase 不保留合并提交）。",
   "sim.rebase.conflicts": "预计重放 {{hash}}（{{subject}}）时出现 {{count}} 个冲突。",
-  "sim.rebase.ready": "预计把 {{count}} 个提交重放到 {{upstream}} 之上，{{branch}} 的历史将变为线性。",
+  "sim.rebase.ready":
+    "预计把 {{count}} 个提交重放到 {{upstream}} 之上，{{branch}} 的历史将变为线性。",
   "exec.log.revert": "回滚提交",
   "exec.log.revertContinue": "继续回滚序列",
   "exec.log.reset": "重置分支（{{mode}}）",
@@ -1051,15 +1015,18 @@ const zhCN = {
 
   // Rename / remote-branch delete / pull ff-only / search / clone
   "cli.branchRename.title": "重命名分支 {{from}}",
-  "cli.branchRename.consequence": "把本地分支 {{from}} 改名为 {{to}}；分支指向的提交不变，检出该分支的工作区自动跟随。",
+  "cli.branchRename.consequence":
+    "把本地分支 {{from}} 改名为 {{to}}；分支指向的提交不变，检出该分支的工作区自动跟随。",
   "cli.branchRename.summary": "原地重命名本地分支",
   "cli.branchRename.flagM": "原地改名，不新建分支",
   "cli.remoteBranchDelete.title": "删除远端分支 {{remote}}/{{branch}}",
-  "cli.remoteBranchDelete.consequence": "把 {{branch}} 从远端 {{remote}} 上删除；本地的同名分支与检出它的 Worktree 不受影响，但远端引用无法自动恢复。",
+  "cli.remoteBranchDelete.consequence":
+    "把 {{branch}} 从远端 {{remote}} 上删除；本地的同名分支与检出它的 Worktree 不受影响，但远端引用无法自动恢复。",
   "cli.remoteBranchDelete.summary": "删除远端分支",
   "cli.remoteBranchDelete.flagDelete": "删除远端的分支引用",
   "cli.pull.flagFfOnly": "仅在本分支是远端的直接延伸时才拉取，分叉时拒绝合并",
-  "cli.pull.consequenceFfOnly": "把 {{remote}} 上的新提交快进合入当前分支；本地有独立提交导致分叉时将直接失败，不做合并。",
+  "cli.pull.consequenceFfOnly":
+    "把 {{remote}} 上的新提交快进合入当前分支；本地有独立提交导致分叉时将直接失败，不做合并。",
   "sim.branchRename.invalidName": "{{name}} 不是有效的分支名（不能以 - 开头，不能含空白或 ..）。",
   "sim.branchRename.taken": "分支 {{branch}} 已存在，请换一个名字。",
   "sim.branchRename.ready": "预计把 {{from}} 改名为 {{to}}，提交历史不变。",
@@ -1077,7 +1044,8 @@ const zhCN = {
   "menu.branch.rename": "重命名分支…",
   "menu.remoteBranch.deleteRemote": "删除远端分支…",
   "sidebar.remoteBranchDeleteConfirmTitle": "删除远端分支 {{branch}}？",
-  "sidebar.remoteBranchDeleteConfirmBody": "确认后将删除 {{remote}}/{{branch}}。远端引用删除后无法自动恢复。",
+  "sidebar.remoteBranchDeleteConfirmBody":
+    "确认后将删除 {{remote}}/{{branch}}。远端引用删除后无法自动恢复。",
   "sidebar.remoteBranchDeleteConfirmAction": "确认删除",
   "modal.rename.title": "重命名分支",
   "modal.rename.body": "把本地分支 {{from}} 改名为新名字（提交与检出它的工作区都会跟随）。",
@@ -1104,10 +1072,12 @@ const zhCN = {
   "menu.commitFile.revertChanges": "撤销此提交对该文件的改动…",
   "menu.commitFile.revealInFinder": "在访达中显示",
   "modal.commitFile.restoreTitle": "恢复文件到 {{hash}}？",
-  "modal.commitFile.restoreBody": "将把工作区中的 {{path}} 覆盖为提交 {{hash}} 时的版本（若该提交中已删除则从工作区移除）。未提交的本地修改会被覆盖。",
+  "modal.commitFile.restoreBody":
+    "将把工作区中的 {{path}} 覆盖为提交 {{hash}} 时的版本（若该提交中已删除则从工作区移除）。未提交的本地修改会被覆盖。",
   "modal.commitFile.restoreConfirm": "确认恢复",
   "modal.commitFile.revertTitle": "撤销 {{hash}} 对该文件的改动？",
-  "modal.commitFile.revertBody": "将把工作区中的 {{path}} 还原为提交 {{hash}} 之前的版本（若该文件由该提交新增则从工作区移除）。未提交的本地修改会被覆盖。",
+  "modal.commitFile.revertBody":
+    "将把工作区中的 {{path}} 还原为提交 {{hash}} 之前的版本（若该文件由该提交新增则从工作区移除）。未提交的本地修改会被覆盖。",
   "modal.commitFile.revertConfirm": "确认撤销",
   "history.title": "文件历史",
   "history.body": "{{path}} 的逐提交历史（自动跟踪改名）。",
@@ -1129,23 +1099,28 @@ const zhCN = {
   "blame.uncommitted": "未提交",
   // Pull modes & tags
   "settings.git.pullMode": "Pull 合并策略",
-  "settings.git.pullModeHint": "默认的拉取整合方式：merge 自动合并；ffOnly 分叉时失败；rebase 把本地提交重放到远端之上。",
+  "settings.git.pullModeHint":
+    "默认的拉取整合方式：merge 自动合并；ffOnly 分叉时失败；rebase 把本地提交重放到远端之上。",
   "settings.git.pullMode.merge": "Merge",
   "settings.git.pullMode.ffOnly": "仅快进",
   "settings.git.pullMode.rebase": "Rebase",
   "cli.pull.flagRebase": "拉取后把本地提交重放到远端之上，保持线性历史",
-  "cli.pull.consequenceRebase": "先取回 {{remote}} 的新提交，再把本地独有的提交逐个重放上去；冲突时进入解决流程。",
+  "cli.pull.consequenceRebase":
+    "先取回 {{remote}} 的新提交，再把本地独有的提交逐个重放上去；冲突时进入解决流程。",
   "exec.log.createTag": "创建标签",
   "exec.log.deleteTag": "删除标签",
   "exec.log.pushTag": "推送标签",
   "exec.log.rollbackDeleteTag": "回滚重建标签",
   "cli.tagCreate.title": "创建标签 {{name}}",
-  "cli.tagCreate.consequenceAnnotated": "在 {{target}} 上创建附注标签 {{name}}：包含说明、作者与日期，适合发布。",
-  "cli.tagCreate.consequenceLightweight": "在 {{target}} 上创建轻量标签 {{name}}：仅是一个指向提交的引用。",
+  "cli.tagCreate.consequenceAnnotated":
+    "在 {{target}} 上创建附注标签 {{name}}：包含说明、作者与日期，适合发布。",
+  "cli.tagCreate.consequenceLightweight":
+    "在 {{target}} 上创建轻量标签 {{name}}：仅是一个指向提交的引用。",
   "cli.tagCreate.summary": "创建标签",
   "cli.tagCreate.flagAnnotated": "创建附注标签（含说明）",
   "cli.tagDelete.title": "删除标签 {{name}}",
-  "cli.tagDelete.consequence": "删除本地标签 {{name}}；标签对象会在 reflog 之外被清理，无法自动恢复。",
+  "cli.tagDelete.consequence":
+    "删除本地标签 {{name}}；标签对象会在 reflog 之外被清理，无法自动恢复。",
   "cli.tagDelete.summary": "删除本地标签",
   "cli.tagDelete.flagDelete": "删除标签引用",
   "cli.tagPush.title": "推送标签 {{tag}} 到 {{remote}}",
@@ -1179,22 +1154,28 @@ const zhCN = {
   "cli.fetch.flagAll": "同时拉取所有已配置的远端",
   "cli.fetch.flagTags": "同时拉取远端全部标签",
   "cli.fetchAll.title": "拉取全部远端",
-  "cli.fetchAll.consequence": "对每个已配置的远端执行一次 fetch，只更新远端跟踪分支，不改本地分支。",
+  "cli.fetchAll.consequence":
+    "对每个已配置的远端执行一次 fetch，只更新远端跟踪分支，不改本地分支。",
   "cli.setUpstream.title": "把 {{branch}} 的上游设为 {{upstream}}",
-  "cli.setUpstream.consequence": "{{branch}} 之后默认与 {{upstream}} 比较 ahead/behind，并作为 pull/push 的默认目标；只改跟踪关系，不移动任何提交。",
+  "cli.setUpstream.consequence":
+    "{{branch}} 之后默认与 {{upstream}} 比较 ahead/behind，并作为 pull/push 的默认目标；只改跟踪关系，不移动任何提交。",
   "cli.setUpstream.summary": "设置分支的上游跟踪分支",
   "cli.setUpstream.flagU": "指定该分支跟踪的上游",
   "cli.setUpstream.unsetTitle": "取消 {{branch}} 的上游跟踪",
-  "cli.setUpstream.unsetConsequence": "{{branch}} 不再绑定任何上游；ahead/behind 与默认 pull/push 目标消失，提交不受影响。",
+  "cli.setUpstream.unsetConsequence":
+    "{{branch}} 不再绑定任何上游；ahead/behind 与默认 pull/push 目标消失，提交不受影响。",
   "cli.setUpstream.flagUnset": "解除上游绑定",
   "cli.worktreePrune.title": "清理失效的 Worktree 记录",
-  "cli.worktreePrune.consequence": "只删除目录已经不存在的 worktree 元数据，不触碰任何现存目录或提交。",
+  "cli.worktreePrune.consequence":
+    "只删除目录已经不存在的 worktree 元数据，不触碰任何现存目录或提交。",
   "cli.worktreePrune.summary": "清理失效 worktree 元数据",
   "cli.stashBranch.title": "从 stash@{{index}} 创建分支 {{name}}",
-  "cli.stashBranch.consequence": "在储藏原本的基点创建并切换到 {{name}}，把储藏内容应用为未提交修改；应用成功后该条储藏会被移除（整计划可回滚，储藏会还原）。",
+  "cli.stashBranch.consequence":
+    "在储藏原本的基点创建并切换到 {{name}}，把储藏内容应用为未提交修改；应用成功后该条储藏会被移除（整计划可回滚，储藏会还原）。",
   "cli.stashBranch.summary": "基于一条储藏创建分支并应用它",
   "cli.stashClear.title": "清空全部储藏",
-  "cli.stashClear.consequence": "删除所有储藏记录，储藏提交无法由 JustGit 自动找回；执行前请确认不再需要。",
+  "cli.stashClear.consequence":
+    "删除所有储藏记录，储藏提交无法由 JustGit 自动找回；执行前请确认不再需要。",
   "cli.stashClear.summary": "删除全部储藏记录",
   "cli.configSet.title": "设置 {{key}}",
   "cli.configSet.consequence": "写入本仓库的 .git/config：{{key}} = {{value}}。只影响当前仓库。",
@@ -1208,7 +1189,8 @@ const zhCN = {
   "sim.setUpstream.unset": "{{branch}} 将不再跟踪上游",
   "sim.worktreePrune.ready": "将清理目录已丢失的 worktree 记录",
   "sim.stashBranch.dirty": "工作区有 {{count}} 个未提交修改，先提交或储藏后再执行",
-  "sim.stashBranch.ready": "将在 stash@{{index}} 的基点创建 {{name}} 并应用储藏（{{count}} 个文件改动）",
+  "sim.stashBranch.ready":
+    "将在 stash@{{index}} 的基点创建 {{name}} 并应用储藏（{{count}} 个文件改动）",
   "sim.stashClear.ready": "将删除全部 {{count}} 条储藏，不可自动恢复",
   "sim.config.invalidKey": "配置键 {{key}} 不合法",
   "sim.config.missing": "配置键 {{key}} 不存在，无法移除",
@@ -1237,7 +1219,8 @@ const zhCN = {
   "menu.setUpstream": "设置上游分支…",
   "menu.unsetUpstream": "取消上游跟踪",
   "modal.upstream.title": "设置上游分支",
-  "modal.upstream.body": "把本地分支指向一个远端跟踪分支；只改跟踪关系，不移动提交。填上游名或勾选取消跟踪。",
+  "modal.upstream.body":
+    "把本地分支指向一个远端跟踪分支；只改跟踪关系，不移动提交。填上游名或勾选取消跟踪。",
   "modal.upstream.label": "上游（如 origin/main）",
   "modal.upstream.placeholder": "origin/main",
   "modal.upstream.unset": "取消上游跟踪",
@@ -1245,15 +1228,18 @@ const zhCN = {
   "worktree.prune": "清理失效的 Worktree",
   "stash.branchFrom": "从储藏创建分支…",
   "modal.stashBranch.title": "从储藏创建分支",
-  "modal.stashBranch.body": "在储藏 stash@{{index}} 原本的基点创建新分支并应用储藏内容；成功后该条储藏会移除，整计划可回滚。",
+  "modal.stashBranch.body":
+    "在储藏 stash@{{index}} 原本的基点创建新分支并应用储藏内容；成功后该条储藏会移除，整计划可回滚。",
   "modal.stashBranch.nameLabel": "新分支名",
   "modal.stashBranch.namePlaceholder": "stash-rescue",
   "stash.clear": "清空储藏",
   "stash.clearConfirmTitle": "清空全部储藏？",
-  "stash.clearConfirmBody": "将把全部 {{count}} 条储藏删除。储藏提交无法由 JustGit 自动找回，请确认不再需要。",
-  "stash.clearConfirmAction": "加入清空计划",
+  "stash.clearConfirmBody":
+    "将把全部 {{count}} 条储藏删除。储藏提交无法由 JustGit 自动找回，请确认不再需要。",
+  "stash.clearConfirmAction": "清空全部 Stash",
   "settings.repo.title": "仓库级配置",
-  "settings.repo.body": "读写当前仓库的 .git/config（提交用户名、邮箱等）。修改会加入计划队列，预演后执行。",
+  "settings.repo.body":
+    "读写当前仓库的 .git/config（提交用户名、邮箱等）。修改经确认后先过后端预检再立即执行。",
   "settings.repo.notInRepo": "打开仓库后可编辑仓库级配置。",
   "settings.repo.userSection": "提交身份",
   "settings.repo.nameLabel": "提交用户名",
@@ -1265,19 +1251,23 @@ const zhCN = {
   "settings.repo.empty": "该仓库还没有本地配置项。",
   // Batch 7: remote CRUD, detached checkout, worktree lock/move, message reuse
   "cli.remoteAdd.title": "添加远端 {{name}}",
-  "cli.remoteAdd.consequence": "把 {{name}}（{{url}}）登记为本仓库的远端；只写本地配置，不发起网络请求。回滚会把它移除。",
+  "cli.remoteAdd.consequence":
+    "把 {{name}}（{{url}}）登记为本仓库的远端；只写本地配置，不发起网络请求。回滚会把它移除。",
   "cli.remoteAdd.summary": "登记新远端",
   "cli.remoteSetUrl.title": "把 {{name}} 的地址改为 {{url}}",
-  "cli.remoteSetUrl.consequence": "{{name}} 之后从 {{url}} 拉取和推送；只改本地配置。回滚恢复原地址。",
+  "cli.remoteSetUrl.consequence":
+    "{{name}} 之后从 {{url}} 拉取和推送；只改本地配置。回滚恢复原地址。",
   "cli.remoteSetUrl.summary": "修改远端地址",
   "cli.remoteRename.title": "把远端 {{from}} 重命名为 {{to}}",
   "cli.remoteRename.consequence": "{{from}} 的跟踪分支随之改名为 {{to}}/…；回滚改回原名。",
   "cli.remoteRename.summary": "重命名远端",
   "cli.remoteDelete.title": "删除远端 {{name}}",
-  "cli.remoteDelete.consequence": "{{name}} 及其全部跟踪分支引用被移除；重新添加地址不会找回已拉取的引用，操作不可自动回滚。",
+  "cli.remoteDelete.consequence":
+    "{{name}} 及其全部跟踪分支引用被移除；重新添加地址不会找回已拉取的引用，操作不可自动回滚。",
   "cli.remoteDelete.summary": "删除远端",
   "cli.checkoutCommit.title": "检出 {{hash}}（游离 HEAD）",
-  "cli.checkoutCommit.consequence": "工作区进入游离 HEAD，可以查看和试验，提交不会落在任何分支上；回滚返回原分支。",
+  "cli.checkoutCommit.consequence":
+    "工作区进入游离 HEAD，可以查看和试验，提交不会落在任何分支上；回滚返回原分支。",
   "cli.checkoutCommit.summary": "以游离 HEAD 检出一个提交",
   "cli.checkoutCommit.flagDetach": "不创建分支，直接游离在提交上",
   "cli.worktreeLock.title": "锁定 Worktree {{path}}",
@@ -1289,7 +1279,8 @@ const zhCN = {
   "cli.worktreeUnlock.summary": "解锁 worktree",
   "cli.worktreeUnlock.flag": "恢复该 worktree 可被 prune 或移动",
   "cli.worktreeMove.title": "把 Worktree 从 {{from}} 移到 {{to}}",
-  "cli.worktreeMove.consequence": "目录连同未提交修改整体迁移到 {{to}}，分支关联不变；回滚移回原位。",
+  "cli.worktreeMove.consequence":
+    "目录连同未提交修改整体迁移到 {{to}}，分支关联不变；回滚移回原位。",
   "cli.worktreeMove.summary": "移动 worktree 目录",
   "sim.remote.invalidName": "远端名 {{name}} 不合法",
   "sim.remote.noUrl": "远端地址不能为空",
@@ -1318,7 +1309,8 @@ const zhCN = {
   "exec.log.rollbackWorktreeMove": "回滚：移回 {{from}}",
   "remote.manage": "管理远端…",
   "modal.remote.title": "管理远端",
-  "modal.remote.body": "登记、改地址、重命名或删除本仓库的远端。删除会一并移除其跟踪分支引用，且无法自动回滚。",
+  "modal.remote.body":
+    "登记、改地址、重命名或删除本仓库的远端。删除会一并移除其跟踪分支引用，且无法自动回滚。",
   "modal.remote.addName": "远端名",
   "modal.remote.addNamePlaceholder": "upstream",
   "modal.remote.addUrl": "地址（https / ssh）",
@@ -1341,15 +1333,18 @@ const zhCN = {
   "commit.reuseEmpty": "最近没有可复用的提交信息",
   // Interactive rebase
   "cli.rebaseI.title": "交互式变基：重放 {{count}} 个提交到 {{upstream}}",
-  "cli.rebaseI.consequence": "按 todo 顺序把提交重放到 {{upstream}} 之上，squash/fixup 折叠进前一提交、reword 改写信息、drop 丢弃；冲突进入解决器，整计划可回滚。",
-  "cli.rebaseI.consequenceDrop": "按 todo 重放到 {{upstream}}，并丢弃 {{dropped}} 个提交；冲突进入解决器，整计划可回滚。",
+  "cli.rebaseI.consequence":
+    "按 todo 顺序把提交重放到 {{upstream}} 之上，squash/fixup 折叠进前一提交、reword 改写信息、drop 丢弃；冲突进入解决器，整计划可回滚。",
+  "cli.rebaseI.consequenceDrop":
+    "按 todo 重放到 {{upstream}}，并丢弃 {{dropped}} 个提交；冲突进入解决器，整计划可回滚。",
   "cli.rebaseI.resetSummary": "把分支移到 {{upstream}}（重放的起点）",
   "cli.rebaseI.pickSummary": "重放该提交（不提交，留待折叠）",
   // Batch 9: patches, empty/signed commits
   "cli.commit.flagSign": "创建 GPG/SSH 签名提交（-S，需本机已配置签名密钥）",
   "cli.commit.flagAllowEmpty": "允许没有变更的提交",
   "cli.patchApply.title": "应用 {{count}} 个 Patch",
-  "cli.patchApply.consequence": "用 git am -3 依次应用补丁文件，保留原作者与提交信息；冲突进入解决器，整计划可回滚。",
+  "cli.patchApply.consequence":
+    "用 git am -3 依次应用补丁文件，保留原作者与提交信息；冲突进入解决器，整计划可回滚。",
   "cli.patchApply.summary": "按顺序应用补丁文件",
   "cli.patchApply.flag3way": "三方应用，冲突时留下标记",
   "sim.patchApply.noFiles": "没有选择补丁文件",
@@ -1391,7 +1386,8 @@ const zhCN = {
   "exec.log.resetSequence": "回滚：重置到序列开始前的 HEAD",
   "menu.branch.rebaseInteractive": "交互式变基…",
   "modal.rebaseI.title": "交互式变基",
-  "modal.rebaseI.body": "把当前分支的提交按下面的顺序重放到所选分支之上：squash/fixup 折叠进上一个保留的提交，reword 改写信息，drop 丢弃；冲突走解决器，整计划可回滚。",
+  "modal.rebaseI.body":
+    "把当前分支的提交按下面的顺序重放到所选分支之上：squash/fixup 折叠进上一个保留的提交，reword 改写信息，drop 丢弃；冲突走解决器，整计划可回滚。",
   "modal.rebaseI.upstreamLabel": "变基到",
   "modal.rebaseI.actionLabel": "动作",
   "modal.rebaseI.messageLabel": "提交信息",
@@ -1404,10 +1400,6 @@ const zhCN = {
   "modal.rebaseI.moveUp": "上移",
   "modal.rebaseI.moveDown": "下移",
   "modal.rebaseI.mergeWarning": "已排除 {{count}} 个合并提交。",
-
-
-
-
 } satisfies Dict;
 
 const enUS = {
@@ -1416,8 +1408,7 @@ const enUS = {
   "common.close": "Close",
   "common.save": "Save",
   "common.applyNow": "Apply now",
-  "common.addToPlan": "Add to plan",
-  "common.addToQueue": "Add to plan queue",
+  "common.addToPlan": "Run",
   "common.moveUp": "Move step {{index}} up",
   "common.moveDown": "Move step {{index}} down",
   "common.deleteStep": "Delete step {{index}}",
@@ -1449,20 +1440,16 @@ const enUS = {
   "settings.diff.scope.diff": "Diff only",
   "settings.diff.scope.full": "Whole file",
   "settings.git.fetchPrune": "Fetch with --prune by default",
-  "settings.git.fetchPruneHint":
-    "Pre-check pruning deleted remote branches when fetching.",
+  "settings.git.fetchPruneHint": "Pre-check pruning deleted remote branches when fetching.",
   "settings.git.pushSetUpstream": "Push sets upstream by default",
-  "settings.git.pushSetUpstreamHint":
-    "Set the upstream branch to the remote when pushing.",
-  "settings.git.stashIncludeUntracked":
-    "Stash panel includes untracked files by default",
+  "settings.git.pushSetUpstreamHint": "Set the upstream branch to the remote when pushing.",
+  "settings.git.stashIncludeUntracked": "Stash panel includes untracked files by default",
   "settings.git.stashIncludeUntrackedHint":
     "Pre-check including untracked files in the stash panel.",
   "settings.logs.limit": "History load limit",
   "settings.logs.limitHint":
     "How many command log entries to load at a time (a query cap only; the log file is never trimmed).",
-  "settings.logs.openOnApply":
-    "Auto-expand the log drawer after a completed execution",
+  "settings.logs.openOnApply": "Auto-expand the log drawer after a completed execution",
   "settings.logs.openOnApplyHint":
     "Expand the bottom log drawer when an Apply, immediate run or conflict continuation completes.",
   "settings.worktree.saved": "Saved",
@@ -1496,15 +1483,13 @@ const enUS = {
     "No need to memorize Git commands. Open a local repository to explore branches, worktrees, and merge strategies through a colored topology graph with plain-language guidance—preview first, then Apply.",
   "hub.openFolder": "Open local repository folder",
   "hub.init": "Initialize a new repository",
-  "hub.initTitle":
-    "Run git init in the picked folder (existing repositories are untouched)",
+  "hub.initTitle": "Run git init in the picked folder (existing repositories are untouched)",
   "hub.initPrompt": "Pick where to initialize the new repository",
   "hub.initError": "Initializing the repository failed: {{detail}}",
   "hub.pathPlaceholder": "Or paste a local path, e.g. /Users/mac/JustGit",
   "hub.enter": "Open",
   "hub.recentTitle": "Recent projects ({{count}})",
-  "hub.empty":
-    'No projects opened yet. Click "Open local repository folder" above to get started.',
+  "hub.empty": 'No projects opened yet. Click "Open local repository folder" above to get started.',
   "hub.removeRecent": "Remove from recent list",
   "hub.removeAria": "Remove {{name}}",
   "hub.pickerError":
@@ -1540,8 +1525,7 @@ const enUS = {
   "sidebar.noBranchMatch": "No matching branches",
   "sidebar.dirtyTitle": "{{count}} uncommitted change(s)",
   "sidebar.switch": "Switch",
-  "sidebar.switchTitle":
-    "Switch branch (rewrites files in the current worktree directory)",
+  "sidebar.switchTitle": "Switch branch (rewrites files in the current worktree directory)",
   "sidebar.deleteBranch": "Add branch deletion to plan",
   "sidebar.deleteBranchAria": "Delete branch {{branch}}",
   "sidebar.removeWorktree": "Add worktree removal to plan",
@@ -1581,8 +1565,7 @@ const enUS = {
   "sidebar.detached": "(detached)",
   "sidebar.focusTitle":
     "Click to focus commits on this branch (read-only, does not switch branches)",
-  "sidebar.focusActiveTitle":
-    "Focused: {{branch}} (click again to clear)",
+  "sidebar.focusActiveTitle": "Focused: {{branch}} (click again to clear)",
   "sidebar.switchConfirmTitle": "Switch branch?",
   "sidebar.switchConfirmBody":
     "This will switch the current worktree ({{worktree}}) from {{current}} to {{branch}} and rewrite files in that directory. If an agent or editor is using this directory, its context may be affected.",
@@ -1660,8 +1643,7 @@ const enUS = {
 
   // Inline details
   "inline.externalStaged": "Externally staged",
-  "inline.wipHint":
-    "Virtual selection never touches .git/index until Apply commits it.",
+  "inline.wipHint": "Virtual selection never touches .git/index until Apply commits it.",
   "inline.clean": "Working tree is clean; no uncommitted changes.",
   "inline.commitPlaceholder": "Enter commit message...",
   "inline.selectFileAria": "Select {{path}}",
@@ -1699,7 +1681,8 @@ const enUS = {
   "preview.loading": "Loading file preview…",
   "preview.empty": "This file is empty.",
   "preview.binary": "Binary files cannot be previewed.",
-  "preview.missing": "This file does not exist at the selected revision (it may have been deleted).",
+  "preview.missing":
+    "This file does not exist at the selected revision (it may have been deleted).",
   "preview.unsupported": "No text preview is available for this file.",
   "preview.zoomIn": "Zoom in preview",
   "preview.zoomOut": "Zoom out preview",
@@ -1712,51 +1695,31 @@ const enUS = {
   "diff.binary": "Binary files cannot be shown as text diff.",
   "diff.noNewline": "\\ No newline at end of file",
 
-  // Plan sidebar
-  "plan.title": "Plan queue",
-  "plan.subtitle": "Combine operations, preview, then Apply",
-  "plan.empty":
-    "Plan queue is empty. Add commits, branches, or merges from WIP, the sidebar, or the merge wizard—preview first, then Apply.",
-  "plan.clear": "Clear plan",
-  "plan.applyPlan": "Apply Plan ({{count}})",
+  // Status badges shared by guided operation previews.
   "plan.badge.ready": "Expected OK",
   "plan.badge.warning": "Risky",
   "plan.badge.conflictPredicted": "Conflict expected",
   "plan.badge.blockedByPrevious": "Waiting on previous",
   "plan.badge.invalid": "Not executable",
-  "plan.predictedConflicts": "Predicted conflict files: {{files}}",
-  "plan.warnings": "Notes",
-  "plan.cherryPick.commits": "Commit order: {{hashes}}",
-  "plan.cherryPick.editMessage": "Edit message",
-  "plan.collapse": "Collapse plan sidebar",
-  "plan.expand": "Expand plan sidebar",
-  "plan.resize": "Drag to resize the plan sidebar. Double-click to reset",
 
   // CLI log drawer
-  "cli.noCommand": "No pending or recent Git commands",
+  "cli.noCommand": "No recent Git commands",
   "cli.expand": "Expand log",
   "cli.collapse": "Collapse log",
-  "cli.upcomingTab": "Upcoming commands ({{count}})",
   "cli.historyTab": "Command learning log ({{count}})",
   "cli.searchPlaceholder": "Search command history...",
-  "cli.upcomingEmpty":
-    "Add operations to the plan queue to see the real git commands and flag explanations here.",
   "cli.historyEmpty": "No matching command history.",
 
   // Conflict resolver
   "conflict.title": "3-way Conflict Resolution",
-  "conflict.progress":
-    "Step {{current}} / {{total}} · {{count}} conflicted file(s) remaining",
+  "conflict.progress": "Step {{current}} / {{total}} · {{count}} conflicted file(s) remaining",
   "conflict.abortStep": "Abort current step",
   "conflict.rollbackPlan": "Roll back whole plan",
   "conflict.continue": "Continue execution",
   "conflict.fileList": "Conflicted files",
-  "conflict.resizeFiles":
-    "Drag to resize the conflicted-file list. Double-click to reset",
-  "conflict.resizeBase":
-    "Drag to resize the Base column. Double-click to reset",
-  "conflict.resizeCurrent":
-    "Drag to resize the Current column. Double-click to reset",
+  "conflict.resizeFiles": "Drag to resize the conflicted-file list. Double-click to reset",
+  "conflict.resizeBase": "Drag to resize the Base column. Double-click to reset",
+  "conflict.resizeCurrent": "Drag to resize the Current column. Double-click to reset",
   "conflict.allResolved":
     "All conflicts resolved! Click Continue at the top right to finish the remaining plan.",
   "conflict.base": "Base (common ancestor)",
@@ -1781,7 +1744,8 @@ const enUS = {
   "conflict.hunkReset": "Reset",
   "conflict.hunkEdit": "Edit",
   "conflict.expandLines": "Show {{count}} unchanged lines",
-  "conflict.allResolvedHint": "Click Continue to finish committing and return to your workspace, or go back directly if you already committed externally.",
+  "conflict.allResolvedHint":
+    "Click Continue to finish committing and return to your workspace, or go back directly if you already committed externally.",
   "conflict.rollbackTitle": "Roll back the entire Apply plan?",
   "conflict.rollbackBody":
     "This aborts the current conflict and safely undoes completed steps in reverse order (committed local files are kept in the working tree via reset --mixed so no code is lost).",
@@ -1815,10 +1779,8 @@ const enUS = {
   "modal.merge.card.noff.flag": "--no-ff",
   "modal.merge.card.noff.scenario":
     "Merge a feature branch into main while preserving its development history.",
-  "modal.merge.card.noff.graph":
-    "Creates a two-parent merge commit; the graph forks then joins.",
-  "modal.merge.card.noff.rev":
-    "Safe; the merge commit can be reset back to its first parent.",
+  "modal.merge.card.noff.graph": "Creates a two-parent merge commit; the graph forks then joins.",
+  "modal.merge.card.noff.rev": "Safe; the merge commit can be reset back to its first parent.",
   "modal.merge.card.squash.title": "Squash (single commit)",
   "modal.merge.card.squash.flag": "--squash",
   "modal.merge.card.squash.scenario":
@@ -1831,8 +1793,7 @@ const enUS = {
   "modal.merge.label.graph": "Graph impact: ",
   "modal.merge.label.rev": "Reversibility: ",
   "modal.merge.squashLabel": "Squash commit message (required)",
-  "modal.merge.squashPlaceholder":
-    "Enter the single commit message for the squash merge...",
+  "modal.merge.squashPlaceholder": "Enter the single commit message for the squash merge...",
   "modal.branch.title": "Create branch",
   "modal.branch.namePlaceholder": "e.g. feat/login",
   "modal.branch.startPlaceholder": "Start point, e.g. main",
@@ -1909,7 +1870,7 @@ const enUS = {
 
   // VSCode-style workbench additions
   "changes.title": "Changes ({{count}})",
-  "changes.messagePlaceholder": "Message (⌘Enter to commit on \"{{branch}}\")",
+  "changes.messagePlaceholder": 'Message (⌘Enter to commit on "{{branch}}")',
   "changes.commit": "Commit to {{branch}}",
   "changes.amend": "Amend last commit",
   "changes.amendCommit": "Amend on {{branch}}",
@@ -1953,7 +1914,6 @@ const enUS = {
   "app.recoveryBanner":
     "Detected an interrupted or failed plan session (state: {{state}}{{error}}). Roll it back safely before continuing.",
   "app.rollbackSafe": "Roll back plan safely",
-  "app.toast.planCompleted": "Completed {{count}} operation(s)",
   "app.toast.completed": "Operation completed",
   "app.toast.conflictResolved": "Conflicts resolved; plan completed",
   "app.toast.rolledBack": "Plan rolled back safely",
@@ -1979,6 +1939,8 @@ const enUS = {
   "errors.no_active_session": "There is no paused execution plan.",
   "errors.invalid_session_state":
     "The current session state does not allow this action (it must be ConflictPaused).",
+  "errors.invalid_plan":
+    "The plan did not pass the execution-time simulation check and was blocked. Preview it again.",
   "errors.unresolved_conflicts":
     "{{count}} conflicted file(s) are still unresolved. Resolve them and mark them as Resolved first.",
   "errors.merge_target_not_checked_out":
@@ -1991,23 +1953,21 @@ const enUS = {
     "The worktree `{{path}}` has an unfinished Git operation (merge, cherry-pick, etc.); finish or abort it first.",
   "errors.invalid_commit": "Invalid commit id: `{{hash}}`.",
   "errors.io_error": "File I/O failed",
+  "errors.settings_load_failed":
+    "Settings could not be loaded; saving is blocked to avoid overwriting the file.",
   "errors.folder_picker_failed": "Failed to open the folder picker",
   "errors.settings_root_empty": "The worktree root directory cannot be empty.",
   "errors.settings_root_absolute":
     "The worktree root must be a relative path inside the repository.",
-  "errors.settings_root_parent":
-    "The worktree root cannot contain `..` or be an absolute path.",
+  "errors.settings_root_parent": "The worktree root cannot contain `..` or be an absolute path.",
   "errors.settings_root_invalid": "The worktree root directory is invalid.",
-  "errors.settings_theme_invalid":
-    "Invalid theme setting (expected system, light, or dark).",
-  "errors.settings_locale_invalid":
-    "Invalid locale setting (expected zh-CN or en-US).",
+  "errors.settings_theme_invalid": "Invalid theme setting (expected system, light, or dark).",
+  "errors.settings_locale_invalid": "Invalid locale setting (expected zh-CN or en-US).",
   "errors.settings_diff_view_invalid":
     "Invalid default diff view (only inline / split are supported).",
   "errors.settings_diff_scope_invalid":
     "Invalid default diff scope (only diff / full are supported).",
-  "errors.settings_log_limit_invalid":
-    "The log history limit must be between 10 and 1000.",
+  "errors.settings_log_limit_invalid": "The log history limit must be between 10 and 1000.",
   "errors.settings_serialize_failed": "Failed to serialize settings",
 
   // Backend CLI explanations
@@ -2023,7 +1983,8 @@ const enUS = {
     "Separate options from file paths so filenames are never treated as flags",
   "cli.commit.commitSummary": "Create a new commit record",
   "cli.commit.amendSummary": "Amend the latest commit with these changes and message",
-  "cli.commit.flagAmend": "Rewrite the latest commit on the current branch instead of creating a new one",
+  "cli.commit.flagAmend":
+    "Rewrite the latest commit on the current branch instead of creating a new one",
   "cli.commit.flagM": "Specify the commit message directly",
   "cli.branchCreate.title": "Create branch `{{name}}`",
   "cli.branchCreate.consequence":
@@ -2032,71 +1993,59 @@ const enUS = {
   "cli.branchSwitch.title": "Switch to branch `{{branch}}`",
   "cli.branchSwitch.consequence":
     "Switch the current worktree to branch `{{branch}}` (requires a clean working tree).",
-  "cli.branchSwitch.summary":
-    "Safely switch the branch checked out in the current worktree",
+  "cli.branchSwitch.summary": "Safely switch the branch checked out in the current worktree",
   "cli.branchDelete.title": "Delete branch `{{branch}}`",
   "cli.branchDelete.consequenceForce":
     "Force-delete branch `{{branch}}` even if it has unmerged commits (recoverable via reflog).",
   "cli.branchDelete.consequenceSafe":
     "Safely delete the merged branch `{{branch}}` (Git refuses if it still has unmerged commits).",
   "cli.branchDelete.summary": "Delete the local branch reference",
-  "cli.branchDelete.flagForce":
-    "Force deletion regardless of merge status",
+  "cli.branchDelete.flagForce": "Force deletion regardless of merge status",
   "cli.branchDelete.flagSafe": "Only allow deletion when fully merged",
   "cli.merge.ff.title": "Merge (Fast-Forward): `{{source}}` → `{{target}}`",
   "cli.merge.ff.consequence":
     "Fast-forward `{{target}}` directly to `{{source}}` without a merge commit; refuses if the branches have diverged.",
-  "cli.merge.ff.summary":
-    "Allow fast-forward merges only, keeping history linear",
+  "cli.merge.ff.summary": "Allow fast-forward merges only, keeping history linear",
   "cli.merge.ff.flag":
     "Abort the merge if fast-forward is not possible; never creates a merge commit",
   "cli.merge.noff.title": "Merge (No-FF): `{{source}}` → `{{target}}`",
   "cli.merge.noff.consequence":
     "Always create a two-parent merge commit on `{{target}}`, preserving the development history of `{{source}}`.",
-  "cli.merge.noff.summary":
-    "Force a merge commit to preserve branch history",
-  "cli.merge.noff.flag":
-    "Disable fast-forward and always create a two-parent merge commit",
+  "cli.merge.noff.summary": "Force a merge commit to preserve branch history",
+  "cli.merge.noff.flag": "Disable fast-forward and always create a two-parent merge commit",
   "cli.merge.squash.title": "Merge (Squash): `{{source}}` → `{{target}}`",
   "cli.merge.squash.consequence":
     "Squash the commits on `{{source}}` into one clean commit on `{{target}}`.",
-  "cli.merge.squash.mergeSummary":
-    "Squash all source branch changes into the index",
-  "cli.merge.squash.flag":
-    "Squash all source commits without keeping a merge parent",
-  "cli.merge.squash.commitSummary":
-    "Create one new commit from the squashed changes",
+  "cli.merge.squash.mergeSummary": "Squash all source branch changes into the index",
+  "cli.merge.squash.flag": "Squash all source commits without keeping a merge parent",
+  "cli.merge.squash.commitSummary": "Create one new commit from the squashed changes",
   "cli.worktreeAdd.title": "Add worktree (branch `{{branch}}`)",
   "cli.worktreeAdd.consequence":
     "Check out branch `{{branch}}` in the separate directory `{{path}}` so another editor or AI agent can work in parallel without interference.",
   "cli.worktreeAdd.summary": "Create a separate linked worktree directory",
-  "cli.worktreeAdd.flagNewBranch":
-    "Create a new local branch while adding the worktree",
+  "cli.worktreeAdd.flagNewBranch": "Create a new local branch while adding the worktree",
   "cli.worktreeRemove.title": "Remove worktree `{{path}}`",
   "cli.worktreeRemove.consequence":
     "Delete the worktree directory `{{path}}` from disk (the branch itself is kept, but uncommitted files will be lost permanently).",
-  "cli.worktreeRemove.summary":
-    "Remove the no-longer-needed worktree directory",
+  "cli.worktreeRemove.summary": "Remove the no-longer-needed worktree directory",
   "cli.worktreeRemove.flagForce":
     "Force-remove the worktree directory even with uncommitted changes (irreversible!)",
 
   // Backend simulation messages
   "sim.blockedPrevious":
     "A previous step is predicted to conflict or fail; resolve it during Apply before continuing.",
+  "sim.invalidOperation": "Invalid operation arguments; execution is blocked.",
   "sim.commit.noFiles": "No files selected to commit.",
   "sim.commit.noMessage": "Enter a commit message.",
   "sim.worktree.missing": "The target worktree does not exist.",
-  "sim.commit.detached":
-    "Detached HEAD is not supported for direct commits yet.",
-  "sim.commit.noHeadToAmend":
-    "The current branch has no commits yet, so amend is not possible.",
+  "sim.commit.detached": "Detached HEAD is not supported for direct commits yet.",
+  "sim.commit.noHeadToAmend": "The current branch has no commits yet, so amend is not possible.",
   "sim.commit.created": "Expected to create a new commit ({{count}} file(s))",
   "sim.commit.amended": "Expected to amend the latest commit ({{count}} file(s))",
   "sim.commit.amendedReword": "Expected to reword the latest commit message (Amend)",
   "sim.branch.nameEmpty": "Branch name cannot be empty.",
   "sim.branch.exists": "Branch `{{name}}` already exists.",
-  "sim.branch.startInvalid":
-    "Start point `{{startPoint}}` does not exist or is invalid.",
+  "sim.branch.startInvalid": "Start point `{{startPoint}}` does not exist or is invalid.",
   "sim.branch.created": "Will create branch `{{name}}` from `{{startPoint}}`",
   "sim.branch.missing": "Branch `{{branch}}` does not exist.",
   "sim.branch.checkedOutElsewhere":
@@ -2123,8 +2072,7 @@ const enUS = {
     "Fast-Forward merge: `{{targetBranch}}` will move directly to `{{sourceBranch}}`",
   "sim.merge.conflicts":
     "Preflight found merge conflicts in {{count}} file(s); Apply will pause and open the 3-way conflict resolver.",
-  "sim.merge.clean":
-    "Expected clean merge into `{{targetBranch}}` ({{count}} file change(s))",
+  "sim.merge.clean": "Expected clean merge into `{{targetBranch}}` ({{count}} file change(s))",
   "sim.cherryPick.noCommits": "Select at least one commit to cherry-pick.",
   "sim.cherryPick.targetDirty":
     "The worktree for target branch `{{targetBranch}}` has {{count}} uncommitted change(s); commit them before cherry-picking.",
@@ -2135,7 +2083,7 @@ const enUS = {
   "sim.cherryPick.mainlineInvalid":
     "Mainline parent `-m {{n}}` is out of range: the merge commit has only {{count}} parent(s).",
   "sim.cherryPick.noPrediction":
-    "Git {{version}} is older than 2.40, so cherry-pick conflicts cannot be predicted; the step can still run from the plan queue.",
+    "Git {{version}} is older than 2.40, so cherry-pick conflicts cannot be predicted; the step still runs after confirmation and preflight.",
   "sim.cherryPick.gapWarning":
     "{{count}} commit(s) were skipped between the selected ones; a dependency may be missing.",
   "sim.cherryPick.conflicts":
@@ -2150,8 +2098,7 @@ const enUS = {
   "sim.worktreeAdd.branchExists": "Branch `{{branch}}` already exists.",
   "sim.worktreeAdd.branchCheckedOut":
     "Branch `{{branch}}` is already checked out by another worktree.",
-  "sim.worktreeAdd.ready":
-    "Will add worktree directory `{{path}}` and check out `{{branch}}`",
+  "sim.worktreeAdd.ready": "Will add worktree directory `{{path}}` and check out `{{branch}}`",
   "sim.worktreeRemove.missing": "The worktree to remove does not exist.",
   "sim.worktreeRemove.dirty":
     "This worktree has uncommitted changes; safe removal would be blocked (commit first or choose force removal).",
@@ -2160,11 +2107,13 @@ const enUS = {
 
   // Remote sync & stash
   "cli.fetch.title": "Fetch: get remote updates from `{{remote}}`",
-  "cli.fetch.consequence": "Only updates remote-tracking refs; local branches and working tree stay untouched.",
+  "cli.fetch.consequence":
+    "Only updates remote-tracking refs; local branches and working tree stay untouched.",
   "cli.fetch.summary": "Download latest commits and branch refs from remote",
   "cli.fetch.flagPrune": "Also remove stale remote-tracking refs deleted on the remote",
   "cli.pull.title": "Pull: fetch and merge from `{{remote}}`",
-  "cli.pull.consequence": "Merges new commits from `{{remote}}` into the current branch; conflicts pause into the conflict resolver.",
+  "cli.pull.consequence":
+    "Merges new commits from `{{remote}}` into the current branch; conflicts pause into the conflict resolver.",
   "cli.pull.summary": "Fetch remote updates and merge into the current branch",
   "cli.pull.flagNoRebase": "Integrate remote commits with Merge instead of rewriting history",
   "cli.push.title": "Push: send `{{branch}}` to `{{remote}}`",
@@ -2172,17 +2121,21 @@ const enUS = {
   "cli.push.summary": "Upload local commits to the remote",
   "cli.push.flagUpstream": "Set the upstream tracking branch for the current branch",
   "cli.stashPush.title": "Stash: save uncommitted changes",
-  "cli.stashPush.consequence": "Saves working-tree changes onto the stash stack and leaves a clean working tree.",
+  "cli.stashPush.consequence":
+    "Saves working-tree changes onto the stash stack and leaves a clean working tree.",
   "cli.stashPush.summary": "Store current changes in a stash entry",
   "cli.stashPush.flagUntracked": "Also include untracked files",
   "cli.stashApply.title": "Stash Apply: restore stash #{{index}}",
-  "cli.stashApply.consequence": "Applies `stash@{{{index}}}` to the working tree while keeping the stash entry.",
+  "cli.stashApply.consequence":
+    "Applies `stash@{{{index}}}` to the working tree while keeping the stash entry.",
   "cli.stashApply.summary": "Apply stash changes and keep the entry",
   "cli.stashPop.title": "Stash Pop: restore and remove stash #{{index}}",
-  "cli.stashPop.consequence": "Applies `stash@{{{index}}}` to the working tree and drops it on success.",
+  "cli.stashPop.consequence":
+    "Applies `stash@{{{index}}}` to the working tree and drops it on success.",
   "cli.stashPop.summary": "Apply and remove the stash entry",
   "cli.stashDrop.title": "Stash Drop: delete stash #{{index}}",
-  "cli.stashDrop.consequence": "Permanently deletes `stash@{{{index}}}`; its changes are usually only recoverable via reflog.",
+  "cli.stashDrop.consequence":
+    "Permanently deletes `stash@{{{index}}}`; its changes are usually only recoverable via reflog.",
   "cli.stashDrop.summary": "Permanently delete a stash entry",
   "cli.cherryPick.title": "Cherry-pick {{count}} commit(s) onto `{{target}}`",
   "cli.cherryPick.consequence":
@@ -2200,7 +2153,8 @@ const enUS = {
   "sim.remote.pull": "Will pull from `{{remote}}` and merge into the current branch.",
   "sim.remote.push": "Will push `{{branch}}` to `{{remote}}` (set upstream={{setUpstream}}).",
   "sim.push.branchMissing": "Local branch `{{branch}}` does not exist and cannot be pushed.",
-  "sim.stash.push": "Will save {{count}} uncommitted file(s) to stash (include untracked={{includeUntracked}}).",
+  "sim.stash.push":
+    "Will save {{count}} uncommitted file(s) to stash (include untracked={{includeUntracked}}).",
   "sim.stash.nothing": "There are no local changes to stash.",
   "sim.stash.missing": "Stash entry `stash@{{{index}}}` no longer exists (it may have changed).",
   "sim.stash.apply": "Will apply stash `stash@{{{index}}}` and keep the entry.",
@@ -2247,8 +2201,9 @@ const enUS = {
     "The newly created worktree `{{path}}` has uncommitted changes and was kept to avoid data loss.",
   "exec.error.abortConflict":
     "Failed to abort the active conflict; inspect the repository state manually.",
-  "exec.error.rollback":
-    "Rollback failed; inspect the repository state manually.",
+  "exec.error.rollback": "Rollback failed; inspect the repository state manually.",
+  "exec.error.checkpointMismatch":
+    "An interrupted step left an unrecorded repository change, so rollback is incomplete. Inspect the repository state manually.",
   legacy: "{{text}}",
   // File actions (stage / unstage / stash / discard)
   "menu.file.stage": "Stage this file",
@@ -2276,7 +2231,8 @@ const enUS = {
   "errors.provider_token_invalid": "Access token is invalid or expired.",
   "errors.provider_http_failed": "Provider API request failed ({{detail}}).",
   "errors.provider_parse_failed": "Failed to parse provider API response.",
-  "errors.provider_capability_unsupported": "This operation is not supported by the current provider.",
+  "errors.provider_capability_unsupported":
+    "This operation is not supported by the current provider.",
   "errors.provider_host_required": "Enter a valid provider host.",
   "errors.provider_token_empty": "Access token cannot be empty.",
   "providers.localTokenNote":
@@ -2368,12 +2324,12 @@ const enUS = {
   "github.comment.submitAria": "Inline comment",
   "github.comment.placeholder": "Write a comment…",
   "github.outdatedThreads": "Outdated comments",
-  "github.filesResize":
-    "Drag to resize the pull request file list. Double-click to reset",
+  "github.filesResize": "Drag to resize the pull request file list. Double-click to reset",
   "github.merge.method.merge": "Merge commit",
   "github.merge.method.squash": "Squash",
   "github.merge.method.rebase": "Rebase",
-  "github.merge.deleteBranch": "Delete the remote branch after merging (local branch and worktree stay)",
+  "github.merge.deleteBranch":
+    "Delete the remote branch after merging (local branch and worktree stay)",
   "github.merge.submit": "Merge PR",
   "github.merge.confirmTitle": "Merge #{{number}}?",
   "github.merge.confirmBody": "{{method}} merge of {{branch}}. This cannot be undone.",
@@ -2384,7 +2340,8 @@ const enUS = {
   "github.close.confirmTitle": "Close #{{number}}?",
   "github.close.confirmBody": "A closed pull request can still be reopened on GitHub.",
   "github.close.confirmSubmit": "Confirm close",
-  "github.close.deleteBranch": "Delete the remote branch after closing (local branch and worktree stay)",
+  "github.close.deleteBranch":
+    "Delete the remote branch after closing (local branch and worktree stay)",
   "github.reopen": "Reopen",
   "github.ready": "Mark ready for review",
   "gh.log.authLogin": "Sign in to GitHub",
@@ -2402,7 +2359,8 @@ const enUS = {
   "github.installTitle": "gh is not installed",
   "github.installGuide":
     "JustGit uses the GitHub CLI (gh) to access pull requests. Install and sign in, then refresh: brew install gh && gh auth login",
-  "github.tooOld": "gh is too old; {{required}} or newer is required. Run brew upgrade gh, then refresh.",
+  "github.tooOld":
+    "gh is too old; {{required}} or newer is required. Run brew upgrade gh, then refresh.",
   "github.copy": "Copy",
   "github.copied": "Copied",
   "github.refresh": "Refresh",
@@ -2410,7 +2368,8 @@ const enUS = {
   "github.login": "Sign in to GitHub",
   "github.loginToHost": "Sign in to {{host}}",
   "github.retry": "Retry",
-  "github.plainTextWarning": "The token is stored in plain text in gh hosts.yml; consider switching to the system keyring.",
+  "github.plainTextWarning":
+    "The token is stored in plain text in gh hosts.yml; consider switching to the system keyring.",
   "github.loggingIn": "Waiting for the browser to finish…",
   "github.cancel": "Cancel",
   "github.logout": "Sign out",
@@ -2445,39 +2404,57 @@ const enUS = {
 
   // Revert / Reset / Rebase
   "cli.revert.title": "Revert: undo {{count}} commit(s)",
-  "cli.revert.consequence": "Appends a new commit that reverses each reverted commit right after its place; the originals stay in history. Reverts run newest first.",
+  "cli.revert.consequence":
+    "Appends a new commit that reverses each reverted commit right after its place; the originals stay in history. Reverts run newest first.",
   "cli.revert.summary": "Create inverse revert commits",
-  "cli.revert.flagNoEdit": "Use the generated message (Revert \"<original>\"\") without opening an editor",
+  "cli.revert.flagNoEdit":
+    'Use the generated message (Revert "<original>"") without opening an editor',
   "cli.reset.title": "Reset ({{mode}}): move the branch pointer to {{target}}",
-  "cli.reset.consequenceSoft": "Moves only the branch pointer: the discarded commits' changes stay fully staged.",
-  "cli.reset.consequenceMixed": "Moves the branch pointer and clears the index: the changes remain in the worktree, ready to restage.",
-  "cli.reset.consequenceHard": "Moves the branch pointer and resets tracked files to that commit; only allowed on a clean worktree.",
+  "cli.reset.consequenceSoft":
+    "Moves only the branch pointer: the discarded commits' changes stay fully staged.",
+  "cli.reset.consequenceMixed":
+    "Moves the branch pointer and clears the index: the changes remain in the worktree, ready to restage.",
+  "cli.reset.consequenceHard":
+    "Moves the branch pointer and resets tracked files to that commit; only allowed on a clean worktree.",
   "cli.reset.summary": "Move the current branch pointer",
   "cli.reset.flagSoft": "Keep the index: the discarded commits' changes stay staged",
   "cli.reset.flagMixed": "Clear the index: the discarded commits' changes stay in the worktree",
-  "cli.reset.flagHard": "Reset index and worktree: requires a clean worktree; the discarded commits stay recoverable via reflog",
+  "cli.reset.flagHard":
+    "Reset index and worktree: requires a clean worktree; the discarded commits stay recoverable via reflog",
   "cli.rebase.title": "Rebase: rebase the current branch onto {{branch}}",
-  "cli.rebase.consequence": "Replays this branch's own commits on top of {{upstream}}, linearising history; merge commits are dropped.",
+  "cli.rebase.consequence":
+    "Replays this branch's own commits on top of {{upstream}}, linearising history; merge commits are dropped.",
   "cli.rebase.summary": "Replay this branch's commits",
   "cli.rebase.flagEmpty": "Commits that come out empty after replaying are dropped",
   "sim.revert.noCommits": "No commits selected to revert.",
-  "sim.revert.dirty": "The worktree has {{count}} uncommitted change(s); commit or stash them before reverting.",
-  "sim.revert.conflicts": "Reverting {{hash}} ({{subject}}) is expected to conflict in {{count}} file(s).",
-  "sim.revert.empty": "Reverting {{hash}} ({{subject}}) changes nothing: its change is already cancelled out.",
+  "sim.revert.dirty":
+    "The worktree has {{count}} uncommitted change(s); commit or stash them before reverting.",
+  "sim.revert.conflicts":
+    "Reverting {{hash}} ({{subject}}) is expected to conflict in {{count}} file(s).",
+  "sim.revert.empty":
+    "Reverting {{hash}} ({{subject}}) changes nothing: its change is already cancelled out.",
   "sim.revert.ready": "Expected to append {{count}} revert commit(s), touching {{files}} file(s).",
   "sim.reset.detached": "Detached HEAD: there is no branch pointer to move.",
   "sim.reset.invalidTarget": "{{target}} is not a valid commit.",
-  "sim.reset.dirtyHard": "The worktree has {{count}} uncommitted change(s); --hard would discard them. Commit, stage or discard them first.",
-  "sim.reset.readySoft": "Expected to move {{branch}} to {{target}}, keeping the discarded changes staged.",
-  "sim.reset.readyMixed": "Expected to move {{branch}} to {{target}}, leaving the changes in the worktree.",
+  "sim.reset.dirtyHard":
+    "The worktree has {{count}} uncommitted change(s); --hard would discard them. Commit, stage or discard them first.",
+  "sim.reset.readySoft":
+    "Expected to move {{branch}} to {{target}}, keeping the discarded changes staged.",
+  "sim.reset.readyMixed":
+    "Expected to move {{branch}} to {{target}}, leaving the changes in the worktree.",
   "sim.reset.readyHard": "Expected to move {{branch}} and the worktree to {{target}}.",
-  "sim.rebase.dirty": "The worktree has {{count}} uncommitted change(s); commit or stash them before rebasing.",
+  "sim.rebase.dirty":
+    "The worktree has {{count}} uncommitted change(s); commit or stash them before rebasing.",
   "sim.rebase.upstreamMissing": "Branch {{upstream}} not found; fetch or check the name.",
   "sim.rebase.selfRebase": "{{branch}} cannot be rebased onto itself.",
-  "sim.rebase.upToDate": "{{branch}} already contains every commit of {{upstream}}; nothing to rebase.",
-  "sim.rebase.mergesDropped": "{{count}} merge commit(s) will be dropped (plain rebase does not keep merges).",
-  "sim.rebase.conflicts": "Replaying {{hash}} ({{subject}}) is expected to conflict in {{count}} file(s).",
-  "sim.rebase.ready": "Expected to replay {{count}} commit(s) onto {{upstream}}, linearising {{branch}}.",
+  "sim.rebase.upToDate":
+    "{{branch}} already contains every commit of {{upstream}}; nothing to rebase.",
+  "sim.rebase.mergesDropped":
+    "{{count}} merge commit(s) will be dropped (plain rebase does not keep merges).",
+  "sim.rebase.conflicts":
+    "Replaying {{hash}} ({{subject}}) is expected to conflict in {{count}} file(s).",
+  "sim.rebase.ready":
+    "Expected to replay {{count}} commit(s) onto {{upstream}}, linearising {{branch}}.",
   "exec.log.revert": "Revert commits",
   "exec.log.revertContinue": "Continue the revert sequence",
   "exec.log.reset": "Reset branch ({{mode}})",
@@ -2504,37 +2481,49 @@ const enUS = {
   "modal.reset.card.hard.title": "Hard",
   "modal.reset.card.hard.keep": "Nothing (requires a clean worktree).",
   "modal.reset.card.hard.drop": "Everything staged and in the worktree.",
-  "modal.reset.hardDirtyWarning": "--hard requires a clean worktree; it is refused while changes are uncommitted, so nothing is lost by accident.",
+  "modal.reset.hardDirtyWarning":
+    "--hard requires a clean worktree; it is refused while changes are uncommitted, so nothing is lost by accident.",
 
   // Rename / remote-branch delete / pull ff-only / search / clone
   "cli.branchRename.title": "Rename branch {{from}}",
-  "cli.branchRename.consequence": "Renames the local branch {{from}} to {{to}}; the commits stay put and worktrees on the branch follow along.",
+  "cli.branchRename.consequence":
+    "Renames the local branch {{from}} to {{to}}; the commits stay put and worktrees on the branch follow along.",
   "cli.branchRename.summary": "Rename the local branch in place",
   "cli.branchRename.flagM": "Rename in place instead of creating a branch",
   "cli.remoteBranchDelete.title": "Delete remote branch {{remote}}/{{branch}}",
-  "cli.remoteBranchDelete.consequence": "Deletes {{branch}} from the remote {{remote}}; the local branch of the same name and any worktree on it are untouched, but the remote ref cannot be restored automatically.",
+  "cli.remoteBranchDelete.consequence":
+    "Deletes {{branch}} from the remote {{remote}}; the local branch of the same name and any worktree on it are untouched, but the remote ref cannot be restored automatically.",
   "cli.remoteBranchDelete.summary": "Delete the remote branch",
   "cli.remoteBranchDelete.flagDelete": "Delete the branch ref on the remote",
-  "cli.pull.flagFfOnly": "Only pull when this branch is a direct extension of the remote; a diverged pull is refused",
-  "cli.pull.consequenceFfOnly": "Fast-forwards the current branch to {{remote}}'s new commits; a diverged local history fails outright instead of merging.",
-  "sim.branchRename.invalidName": "{{name}} is not a valid branch name (no leading -, whitespace or ..).",
+  "cli.pull.flagFfOnly":
+    "Only pull when this branch is a direct extension of the remote; a diverged pull is refused",
+  "cli.pull.consequenceFfOnly":
+    "Fast-forwards the current branch to {{remote}}'s new commits; a diverged local history fails outright instead of merging.",
+  "sim.branchRename.invalidName":
+    "{{name}} is not a valid branch name (no leading -, whitespace or ..).",
   "sim.branchRename.taken": "Branch {{branch}} already exists; pick another name.",
   "sim.branchRename.ready": "Expected to rename {{from}} to {{to}}; the commits stay unchanged.",
   "sim.remoteBranchDelete.missing": "Remote {{remote}} has no branch {{branch}}.",
-  "sim.remoteBranchDelete.localExists": "The local branch {{branch}} still exists; deleting the remote does not touch it.",
-  "sim.remoteBranchDelete.ready": "Expected to delete {{branch}} on remote {{remote}}; this cannot be rolled back automatically.",
-  "sim.pull.noUpstream": "Local branch {{branch}} has no counterpart {{upstream}}, so a fast-forward-only pull cannot run.",
-  "sim.pull.diverged": "{{branch}} and {{upstream}} have diverged; a fast-forward-only pull would fail. Merge or rebase first.",
+  "sim.remoteBranchDelete.localExists":
+    "The local branch {{branch}} still exists; deleting the remote does not touch it.",
+  "sim.remoteBranchDelete.ready":
+    "Expected to delete {{branch}} on remote {{remote}}; this cannot be rolled back automatically.",
+  "sim.pull.noUpstream":
+    "Local branch {{branch}} has no counterpart {{upstream}}, so a fast-forward-only pull cannot run.",
+  "sim.pull.diverged":
+    "{{branch}} and {{upstream}} have diverged; a fast-forward-only pull would fail. Merge or rebase first.",
   "exec.log.renameBranch": "Rename branch",
   "exec.log.deleteRemoteBranch": "Delete remote branch",
   "exec.log.rollbackRenameBranch": "Roll back: restore the branch name",
-  "errors.clone_invalid_url": "Invalid clone URL (only https://, http://, ssh:// or git@ addresses are supported).",
+  "errors.clone_invalid_url":
+    "Invalid clone URL (only https://, http://, ssh:// or git@ addresses are supported).",
   "errors.clone_target_exists": "The target folder already exists: {{path}}.",
   "errors.clone_failed": "Cloning failed",
   "menu.branch.rename": "Rename branch…",
   "menu.remoteBranch.deleteRemote": "Delete remote branch…",
   "sidebar.remoteBranchDeleteConfirmTitle": "Delete remote branch {{branch}}?",
-  "sidebar.remoteBranchDeleteConfirmBody": "This deletes {{remote}}/{{branch}} immediately. A deleted remote ref cannot be restored automatically.",
+  "sidebar.remoteBranchDeleteConfirmBody":
+    "This deletes {{remote}}/{{branch}} immediately. A deleted remote ref cannot be restored automatically.",
   "sidebar.remoteBranchDeleteConfirmAction": "Delete remote branch",
   "modal.rename.title": "Rename branch",
   "modal.rename.body": "Rename the local branch {{from}} (commits and worktrees on it follow).",
@@ -2561,10 +2550,12 @@ const enUS = {
   "menu.commitFile.revertChanges": "Revert this commit's changes to file…",
   "menu.commitFile.revealInFinder": "Reveal in Finder",
   "modal.commitFile.restoreTitle": "Restore file to {{hash}}?",
-  "modal.commitFile.restoreBody": "Overwrites {{path}} in your working tree with its version from commit {{hash}} (or removes it if deleted in that commit). Uncommitted local edits to this file will be replaced.",
+  "modal.commitFile.restoreBody":
+    "Overwrites {{path}} in your working tree with its version from commit {{hash}} (or removes it if deleted in that commit). Uncommitted local edits to this file will be replaced.",
   "modal.commitFile.restoreConfirm": "Restore file",
   "modal.commitFile.revertTitle": "Revert {{hash}} changes to file?",
-  "modal.commitFile.revertBody": "Restores {{path}} in your working tree to its version before commit {{hash}} (or removes it if added in that commit). Uncommitted local edits to this file will be replaced.",
+  "modal.commitFile.revertBody":
+    "Restores {{path}} in your working tree to its version before commit {{hash}} (or removes it if added in that commit). Uncommitted local edits to this file will be replaced.",
   "modal.commitFile.revertConfirm": "Revert file",
   "history.title": "File history",
   "history.body": "Per-commit history of {{path}} (renames followed).",
@@ -2620,7 +2611,8 @@ const enUS = {
   "sim.tag.readyAnnotated": "Expected to create the annotated tag {{name}} on {{target}}.",
   "sim.tag.readyLightweight": "Expected to create the lightweight tag {{name}} on {{target}}.",
   "sim.tag.missing": "Tag {{name}} does not exist.",
-  "sim.tag.deleteReady": "Expected to delete the local tag {{name}}; this cannot be rolled back automatically.",
+  "sim.tag.deleteReady":
+    "Expected to delete the local tag {{name}}; this cannot be rolled back automatically.",
   "sim.tag.pushReady": "Expected to publish {{tag}} to the remote {{remote}}.",
   "sim.tag.pushPublishes": "Note: after the push, the remote and collaborators can see this tag.",
   "sidebar.tags": "Tags",
@@ -2644,36 +2636,47 @@ const enUS = {
   "cli.fetch.flagAll": "Fetch from every configured remote at once",
   "cli.fetch.flagTags": "Fetch every tag from the remote as well",
   "cli.fetchAll.title": "Fetch all remotes",
-  "cli.fetchAll.consequence": "Runs one fetch per configured remote; only remote-tracking refs move, local branches stay untouched.",
+  "cli.fetchAll.consequence":
+    "Runs one fetch per configured remote; only remote-tracking refs move, local branches stay untouched.",
   "cli.setUpstream.title": "Point {{branch}}'s upstream at {{upstream}}",
-  "cli.setUpstream.consequence": "{{branch}} will compare against {{upstream}} and default to it for pull/push; only the tracking binding changes, no commit moves.",
+  "cli.setUpstream.consequence":
+    "{{branch}} will compare against {{upstream}} and default to it for pull/push; only the tracking binding changes, no commit moves.",
   "cli.setUpstream.summary": "Set the branch's upstream",
   "cli.setUpstream.flagU": "The upstream this branch tracks",
   "cli.setUpstream.unsetTitle": "Stop tracking an upstream for {{branch}}",
-  "cli.setUpstream.unsetConsequence": "{{branch}} no longer binds to an upstream; ahead/behind and the pull/push defaults go away, commits untouched.",
+  "cli.setUpstream.unsetConsequence":
+    "{{branch}} no longer binds to an upstream; ahead/behind and the pull/push defaults go away, commits untouched.",
   "cli.setUpstream.flagUnset": "Remove the upstream binding",
   "cli.worktreePrune.title": "Prune stale worktree records",
-  "cli.worktreePrune.consequence": "Only drops worktree metadata whose directories are already gone; existing directories and commits are untouched.",
+  "cli.worktreePrune.consequence":
+    "Only drops worktree metadata whose directories are already gone; existing directories and commits are untouched.",
   "cli.worktreePrune.summary": "Prune stale worktree metadata",
   "cli.stashBranch.title": "Branch {{name}} from stash@{{index}}",
-  "cli.stashBranch.consequence": "Creates and checks out {{name}} at the stash's original base and applies the stash as uncommitted changes; the stash entry is dropped on success (the whole plan rolls back, and the stash is restored).",
+  "cli.stashBranch.consequence":
+    "Creates and checks out {{name}} at the stash's original base and applies the stash as uncommitted changes; the stash entry is dropped on success (the whole plan rolls back, and the stash is restored).",
   "cli.stashBranch.summary": "Branch from a stash and apply it there",
   "cli.stashClear.title": "Clear all stashes",
-  "cli.stashClear.consequence": "Removes every stash record; the stash commits cannot be recovered by JustGit automatically. Make sure you no longer need them.",
+  "cli.stashClear.consequence":
+    "Removes every stash record; the stash commits cannot be recovered by JustGit automatically. Make sure you no longer need them.",
   "cli.stashClear.summary": "Remove every stash record",
   "cli.configSet.title": "Set {{key}}",
-  "cli.configSet.consequence": "Writes this repository's .git/config: {{key}} = {{value}}. Only this repository is affected.",
+  "cli.configSet.consequence":
+    "Writes this repository's .git/config: {{key}} = {{value}}. Only this repository is affected.",
   "cli.configSet.summary": "Write local repository config",
   "cli.configSet.unsetTitle": "Remove config {{key}}",
-  "cli.configSet.unsetConsequence": "Removes {{key}} from this repository's .git/config; the global default applies again.",
+  "cli.configSet.unsetConsequence":
+    "Removes {{key}} from this repository's .git/config; the global default applies again.",
   "cli.configSet.flagUnset": "Remove this config key",
   "sim.fetchAll.ready": "Fetch all remotes (prune={{prune}}, tags={{tags}})",
-  "sim.setUpstream.unknown": "Upstream {{upstream}} does not exist (needs a remote-tracking ref like origin/main)",
+  "sim.setUpstream.unknown":
+    "Upstream {{upstream}} does not exist (needs a remote-tracking ref like origin/main)",
   "sim.setUpstream.ready": "{{branch}} will track {{upstream}}",
   "sim.setUpstream.unset": "{{branch}} will stop tracking an upstream",
   "sim.worktreePrune.ready": "Will drop worktree records whose directories are gone",
-  "sim.stashBranch.dirty": "The worktree has {{count}} uncommitted change(s); commit or stash them first",
-  "sim.stashBranch.ready": "Will create {{name}} at stash@{{index}}'s base and apply the stash ({{count}} file changes)",
+  "sim.stashBranch.dirty":
+    "The worktree has {{count}} uncommitted change(s); commit or stash them first",
+  "sim.stashBranch.ready":
+    "Will create {{name}} at stash@{{index}}'s base and apply the stash ({{count}} file changes)",
   "sim.stashClear.ready": "Will remove all {{count}} stash entries; not recoverable",
   "sim.config.invalidKey": "Config key {{key}} is not valid",
   "sim.config.missing": "Config key {{key}} does not exist and cannot be removed",
@@ -2692,8 +2695,10 @@ const enUS = {
   "exec.log.rollbackStashStore": "Rollback: restore stash {{oid}}",
   "exec.log.rollbackConfigSet": "Rollback: restore config {{key}}",
   "exec.log.rollbackConfigUnset": "Rollback: remove config {{key}}",
-  "exec.warning.stashStore": "Stash {{oid}} could not be restored into the stash list; its commit hash remains in the command log",
-  "exec.warning.configRollback": "Config {{key}} could not be rolled back (it may have been changed by another tool)",
+  "exec.warning.stashStore":
+    "Stash {{oid}} could not be restored into the stash list; its commit hash remains in the command log",
+  "exec.warning.configRollback":
+    "Config {{key}} could not be rolled back (it may have been changed by another tool)",
   "remote.fetchAll": "Fetch all remotes",
   "remote.fetchAllShort": "Fetch All",
   "remote.fetchTags": "Include tags",
@@ -2702,7 +2707,8 @@ const enUS = {
   "menu.setUpstream": "Set upstream…",
   "menu.unsetUpstream": "Stop tracking upstream",
   "modal.upstream.title": "Set upstream branch",
-  "modal.upstream.body": "Point the local branch at a remote-tracking branch; only the tracking binding changes, no commit moves. Fill in an upstream or tick the unset box.",
+  "modal.upstream.body":
+    "Point the local branch at a remote-tracking branch; only the tracking binding changes, no commit moves. Fill in an upstream or tick the unset box.",
   "modal.upstream.label": "Upstream (e.g. origin/main)",
   "modal.upstream.placeholder": "origin/main",
   "modal.upstream.unset": "Stop tracking upstream",
@@ -2710,15 +2716,18 @@ const enUS = {
   "worktree.prune": "Prune stale worktrees",
   "stash.branchFrom": "Branch from stash…",
   "modal.stashBranch.title": "Branch from stash",
-  "modal.stashBranch.body": "Creates a new branch at stash@{{index}}'s original base and applies the stash there; the stash entry is dropped on success and the whole plan can roll back.",
+  "modal.stashBranch.body":
+    "Creates a new branch at stash@{{index}}'s original base and applies the stash there; the stash entry is dropped on success and the whole plan can roll back.",
   "modal.stashBranch.nameLabel": "New branch name",
   "modal.stashBranch.namePlaceholder": "stash-rescue",
   "stash.clear": "Clear stashes",
   "stash.clearConfirmTitle": "Clear all stashes?",
-  "stash.clearConfirmBody": "All {{count}} stash entries will be deleted. The stash commits cannot be recovered by JustGit automatically; make sure you no longer need them.",
-  "stash.clearConfirmAction": "Add clearing to plan",
+  "stash.clearConfirmBody":
+    "All {{count}} stash entries will be deleted. The stash commits cannot be recovered by JustGit automatically; make sure you no longer need them.",
+  "stash.clearConfirmAction": "Clear all stashes",
   "settings.repo.title": "Repository config",
-  "settings.repo.body": "Reads and writes the current repository's .git/config (commit name, email, …). Changes join the plan queue and run after you preview and apply them.",
+  "settings.repo.body":
+    "Reads and writes the current repository's .git/config (commit name, email, …). Confirmed changes run immediately after backend preflight.",
   "settings.repo.notInRepo": "Open a repository to edit its repository-level config.",
   "settings.repo.userSection": "Commit identity",
   "settings.repo.nameLabel": "Commit name",
@@ -2730,31 +2739,39 @@ const enUS = {
   "settings.repo.empty": "This repository has no local config entries yet.",
   // Batch 7: remote CRUD, detached checkout, worktree lock/move, message reuse
   "cli.remoteAdd.title": "Add remote {{name}}",
-  "cli.remoteAdd.consequence": "Registers {{name}} ({{url}}) as a remote of this repository; local config only, no network request. The rollback removes it.",
+  "cli.remoteAdd.consequence":
+    "Registers {{name}} ({{url}}) as a remote of this repository; local config only, no network request. The rollback removes it.",
   "cli.remoteAdd.summary": "Register a new remote",
   "cli.remoteSetUrl.title": "Point {{name}} at {{url}}",
-  "cli.remoteSetUrl.consequence": "{{name}} will fetch from and push to {{url}}; local config only. The rollback restores the old URL.",
+  "cli.remoteSetUrl.consequence":
+    "{{name}} will fetch from and push to {{url}}; local config only. The rollback restores the old URL.",
   "cli.remoteSetUrl.summary": "Change a remote's URL",
   "cli.remoteRename.title": "Rename remote {{from}} to {{to}}",
-  "cli.remoteRename.consequence": "{{from}}'s tracking branches become {{to}}/…; the rollback renames it back.",
+  "cli.remoteRename.consequence":
+    "{{from}}'s tracking branches become {{to}}/…; the rollback renames it back.",
   "cli.remoteRename.summary": "Rename a remote",
   "cli.remoteDelete.title": "Delete remote {{name}}",
-  "cli.remoteDelete.consequence": "{{name}} and all of its remote-tracking refs are removed; re-adding the URL does not bring the fetched refs back, so this cannot roll back.",
+  "cli.remoteDelete.consequence":
+    "{{name}} and all of its remote-tracking refs are removed; re-adding the URL does not bring the fetched refs back, so this cannot roll back.",
   "cli.remoteDelete.summary": "Delete a remote",
   "cli.checkoutCommit.title": "Check out {{hash}} (detached HEAD)",
-  "cli.checkoutCommit.consequence": "The worktree enters a detached HEAD — fine for inspection and experiments, but commits land on no branch; the rollback returns to the branch.",
+  "cli.checkoutCommit.consequence":
+    "The worktree enters a detached HEAD — fine for inspection and experiments, but commits land on no branch; the rollback returns to the branch.",
   "cli.checkoutCommit.summary": "Check out one commit as detached HEAD",
   "cli.checkoutCommit.flagDetach": "Detach onto the commit instead of creating a branch",
   "cli.worktreeLock.title": "Lock worktree {{path}}",
-  "cli.worktreeLock.consequence": "{{path}} is protected from prune, move and similar operations; the rollback unlocks it.",
+  "cli.worktreeLock.consequence":
+    "{{path}} is protected from prune, move and similar operations; the rollback unlocks it.",
   "cli.worktreeLock.summary": "Lock the worktree",
   "cli.worktreeLock.flag": "Protect this worktree from prune and move",
   "cli.worktreeUnlock.title": "Unlock worktree {{path}}",
-  "cli.worktreeUnlock.consequence": "{{path}} can be pruned or moved again; the rollback locks it back.",
+  "cli.worktreeUnlock.consequence":
+    "{{path}} can be pruned or moved again; the rollback locks it back.",
   "cli.worktreeUnlock.summary": "Unlock the worktree",
   "cli.worktreeUnlock.flag": "Allow this worktree to be pruned or moved again",
   "cli.worktreeMove.title": "Move worktree from {{from}} to {{to}}",
-  "cli.worktreeMove.consequence": "The directory — uncommitted changes included — relocates to {{to}} with its branch binding intact; the rollback moves it back.",
+  "cli.worktreeMove.consequence":
+    "The directory — uncommitted changes included — relocates to {{to}} with its branch binding intact; the rollback moves it back.",
   "cli.worktreeMove.summary": "Move the worktree directory",
   "sim.remote.invalidName": "Remote name {{name}} is not valid",
   "sim.remote.noUrl": "The remote URL cannot be empty",
@@ -2783,7 +2800,8 @@ const enUS = {
   "exec.log.rollbackWorktreeMove": "Rollback: move back to {{from}}",
   "remote.manage": "Manage remotes…",
   "modal.remote.title": "Manage remotes",
-  "modal.remote.body": "Register, retarget, rename or delete this repository's remotes. Deleting also removes its tracking refs and cannot roll back.",
+  "modal.remote.body":
+    "Register, retarget, rename or delete this repository's remotes. Deleting also removes its tracking refs and cannot roll back.",
   "modal.remote.addName": "Remote name",
   "modal.remote.addNamePlaceholder": "upstream",
   "modal.remote.addUrl": "URL (https / ssh)",
@@ -2799,22 +2817,27 @@ const enUS = {
   "menu.worktree.unlock": "Unlock",
   "menu.worktree.move": "Move worktree…",
   "modal.worktreeMove.title": "Move worktree",
-  "modal.worktreeMove.body": "Relocates the worktree directory (uncommitted changes included); the old path is emptied.",
+  "modal.worktreeMove.body":
+    "Relocates the worktree directory (uncommitted changes included); the old path is emptied.",
   "modal.worktreeMove.toLabel": "New location",
   "modal.worktreeMove.toPlaceholder": "Absolute path of the new directory",
   "commit.reuseTitle": "Reuse a recent commit message",
   "commit.reuseEmpty": "No recent commit messages to reuse",
   // Interactive rebase
   "cli.rebaseI.title": "Interactive rebase: replay {{count}} commit(s) onto {{upstream}}",
-  "cli.rebaseI.consequence": "Replays the commits onto {{upstream}} in todo order — squash/fixup fold into the previous kept commit, reword rewrites the message, drop removes it; conflicts open the resolver and the whole plan rolls back.",
-  "cli.rebaseI.consequenceDrop": "Replays onto {{upstream}} in todo order and drops {{dropped}} commit(s); conflicts open the resolver and the whole plan rolls back.",
+  "cli.rebaseI.consequence":
+    "Replays the commits onto {{upstream}} in todo order — squash/fixup fold into the previous kept commit, reword rewrites the message, drop removes it; conflicts open the resolver and the whole plan rolls back.",
+  "cli.rebaseI.consequenceDrop":
+    "Replays onto {{upstream}} in todo order and drops {{dropped}} commit(s); conflicts open the resolver and the whole plan rolls back.",
   "cli.rebaseI.resetSummary": "Move the branch onto {{upstream}} (the replay base)",
   "cli.rebaseI.pickSummary": "Replay this commit (uncommitted, for folding)",
   // Batch 9: patches, empty/signed commits
-  "cli.commit.flagSign": "Create a GPG/SSH-signed commit (-S; signing keys configured on this machine apply)",
+  "cli.commit.flagSign":
+    "Create a GPG/SSH-signed commit (-S; signing keys configured on this machine apply)",
   "cli.commit.flagAllowEmpty": "Allow a commit with no changes",
   "cli.patchApply.title": "Apply {{count}} patch(es)",
-  "cli.patchApply.consequence": "Applies the patch files in order with git am -3, keeping each patch's author and message; conflicts open the resolver and the whole plan rolls back.",
+  "cli.patchApply.consequence":
+    "Applies the patch files in order with git am -3, keeping each patch's author and message; conflicts open the resolver and the whole plan rolls back.",
   "cli.patchApply.summary": "Apply the patch files in order",
   "cli.patchApply.flag3way": "Three-way apply, leaving conflict markers when needed",
   "sim.patchApply.noFiles": "No patch files were chosen",
@@ -2835,19 +2858,23 @@ const enUS = {
 
   "cli.rebaseI.quitSummary": "Clear the cherry-pick marker (keeping the staged change)",
   "cli.rebaseI.rewordSummary": "Replay and rewrite the message",
-  "cli.rebaseI.squashSummary": "Replay and fold into the previous kept commit (with the message below)",
+  "cli.rebaseI.squashSummary":
+    "Replay and fold into the previous kept commit (with the message below)",
   "cli.rebaseI.fixupSummary": "Replay and fold into the previous kept commit (keeping its message)",
   "cli.rebaseI.dropSummary": "Drop {{hash}} (no command runs)",
   "cli.rebaseI.flagNoEdit": "Keep the previous commit's message",
   "sim.rebaseI.noSteps": "The todo is empty; keep at least one commit",
   "sim.rebaseI.duplicate": "Commit {{hash}} appears twice in the todo",
   "sim.rebaseI.outOfRange": "Commit {{hash}} is not inside {{upstream}}..current branch",
-  "sim.rebaseI.mergeCommit": "{{hash}} is a merge commit, which cherry-pick cannot replay (it was excluded; refresh the list)",
+  "sim.rebaseI.mergeCommit":
+    "{{hash}} is a merge commit, which cherry-pick cannot replay (it was excluded; refresh the list)",
   "sim.rebaseI.squashFirst": "The first kept step cannot be squash / fixup (nothing to fold into)",
   "sim.rebaseI.squashNoMessage": "A squash step needs the combined commit message",
-  "sim.rebaseI.conflicts": "Replaying step {{index}} ({{subject}}) predicts {{count}} conflicted file(s)",
+  "sim.rebaseI.conflicts":
+    "Replaying step {{index}} ({{subject}}) predicts {{count}} conflicted file(s)",
   "sim.rebaseI.ready": "Interactive rebase: {{count}} step(s) onto {{upstream}} ({{branch}})",
-  "exec.log.rebaseIReset": "Interactive rebase: move the branch onto {{upstream}} (the replay base)",
+  "exec.log.rebaseIReset":
+    "Interactive rebase: move the branch onto {{upstream}} (the replay base)",
   "exec.log.rebaseIPick": "Interactive rebase: replay {{hash}}",
   "exec.log.rebaseIAmend": "Interactive rebase: fold/rewrite the commit",
   "exec.log.rebaseIContinue": "Interactive rebase: continue the paused replay",
@@ -2856,7 +2883,8 @@ const enUS = {
   "exec.log.resetSequence": "Rollback: reset to the HEAD before the sequence",
   "menu.branch.rebaseInteractive": "Interactive rebase…",
   "modal.rebaseI.title": "Interactive rebase",
-  "modal.rebaseI.body": "Replays the current branch's commits onto the chosen branch in the order below: squash/fixup fold into the previous kept commit, reword rewrites the message, drop removes it; conflicts open the resolver and the whole plan rolls back.",
+  "modal.rebaseI.body":
+    "Replays the current branch's commits onto the chosen branch in the order below: squash/fixup fold into the previous kept commit, reword rewrites the message, drop removes it; conflicts open the resolver and the whole plan rolls back.",
   "modal.rebaseI.upstreamLabel": "Onto",
   "modal.rebaseI.actionLabel": "Action",
   "modal.rebaseI.messageLabel": "Commit message",
@@ -2869,10 +2897,6 @@ const enUS = {
   "modal.rebaseI.moveUp": "Move up",
   "modal.rebaseI.moveDown": "Move down",
   "modal.rebaseI.mergeWarning": "{{count}} merge commit(s) excluded.",
-
-
-
-
 } satisfies Dict;
 
 /** Every copy key, derived from the Chinese dictionary itself. */
@@ -2886,7 +2910,7 @@ export const DICTIONARIES: Record<Locale, Dict> = {
 export function translate(
   locale: Locale,
   key: string,
-  params?: Record<string, string | number>
+  params?: Record<string, string | number>,
 ): string {
   const dict: Dict = DICTIONARIES[locale] ?? zhCN;
   const template = dict[key] ?? (zhCN as Dict)[key] ?? key;
@@ -2896,10 +2920,7 @@ export function translate(
   });
 }
 
-export function pickMessage(
-  message: Message | null | undefined,
-  locale: Locale
-): string {
+export function pickMessage(message: Message | null | undefined, locale: Locale): string {
   if (!message) return "";
   return translate(locale, message.code, message.params);
 }

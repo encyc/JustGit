@@ -20,7 +20,6 @@ import type {
   RepoSnapshot,
   SelectedDiffFile,
   Settings,
-  SimulationResult,
 } from "../types/git";
 
 export type AppView = "projects" | "workspace";
@@ -79,10 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   projects: {},
 };
 
-export function projectSettingsFor(
-  settings: Settings,
-  commonDir?: string | null
-): ProjectSettings {
+export function projectSettingsFor(settings: Settings, commonDir?: string | null): ProjectSettings {
   if (!commonDir) return { worktreeRoot: ".worktrees" };
   return settings.projects[commonDir] ?? { worktreeRoot: ".worktrees" };
 }
@@ -108,14 +104,6 @@ function saveRecentProjects(list: ProjectRecord[]) {
   } catch {
     // ignore storage errors in test environments
   }
-}
-
-function isApiError(value: unknown, code: string): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { code?: unknown }).code === code
-  );
 }
 
 function loadSidebarOpen(): boolean {
@@ -174,13 +162,7 @@ function savePaneWidths(widths: PaneWidths) {
 }
 
 export type UpdatePhase =
-  | "idle"
-  | "checking"
-  | "available"
-  | "downloading"
-  | "downloaded"
-  | "upToDate"
-  | "error";
+  "idle" | "checking" | "available" | "downloading" | "downloaded" | "upToDate" | "error";
 
 interface JustGitState {
   gitVersion: GitVersion | null;
@@ -198,18 +180,16 @@ interface JustGitState {
   setSidebarOpen: (open: boolean) => void;
   paneWidths: PaneWidths;
   setPaneWidth: (id: PaneId, width: number) => void;
-  planSidebarOpen: boolean;
   terminalOpen: boolean;
   setTerminalOpen: (open: boolean) => void;
   snapshot: RepoSnapshot | null;
-  planQueue: GitOperation[];
-  simulation: SimulationResult | null;
-  simulating: boolean;
+  /** Monotonic version of the snapshot; hashes of file content are not enough
+   * to tell that an external edit happened without changing HEAD. */
+  repoRevision: number;
   execution: ExecutionSnapshot | null;
   cliLogs: CommandLogEntry[];
   cliLogExpanded: boolean;
   setCliLogExpanded: (expanded: boolean) => void;
-  staleWarning: string | null;
   errorBanner: string | null;
   toast: Message | null;
   /** Outcome of the last completed cherry-pick step, shown in a result dialog. */
@@ -222,10 +202,7 @@ interface JustGitState {
   checkVersion: () => Promise<void>;
   loadSettings: () => Promise<void>;
   updateGlobalSettings: (patch: Partial<GlobalSettings>) => Promise<boolean>;
-  updateProjectSettings: (
-    projectKey: string,
-    patch: Partial<ProjectSettings>
-  ) => Promise<boolean>;
+  updateProjectSettings: (projectKey: string, patch: Partial<ProjectSettings>) => Promise<boolean>;
   resetGlobalSettings: () => Promise<boolean>;
   goHomeProjects: () => void;
   openRepo: (repoPath: string) => Promise<void>;
@@ -236,20 +213,14 @@ interface JustGitState {
   selectFile: (file: SelectedDiffFile | null) => void;
   closeDiffTab: (file: SelectedDiffFile) => void;
   setFocusedBranch: (branch: string | null) => void;
-  setPlanSidebarOpen: (open: boolean) => void;
-  addOperation: (op: GitOperation) => void;
-  prependOperations: (ops: GitOperation[]) => void;
-  removeOperation: (id: string) => void;
-  reorderOperation: (index: number, direction: -1 | 1) => void;
-  clearPlan: () => void;
-  runSimulation: () => Promise<void>;
-  applyPlan: () => Promise<void>;
   executeNow: (op: GitOperation | GitOperation[]) => Promise<void>;
   continueAfterConflict: () => Promise<void>;
   abortCurrentStep: () => Promise<void>;
   rollbackWholePlan: () => Promise<void>;
   loadCliLogs: (search?: string) => Promise<void>;
   settingsError: string | null;
+  /** Set when the first getSettings failed; prevents writing partial defaults. */
+  settingsLoadFailed: boolean;
   clearSettingsError: () => void;
   updatePhase: UpdatePhase;
   updateInfo: UpdateInfo | null;
@@ -262,28 +233,26 @@ interface JustGitState {
   clearToast: () => void;
 }
 
-let simTimer: ReturnType<typeof setTimeout> | null = null;
-
-function scheduleSimulation(run: () => Promise<void>) {
-  if (simTimer) clearTimeout(simTimer);
-  simTimer = setTimeout(() => {
-    void run();
-  }, 150);
-}
+let repoContextGeneration = 0;
+let refreshGeneration = 0;
+let logRequestGeneration = 0;
 
 export const useJustGitStore = create<JustGitState>((set, get) => {
-  const errorText = (e: unknown) =>
-    formatApiError(e, get().settings.global.locale);
+  const errorText = (e: unknown) => formatApiError(e, get().settings.global.locale);
 
   // A write outcome already carries the converged snapshot and CLI logs, so a
   // write never needs a follow-up get_repo_snapshot/query_cli_logs round trip.
   const applyOutcome = (
     outcome: PlanOutcome,
-    extra: Partial<JustGitState> = {}
+    extra: Partial<JustGitState> = {},
+    context = repoContextGeneration,
   ) => {
-    const openLog =
-      get().settings.global.openLogOnApply &&
-      outcome.execution.state === "completed";
+    if (context !== repoContextGeneration) return;
+    // A refresh started before this write must not overwrite its converged
+    // snapshot when its older response arrives.
+    refreshGeneration += 1;
+    logRequestGeneration += 1;
+    const openLog = get().settings.global.openLogOnApply && outcome.execution.state === "completed";
     const progress = outcome.execution.cherryPickProgress;
     const cherryPickResult =
       outcome.execution.state === "completed" && progress && progress.length > 0
@@ -295,15 +264,26 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     set({
       execution: outcome.execution,
       snapshot: outcome.snapshot,
+      repoRevision: get().repoRevision + 1,
       cliLogs: outcome.logs ?? [],
       errorBanner: null,
       cherryPickResult,
       ...(openLog ? { cliLogExpanded: true } : {}),
       ...extra,
     });
-    if (get().planQueue.length > 0) {
-      scheduleSimulation(() => get().runSimulation());
+  };
+
+  const refuseSettingsWrite = () => {
+    if (!get().settingsLoadFailed) return false;
+    if (get().settingsError === null) {
+      set({
+        settingsError: formatApiError(
+          { code: "settings_load_failed" },
+          get().settings.global.locale,
+        ),
+      });
     }
+    return true;
   };
 
   return {
@@ -320,18 +300,15 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     focusedBranch: null,
     sidebarOpen: loadSidebarOpen(),
     paneWidths: loadPaneWidths(),
-    planSidebarOpen: true,
     terminalOpen: false,
     snapshot: null,
-    planQueue: [],
-    simulation: null,
-    simulating: false,
+    repoRevision: 0,
     execution: null,
     cliLogs: [],
     cliLogExpanded: false,
-    staleWarning: null,
     errorBanner: null,
     settingsError: null,
+    settingsLoadFailed: false,
     updatePhase: "idle" as UpdatePhase,
     updateInfo: null as UpdateInfo | null,
     updateProgress: null as number | null,
@@ -359,14 +336,22 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
               global: { ...DEFAULT_SETTINGS.global, ...loaded.global },
               projects: loaded.projects ?? {},
             },
+            settingsLoadFailed: false,
+            settingsError: null,
           });
         }
-      } catch {
-        // keep defaults when settings file/SDK is unavailable
+      } catch (e) {
+        // Keep the in-memory defaults for rendering, but do not let a later
+        // partial update overwrite the real settings file with those defaults.
+        set({
+          settingsLoadFailed: true,
+          settingsError: errorText(e),
+        });
       }
     },
 
     updateGlobalSettings: async (patch) => {
+      if (refuseSettingsWrite()) return false;
       const prev = get().settings;
       const next: Settings = {
         ...prev,
@@ -391,6 +376,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     updateProjectSettings: async (projectKey, patch) => {
+      if (refuseSettingsWrite()) return false;
       const prev = get().settings;
       const current = projectSettingsFor(prev, projectKey);
       const next: Settings = {
@@ -416,6 +402,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     resetGlobalSettings: async () => {
+      if (refuseSettingsWrite()) return false;
       const prev = get().settings;
       const next: Settings = {
         ...prev,
@@ -440,6 +427,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     clearSettingsError: () => {
+      if (get().settingsLoadFailed) return;
       if (get().settingsError !== null) set({ settingsError: null });
     },
 
@@ -470,7 +458,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
             : {
                 updatePhase: "error" as UpdatePhase,
                 updateError: formatApiError(e, get().settings.global.locale),
-              }
+              },
         );
       }
     },
@@ -479,9 +467,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       if (!get().updateInfo) return;
       set({ updatePhase: "downloading", updateProgress: null, updateError: null });
       try {
-        await updaterApi.downloadAndInstallUpdate((ratio) =>
-          set({ updateProgress: ratio })
-        );
+        await updaterApi.downloadAndInstallUpdate((ratio) => set({ updateProgress: ratio }));
         set({ updatePhase: "downloaded", updateProgress: 1 });
       } catch (e) {
         set({
@@ -504,26 +490,31 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
 
     setCliLogExpanded: (expanded) => set({ cliLogExpanded: expanded }),
 
-    goHomeProjects: () => set({ activeView: "projects" }),
+    goHomeProjects: () => {
+      repoContextGeneration += 1;
+      refreshGeneration += 1;
+      set({ activeView: "projects" });
+    },
 
     openRepo: async (repoPath: string) => {
+      const request = ++repoContextGeneration;
+      refreshGeneration += 1;
       try {
         const snapshot = await api.openRepository(repoPath);
+        if (request !== repoContextGeneration) return;
         const record: ProjectRecord = {
           path: repoPath,
           name: baseName(repoPath),
           lastOpenedAt: new Date().toISOString(),
         };
-        const recent = [
-          record,
-          ...get().recentProjects.filter((p) => p.path !== repoPath),
-        ].slice(0, 12);
+        const recent = [record, ...get().recentProjects.filter((p) => p.path !== repoPath)].slice(
+          0,
+          12,
+        );
         saveRecentProjects(recent);
 
         const mainWorktree =
-          snapshot.worktrees.find((w) => w.isMain)?.path ??
-          snapshot.worktrees[0]?.path ??
-          repoPath;
+          snapshot.worktrees.find((w) => w.isMain)?.path ?? snapshot.worktrees[0]?.path ?? repoPath;
 
         set({
           activeView: "workspace",
@@ -534,19 +525,18 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           selectedFile: null,
           diffTabs: [],
           focusedBranch: null,
-          planSidebarOpen: true,
-    terminalOpen: false,
+          terminalOpen: false,
           snapshot,
+          repoRevision: get().repoRevision + 1,
           execution: snapshot.recovery,
-          planQueue: [],
-          simulation: null,
-          staleWarning: null,
           errorBanner: null,
           cherryPickResult: null,
         });
         await get().loadCliLogs();
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (request === repoContextGeneration) {
+          set({ errorBanner: errorText(e) });
+        }
       }
     },
 
@@ -557,8 +547,10 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
     },
 
     refreshRepo: async (changedPaths) => {
-      const { repoPath, activeWorktreePath, planQueue, snapshot } = get();
+      const { repoPath, activeWorktreePath, snapshot } = get();
       if (!repoPath) return;
+      const context = repoContextGeneration;
+      const request = ++refreshGeneration;
       try {
         // A watcher event that touches only worktree files cannot have moved
         // any ref, so refreshing the active status is enough.
@@ -568,29 +560,46 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           changedPaths.every((p) => !/[\\/]\.git([\\/]|$)/.test(p));
         if (worktreeFilesOnly && snapshot && activeWorktreePath) {
           const activeStatus = await api.getWorktreeStatus(activeWorktreePath);
-          set({ snapshot: { ...snapshot, activeStatus } });
+          if (context !== repoContextGeneration || request !== refreshGeneration) return;
+          set({
+            snapshot: { ...snapshot, activeStatus },
+            repoRevision: get().repoRevision + 1,
+          });
         } else {
           const fresh = await api.getRepoSnapshot(repoPath, activeWorktreePath);
-          set({ snapshot: fresh, execution: fresh.recovery ?? get().execution });
-        }
-        if (planQueue.length > 0) {
-          scheduleSimulation(() => get().runSimulation());
+          if (context !== repoContextGeneration || request !== refreshGeneration) return;
+          set({
+            snapshot: fresh,
+            execution: fresh.recovery ?? get().execution,
+            repoRevision: get().repoRevision + 1,
+          });
         }
         await get().loadCliLogs();
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration && request === refreshGeneration) {
+          set({ errorBanner: errorText(e) });
+        }
       }
     },
 
     setActiveWorktree: async (path: string) => {
       const { repoPath } = get();
+      const context = ++repoContextGeneration;
+      refreshGeneration += 1;
       set({ activeWorktreePath: path, selectedFile: null, diffTabs: [] });
       if (!repoPath) return;
       try {
         const snapshot = await api.getRepoSnapshot(repoPath, path);
-        set({ snapshot, selectedTarget: defaultTargetFor(snapshot) });
+        if (context !== repoContextGeneration) return;
+        set({
+          snapshot,
+          selectedTarget: defaultTargetFor(snapshot),
+          repoRevision: get().repoRevision + 1,
+        });
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) {
+          set({ errorBanner: errorText(e) });
+        }
       }
     },
 
@@ -606,8 +615,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         (t) =>
           t.source === file.source &&
           t.path === file.path &&
-          (t.source === "wip" ||
-            (file.source !== "wip" && t.hash === file.hash))
+          (t.source === "wip" || (file.source !== "wip" && t.hash === file.hash)),
       );
       set({
         selectedFile: file,
@@ -621,8 +629,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         (t) =>
           t.source === file.source &&
           t.path === file.path &&
-          (t.source === "wip" ||
-            (file.source !== "wip" && t.hash === file.hash))
+          (t.source === "wip" || (file.source !== "wip" && t.hash === file.hash)),
       );
       if (index === -1) return;
       const nextTabs = tabs.filter((_, i) => i !== index);
@@ -631,8 +638,7 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
         !!current &&
         current.source === file.source &&
         current.path === file.path &&
-        (current.source === "wip" ||
-          (file.source !== "wip" && current.hash === file.hash));
+        (current.source === "wip" || (file.source !== "wip" && current.hash === file.hash));
       set({
         diffTabs: nextTabs,
         selectedFile: closingCurrent
@@ -654,212 +660,120 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       set({ paneWidths });
     },
 
-    setPlanSidebarOpen: (open) => set({ planSidebarOpen: open }),
     setTerminalOpen: (open) => set({ terminalOpen: open }),
 
-    addOperation: (op) => {
-      set((s) => ({
-        planQueue: [...s.planQueue, op],
-        planSidebarOpen: true,
-    terminalOpen: false,
-        staleWarning: null,
-      }));
-      scheduleSimulation(() => get().runSimulation());
-    },
-
-    prependOperations: (ops) => {
-      set((s) => ({
-        planQueue: [...ops, ...s.planQueue],
-        planSidebarOpen: true,
-    terminalOpen: false,
-        staleWarning: null,
-      }));
-      scheduleSimulation(() => get().runSimulation());
-    },
-
-    removeOperation: (id) => {
-      set((s) => ({
-        planQueue: s.planQueue.filter((o) => o.id !== id),
-        staleWarning: null,
-      }));
-      scheduleSimulation(() => get().runSimulation());
-    },
-
-    reorderOperation: (index, direction) => {
-      const next = [...get().planQueue];
-      const target = index + direction;
-      if (target < 0 || target >= next.length) return;
-      const [item] = next.splice(index, 1);
-      next.splice(target, 0, item);
-      set({ planQueue: next, staleWarning: null });
-      scheduleSimulation(() => get().runSimulation());
-    },
-
-    clearPlan: () => set({ planQueue: [], simulation: null, staleWarning: null }),
-
-    runSimulation: async () => {
-      const { repoPath, planQueue } = get();
-      if (!repoPath) return;
-      if (planQueue.length === 0) {
-        set({ simulation: null, simulating: false });
-        return;
-      }
-      set({ simulating: true });
-      try {
-        const simulation = await api.simulatePlan(repoPath, planQueue);
-        set({ simulation, simulating: false, errorBanner: null });
-      } catch (e) {
-        set({ simulating: false, errorBanner: errorText(e) });
-      }
-    },
-
-    applyPlan: async () => {
-      const { repoPath, planQueue, simulation, activeWorktreePath } = get();
-      if (!repoPath || !simulation || planQueue.length === 0) return;
-      try {
-        const outcome = await api.applyPlan(
-          repoPath,
-          simulation.fingerprint,
-          planQueue,
-          activeWorktreePath
-        );
-        const { execution } = outcome;
-        if (execution.state === "completed") {
-          applyOutcome(outcome, {
-            staleWarning: null,
-            planQueue: [],
-            simulation: null,
-            selectedFile: null,
-            diffTabs: [],
-            toast: {
-              code: "app.toast.planCompleted",
-              params: { count: String(execution.totalSteps) },
-            },
-          });
-        } else if (execution.state === "aborted") {
-          applyOutcome(outcome, {
-            staleWarning: null,
-            planQueue: [],
-            simulation: null,
-            selectedFile: null,
-            diffTabs: [],
-          });
-        } else {
-          applyOutcome(outcome, { staleWarning: null });
-        }
-      } catch (e) {
-        if (isApiError(e, "fingerprint_mismatch")) {
-          set({ staleWarning: errorText(e) });
-          await get().runSimulation();
-        } else {
-          set({ errorBanner: errorText(e) });
-        }
-      }
-    },
-
     executeNow: async (opOrOps: GitOperation | GitOperation[]) => {
+      const context = repoContextGeneration;
       const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       const ops = Array.isArray(opOrOps) ? opOrOps : [opOrOps];
       if (ops.length === 0) return;
       try {
         const sim = await api.simulatePlan(repoPath, ops);
+        if (context !== repoContextGeneration) return;
         if (!sim.canApply) {
           const blocking =
-            sim.steps.find(
-              (s) => s.status === "invalid" || s.status === "blockedByPrevious"
-            ) ?? sim.steps[0];
+            sim.steps.find((s) => s.status === "invalid" || s.status === "blockedByPrevious") ??
+            sim.steps[0];
           const reason = blocking?.message
             ? pickMessage(blocking.message, get().settings.global.locale)
-            : formatApiError(
-                { code: "git_parse_error" },
-                get().settings.global.locale
-              );
+            : formatApiError({ code: "git_parse_error" }, get().settings.global.locale);
           set({ errorBanner: reason });
           return;
         }
-        const outcome = await api.applyPlan(
-          repoPath,
-          sim.fingerprint,
-          ops,
-          activeWorktreePath
+        const outcome = await api.applyPlan(repoPath, sim.fingerprint, ops, activeWorktreePath);
+        applyOutcome(
+          outcome,
+          {
+            toast: outcome.execution.state === "completed" ? { code: "app.toast.completed" } : null,
+          },
+          context,
         );
-        applyOutcome(outcome, {
-          staleWarning: null,
-          toast:
-            outcome.execution.state === "completed"
-              ? { code: "app.toast.completed" }
-              : null,
-        });
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) set({ errorBanner: errorText(e) });
       }
     },
 
     continueAfterConflict: async () => {
+      const context = repoContextGeneration;
       const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       try {
         const outcome = await api.continuePlan(repoPath, activeWorktreePath);
         if (outcome.execution.state === "completed") {
-          applyOutcome(outcome, {
-            planQueue: [],
-            simulation: null,
-            selectedFile: null,
-            diffTabs: [],
-            toast: { code: "app.toast.conflictResolved" },
-          });
+          applyOutcome(
+            outcome,
+            {
+              selectedFile: null,
+              diffTabs: [],
+              toast: { code: "app.toast.conflictResolved" },
+            },
+            context,
+          );
         } else {
-          applyOutcome(outcome);
+          applyOutcome(outcome, {}, context);
         }
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) set({ errorBanner: errorText(e) });
       }
     },
 
     abortCurrentStep: async () => {
+      const context = repoContextGeneration;
       const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       try {
         const outcome = await api.abortCurrentStep(repoPath, activeWorktreePath);
-        applyOutcome(outcome, { planQueue: [], simulation: null });
+        applyOutcome(outcome, {}, context);
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) set({ errorBanner: errorText(e) });
       }
     },
 
     rollbackWholePlan: async () => {
+      const context = repoContextGeneration;
       const { repoPath, activeWorktreePath } = get();
       if (!repoPath) return;
       try {
         const outcome = await api.rollbackWholePlan(repoPath, activeWorktreePath);
-        applyOutcome(outcome, {
-          planQueue: [],
-          simulation: null,
-          selectedFile: null,
-          diffTabs: [],
-          toast: { code: "app.toast.rolledBack" },
-        });
+        applyOutcome(
+          outcome,
+          {
+            selectedFile: null,
+            diffTabs: [],
+            toast: { code: "app.toast.rolledBack" },
+          },
+          context,
+        );
       } catch (e) {
-        set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) set({ errorBanner: errorText(e) });
       }
     },
 
     loadCliLogs: async (search) => {
       const { repoPath, settings } = get();
+      const context = repoContextGeneration;
+      const request = ++logRequestGeneration;
       try {
         const cliLogs = await api.queryCliLogs(
           repoPath,
           search ?? null,
-          settings.global.cliLogLimit
+          settings.global.cliLogLimit,
         );
+        if (
+          context !== repoContextGeneration ||
+          request !== logRequestGeneration ||
+          get().repoPath !== repoPath
+        ) {
+          return;
+        }
         set({ cliLogs: cliLogs ?? [] });
       } catch {
         // ignore initial load error
       }
     },
 
-    clearError: () => set({ errorBanner: null, staleWarning: null }),
+    clearError: () => set({ errorBanner: null }),
     clearToast: () => set({ toast: null }),
   };
 });

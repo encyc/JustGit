@@ -14,9 +14,7 @@ export function SettingRow({
     <div className="flex items-start justify-between gap-6">
       <div className="min-w-0 space-y-1">
         <div className="text-xs font-medium text-ink">{label}</div>
-        {hint && (
-          <p className="text-[11px] text-ink-dim leading-relaxed">{hint}</p>
-        )}
+        {hint && <p className="text-[11px] text-ink-dim leading-relaxed">{hint}</p>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
@@ -74,9 +72,7 @@ export function Switch({
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={`relative w-9 h-5 rounded-full border transition cursor-pointer ${
-        checked
-          ? "bg-lane-0/70 border-lane-0"
-          : "bg-canvas border-subtle hover:border-ink-dim"
+        checked ? "bg-lane-0/70 border-lane-0" : "bg-canvas border-subtle hover:border-ink-dim"
       }`}
     >
       <span

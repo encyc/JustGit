@@ -5,11 +5,7 @@ import { CherryPickModal } from "../components/CherryPickModal";
 import { CherryPickResultDialog } from "../components/CherryPickResultDialog";
 import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
-import type {
-  CherryPickAnalysis,
-  RepoSnapshot,
-  SimulationResult,
-} from "../types/git";
+import type { CherryPickAnalysis, RepoSnapshot, SimulationResult } from "../types/git";
 import { planOutcome } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
@@ -106,7 +102,9 @@ const analysis: CherryPickAnalysis = {
   applyOrder: ["bbbb2222", "cccc3333", "aaaa1111"],
 };
 
-function readyPreview(overrides: Partial<SimulationResult["steps"][number]> = {}): SimulationResult {
+function readyPreview(
+  overrides: Partial<SimulationResult["steps"][number]> = {},
+): SimulationResult {
   return {
     fingerprint: { branchHeads: {}, worktreeStatuses: {} },
     virtualCommits: [],
@@ -116,7 +114,10 @@ function readyPreview(overrides: Partial<SimulationResult["steps"][number]> = {}
       {
         opId: "any",
         status: "ready",
-        message: { code: "sim.cherryPick.ready", params: { count: "1", targetBranch: "main", files: "1" } },
+        message: {
+          code: "sim.cherryPick.ready",
+          params: { count: "1", targetBranch: "main", files: "1" },
+        },
         warnings: [],
         predictedConflicts: [],
         diffSummary: [],
@@ -151,11 +152,8 @@ beforeEach(() => {
     repoPath: "/repo",
     activeWorktreePath: "/repo",
     snapshot: makeSnapshot(),
-    planQueue: [],
-    simulation: null,
     execution: null,
     errorBanner: null,
-    staleWarning: null,
     toast: null,
     cherryPickResult: null,
     settings: {
@@ -174,18 +172,17 @@ describe("CherryPickModal", () => {
     expect(tauriApi.analyzeCherryPick).toHaveBeenCalledWith(
       "/repo",
       { mode: "branch", reference: "feat/a" },
-      "main"
+      "main",
     );
     const checkboxes = screen.getAllByTestId("cherry-pick-checkbox") as HTMLInputElement[];
     expect(checkboxes.every((c) => !c.checked)).toBe(true);
     expect(screen.getByText("已包含")).toBeInTheDocument();
     // patch-id pass runs after the list loads over not-included commits only
     await waitFor(() =>
-      expect(tauriApi.findCherryPickEquivalents).toHaveBeenCalledWith(
-        "/repo",
-        "main",
-        ["cccc3333", "bbbb2222"]
-      )
+      expect(tauriApi.findCherryPickEquivalents).toHaveBeenCalledWith("/repo", "main", [
+        "cccc3333",
+        "bbbb2222",
+      ]),
     );
   });
 
@@ -202,18 +199,15 @@ describe("CherryPickModal", () => {
     expect(screen.getByTestId("cherry-pick-order")).toHaveTextContent("2. cccc333");
 
     await waitFor(() =>
-      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
-        "/repo",
-        [
-          expect.objectContaining({
-            kind: expect.objectContaining({
-              type: "cherryPick",
-              commits: ["bbbb2222", "cccc3333"],
-              targetBranch: "main",
-            }),
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: expect.objectContaining({
+            type: "cherryPick",
+            commits: ["bbbb2222", "cccc3333"],
+            targetBranch: "main",
           }),
-        ]
-      )
+        }),
+      ]),
     );
 
     fireEvent.click(screen.getByRole("button", { name: "取消全选" }));
@@ -224,14 +218,11 @@ describe("CherryPickModal", () => {
     expect(screen.getAllByTestId("cherry-pick-row")).toHaveLength(1);
     fireEvent.click(screen.getByTestId("cherry-pick-checkbox"));
     await waitFor(() =>
-      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
-        "/repo",
-        [
-          expect.objectContaining({
-            kind: expect.objectContaining({ commits: ["cccc3333"] }),
-          }),
-        ]
-      )
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: expect.objectContaining({ commits: ["cccc3333"] }),
+        }),
+      ]),
     );
   });
 
@@ -242,9 +233,7 @@ describe("CherryPickModal", () => {
 
     fireEvent.click(screen.getByLabelText("选择提交：feat: b"));
     fireEvent.click(screen.getByLabelText(/No Commit/));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "立即 Apply" })).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "立即 Apply" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
 
     await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
@@ -279,21 +268,13 @@ describe("CherryPickModal", () => {
       commits: [mergeCommit],
       applyOrder: [mergeCommit.hash],
     });
-    render(
-      <CherryPickModal
-        isOpen
-        onClose={() => {}}
-        initialCommits={["dddd4444"]}
-      />
-    );
+    render(<CherryPickModal isOpen onClose={() => {}} initialCommits={["dddd4444"]} />);
 
     await waitFor(() => expect(screen.getByTestId("cherry-pick-mainline")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "立即 Apply" })).toBeDisabled();
 
     fireEvent.click(screen.getByText("Parent 2"));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "立即 Apply" })).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "立即 Apply" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "立即 Apply" }));
     await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
     expect(vi.mocked(tauriApi.applyPlan).mock.calls[0][2][0].kind).toMatchObject({
@@ -317,14 +298,11 @@ describe("CherryPickModal", () => {
     expect(input).toHaveValue("feat: b");
     fireEvent.change(input, { target: { value: "feat: b (picked)" } });
     await waitFor(() =>
-      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
-        "/repo",
-        [
-          expect.objectContaining({
-            kind: expect.objectContaining({ message: "feat: b (picked)" }),
-          }),
-        ]
-      )
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: expect.objectContaining({ message: "feat: b (picked)" }),
+        }),
+      ]),
     );
 
     // a second commit disables the editor again
@@ -346,14 +324,14 @@ describe("CherryPickModal", () => {
           { code: "sim.cherryPick.emptySkipped", params: { count: "1" } },
         ],
         predictedConflicts: ["a.txt"],
-      })
+      }),
     );
     render(<CherryPickModal isOpen onClose={() => {}} initialSourceBranch="feat/a" />);
     await waitFor(() => expect(screen.getAllByTestId("cherry-pick-row")).toHaveLength(3));
     fireEvent.click(screen.getByLabelText("选择提交：feat: b"));
 
     await waitFor(() =>
-      expect(screen.getByTestId("cherry-pick-preview")).toHaveTextContent("预测冲突文件：a.txt")
+      expect(screen.getByTestId("cherry-pick-preview")).toHaveTextContent("预测冲突文件：a.txt"),
     );
     expect(screen.getByTestId("cherry-pick-preview")).toHaveTextContent("提示");
     expect(screen.getByTestId("cherry-pick-preview")).toHaveTextContent("执行时将跳过（空提交）");
@@ -366,12 +344,17 @@ describe("CherryPickModal", () => {
     snap.branches[1].checkedOutIn = null;
     useJustGitStore.setState({ snapshot: snap });
     render(
-      <CherryPickModal isOpen onClose={() => {}} initialSourceBranch="feat/a" initialTargetBranch="feat/a" />
+      <CherryPickModal
+        isOpen
+        onClose={() => {}}
+        initialSourceBranch="feat/a"
+        initialTargetBranch="feat/a"
+      />,
     );
     await waitFor(() => expect(screen.getAllByTestId("cherry-pick-row")).toHaveLength(3));
     fireEvent.click(screen.getByLabelText("选择提交：feat: b"));
     await waitFor(() =>
-      expect(screen.getByText(/前置一个 Branch Switch 步骤/)).toBeInTheDocument()
+      expect(screen.getByText(/前置一个 Branch Switch 步骤/)).toBeInTheDocument(),
     );
     expect(screen.getByRole("button", { name: "前置切分支步骤" })).toBeEnabled();
 

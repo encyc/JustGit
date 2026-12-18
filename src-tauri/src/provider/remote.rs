@@ -15,10 +15,7 @@ pub struct RemoteUrl {
 fn split_owner_name(path: &str) -> Option<(String, String)> {
     let cleaned = path.trim_matches('/');
     let cleaned = cleaned.strip_suffix(".git").unwrap_or(cleaned);
-    let parts: Vec<&str> = cleaned
-        .split('/')
-        .filter(|part| !part.is_empty())
-        .collect();
+    let parts: Vec<&str> = cleaned.split('/').filter(|part| !part.is_empty()).collect();
     let (name, owner_parts) = parts.split_last()?;
     if owner_parts.is_empty() || name.is_empty() {
         return None;
@@ -121,10 +118,7 @@ pub fn choose_repo_remote(
             return Some(repo);
         }
     }
-    remotes
-        .iter()
-        .filter_map(|(_, url)| resolvable(url))
-        .next()
+    remotes.iter().filter_map(|(_, url)| resolvable(url)).next()
 }
 
 #[cfg(test)]
@@ -157,7 +151,11 @@ mod tests {
             "https://github.com/encyc/JustGit",
             "https://github.com/encyc/JustGit/",
         ] {
-            assert_eq!(parse_remote_url(url), Some(remote("github.com", "encyc", "JustGit")), "{url}");
+            assert_eq!(
+                parse_remote_url(url),
+                Some(remote("github.com", "encyc", "JustGit")),
+                "{url}"
+            );
         }
         assert_eq!(
             parse_remote_url("https://gitlab.com/group/sub/repo.git"),
@@ -177,7 +175,10 @@ mod tests {
         assert_eq!(
             parse_remote_v(out),
             vec![
-                ("origin".to_string(), "https://github.com/o/r.git".to_string()),
+                (
+                    "origin".to_string(),
+                    "https://github.com/o/r.git".to_string()
+                ),
                 ("upstream".to_string(), "git@github.com:u/r.git".to_string()),
             ]
         );
@@ -185,18 +186,41 @@ mod tests {
 
     #[test]
     fn detect_provider_maps_well_known_hosts() {
-        assert_eq!(detect_provider("github.com", &[], &[]), Some(ProviderKind::Github));
-        assert_eq!(detect_provider("github.acme.com", &["github.acme.com".into()], &[]), Some(ProviderKind::Github));
-        assert_eq!(detect_provider("gitee.com", &[], &[]), Some(ProviderKind::Gitee));
-        assert_eq!(detect_provider("gitlab.com", &[], &[]), Some(ProviderKind::Gitlab));
-        assert_eq!(detect_provider("gitlab.example.com", &[], &[]), Some(ProviderKind::Gitlab));
-        assert_eq!(detect_provider("code.example.com", &[], &[]), None);
         assert_eq!(
-            detect_provider("code.example.com", &[], &[(ProviderKind::Gitlab, "code.example.com".into())]),
+            detect_provider("github.com", &[], &[]),
+            Some(ProviderKind::Github)
+        );
+        assert_eq!(
+            detect_provider("github.acme.com", &["github.acme.com".into()], &[]),
+            Some(ProviderKind::Github)
+        );
+        assert_eq!(
+            detect_provider("gitee.com", &[], &[]),
+            Some(ProviderKind::Gitee)
+        );
+        assert_eq!(
+            detect_provider("gitlab.com", &[], &[]),
             Some(ProviderKind::Gitlab)
         );
         assert_eq!(
-            detect_provider("gitee.example.com", &[], &[(ProviderKind::Gitee, "gitee.example.com".into())]),
+            detect_provider("gitlab.example.com", &[], &[]),
+            Some(ProviderKind::Gitlab)
+        );
+        assert_eq!(detect_provider("code.example.com", &[], &[]), None);
+        assert_eq!(
+            detect_provider(
+                "code.example.com",
+                &[],
+                &[(ProviderKind::Gitlab, "code.example.com".into())]
+            ),
+            Some(ProviderKind::Gitlab)
+        );
+        assert_eq!(
+            detect_provider(
+                "gitee.example.com",
+                &[],
+                &[(ProviderKind::Gitee, "gitee.example.com".into())]
+            ),
             Some(ProviderKind::Gitee)
         );
     }
@@ -204,15 +228,24 @@ mod tests {
     #[test]
     fn choose_prefers_origin_then_any_supported_remote() {
         let remotes = vec![
-            ("upstream".to_string(), "https://gitlab.com/u/r.git".to_string()),
-            ("origin".to_string(), "https://gitee.com/o/r.git".to_string()),
+            (
+                "upstream".to_string(),
+                "https://gitlab.com/u/r.git".to_string(),
+            ),
+            (
+                "origin".to_string(),
+                "https://gitee.com/o/r.git".to_string(),
+            ),
         ];
         assert_eq!(
             choose_repo_remote(&remotes, &[], &[]).unwrap(),
             repo(ProviderKind::Gitee, "gitee.com", "o", "r")
         );
         let remotes = vec![
-            ("origin".to_string(), "https://code.example.com/o/r.git".to_string()),
+            (
+                "origin".to_string(),
+                "https://code.example.com/o/r.git".to_string(),
+            ),
             ("fork".to_string(), "https://github.com/f/r.git".to_string()),
         ];
         assert_eq!(

@@ -138,9 +138,7 @@ beforeEach(() => {
     tooOld: false,
     auth: { hosts: [] },
   });
-  vi.mocked(tauriApi.getSettingsPath).mockResolvedValue(
-    "/home/me/.justgit/settings.json"
-  );
+  vi.mocked(tauriApi.getSettingsPath).mockResolvedValue("/home/me/.justgit/settings.json");
   useJustGitStore.setState({
     activeView: "workspace",
     repoPath: "/repo",
@@ -177,16 +175,12 @@ describe("SettingsModal", () => {
   it("hides the current-project group when no repository is open", () => {
     useJustGitStore.setState({ activeView: "projects" });
     render(<Harness />);
-    expect(
-      screen.queryByTestId("settings-tab-project.worktree")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("settings-tab-project.worktree")).not.toBeInTheDocument();
   });
 
   it("shows the current-project group with the repo name in the workspace", () => {
     render(<Harness />);
-    expect(
-      screen.getByTestId("settings-tab-project.worktree")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("settings-tab-project.worktree")).toBeInTheDocument();
     expect(screen.getByText("当前项目 · repo")).toBeInTheDocument();
   });
 
@@ -200,33 +194,21 @@ describe("SettingsModal", () => {
     vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
     render(<Harness tab="logs" />);
     fireEvent.click(screen.getByRole("button", { name: "200" }));
-    await waitFor(() =>
-      expect(useJustGitStore.getState().settings.global.cliLogLimit).toBe(200)
-    );
+    await waitFor(() => expect(useJustGitStore.getState().settings.global.cliLogLimit).toBe(200));
     expect(tauriApi.queryCliLogs).toHaveBeenCalledWith("/repo", null, 200);
-    fireEvent.click(
-      screen.getByRole("switch", { name: "执行完成后自动展开日志抽屉" })
-    );
+    fireEvent.click(screen.getByRole("switch", { name: "执行完成后自动展开日志抽屉" }));
     await waitFor(() =>
-      expect(useJustGitStore.getState().settings.global.openLogOnApply).toBe(
-        true
-      )
+      expect(useJustGitStore.getState().settings.global.openLogOnApply).toBe(true),
     );
   });
 
   it("toggles git behavior defaults and saves", async () => {
     render(<Harness tab="git" />);
     fireEvent.click(screen.getByRole("switch", { name: "Fetch 默认 --prune" }));
+    await waitFor(() => expect(useJustGitStore.getState().settings.global.fetchPrune).toBe(true));
+    fireEvent.click(screen.getByRole("switch", { name: "Push 默认 --set-upstream" }));
     await waitFor(() =>
-      expect(useJustGitStore.getState().settings.global.fetchPrune).toBe(true)
-    );
-    fireEvent.click(
-      screen.getByRole("switch", { name: "Push 默认 --set-upstream" })
-    );
-    await waitFor(() =>
-      expect(useJustGitStore.getState().settings.global.pushSetUpstream).toBe(
-        false
-      )
+      expect(useJustGitStore.getState().settings.global.pushSetUpstream).toBe(false),
     );
   });
 
@@ -234,12 +216,10 @@ describe("SettingsModal", () => {
     render(<Harness tab="diff" />);
     fireEvent.click(screen.getByRole("button", { name: "并排" }));
     await waitFor(() =>
-      expect(useJustGitStore.getState().settings.global.diffViewMode).toBe("split")
+      expect(useJustGitStore.getState().settings.global.diffViewMode).toBe("split"),
     );
     fireEvent.click(screen.getByRole("button", { name: "整个文件" }));
-    await waitFor(() =>
-      expect(useJustGitStore.getState().settings.global.diffScope).toBe("full")
-    );
+    await waitFor(() => expect(useJustGitStore.getState().settings.global.diffScope).toBe("full"));
   });
 
   it("rejects a '.' worktree root and saves a valid one", async () => {
@@ -249,15 +229,13 @@ describe("SettingsModal", () => {
     fireEvent.change(input, { target: { value: "." } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(
-      screen.getByText("请输入仓库内的相对路径（不能是绝对路径或包含 ..）。")
+      screen.getByText("请输入仓库内的相对路径（不能是绝对路径或包含 ..）。"),
     ).toBeInTheDocument();
     expect(tauriApi.saveSettings).not.toHaveBeenCalled();
 
     fireEvent.change(input, { target: { value: ".wt" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("worktree-saved")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("worktree-saved")).toBeInTheDocument());
     expect(useJustGitStore.getState().settings.projects["/repo/.git"]).toEqual({
       worktreeRoot: ".wt",
     });
@@ -273,16 +251,12 @@ describe("SettingsModal", () => {
       target: { value: ".wt" },
     });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("settings-error")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("settings-error")).toBeInTheDocument());
     expect(screen.queryByTestId("worktree-saved")).not.toBeInTheDocument();
   });
 
   it("shows git version and settings path, and restores global defaults after confirmation", async () => {
-    vi.mocked(tauriApi.getSettingsPath).mockResolvedValue(
-      "/Users/me/.justgit/settings.json"
-    );
+    vi.mocked(tauriApi.getSettingsPath).mockResolvedValue("/Users/me/.justgit/settings.json");
     useJustGitStore.setState({
       gitVersion: { major: 2, minor: 54, patch: 0, raw: "git version 2.54.0" },
       settings: {
@@ -297,9 +271,7 @@ describe("SettingsModal", () => {
     render(<Harness tab="about" />);
     expect(screen.getByText("2.54.0")).toBeInTheDocument();
     await waitFor(() =>
-      expect(
-        screen.getByText("/Users/me/.justgit/settings.json")
-      ).toBeInTheDocument()
+      expect(screen.getByText("/Users/me/.justgit/settings.json")).toBeInTheDocument(),
     );
     // the app version travels with package.json; never hard-code it here
     expect(screen.getByText(pkg.version)).toBeInTheDocument();
@@ -307,18 +279,12 @@ describe("SettingsModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
     fireEvent.click(screen.getByRole("button", { name: "确认恢复" }));
     await waitFor(() => expect(tauriApi.saveSettings).toHaveBeenCalled());
-    expect(useJustGitStore.getState().settings.global).toEqual(
-      DEFAULT_SETTINGS.global
-    );
-    expect(
-      await screen.findByTestId("about-reset-done")
-    ).toBeInTheDocument();
+    expect(useJustGitStore.getState().settings.global).toEqual(DEFAULT_SETTINGS.global);
+    expect(await screen.findByTestId("about-reset-done")).toBeInTheDocument();
     // a later settings change invalidates the "defaults restored" marker
     vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
     await useJustGitStore.getState().updateGlobalSettings({ theme: "dark" });
-    await waitFor(() =>
-      expect(screen.queryByTestId("about-reset-done")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("about-reset-done")).not.toBeInTheDocument());
   });
 
   it("moves focus into the dialog when it opens", () => {
@@ -359,15 +325,11 @@ describe("SettingsModal", () => {
     // unrelated global banner never appears inside the settings modal
     expect(screen.queryByText("unrelated git failure")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "深色" }));
-    expect(await screen.findByTestId("settings-error")).toHaveTextContent(
-      "read-only"
-    );
+    expect(await screen.findByTestId("settings-error")).toHaveTextContent("read-only");
     // saved successfully next time: the settings error clears, the global banner does not
     vi.mocked(tauriApi.saveSettings).mockResolvedValue(undefined);
     fireEvent.click(screen.getByRole("button", { name: "浅色" }));
-    await waitFor(() =>
-      expect(screen.queryByTestId("settings-error")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("settings-error")).not.toBeInTheDocument());
     expect(useJustGitStore.getState().errorBanner).toBe("unrelated git failure");
   });
 });

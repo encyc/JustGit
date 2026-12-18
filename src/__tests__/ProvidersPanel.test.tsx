@@ -72,40 +72,29 @@ describe("ProvidersPanel", () => {
     fireEvent.change(input, { target: { value: "secret-token" } });
 
     const testBtn = Array.from(gitee.querySelectorAll("button")).find(
-      (b) => b.textContent === "测试连接"
+      (b) => b.textContent === "测试连接",
     )!;
     fireEvent.click(testBtn);
     await waitFor(() =>
-      expect(prApi.providerTestToken).toHaveBeenCalledWith(
-        "gitee",
-        "gitee.com",
-        "secret-token"
-      )
+      expect(prApi.providerTestToken).toHaveBeenCalledWith("gitee", "gitee.com", "secret-token"),
     );
     expect(await screen.findByText(/alice/)).toBeInTheDocument();
 
     const saveBtn = Array.from(gitee.querySelectorAll("button")).find(
-      (b) => b.textContent === "保存"
+      (b) => b.textContent === "保存",
     )!;
     fireEvent.click(saveBtn);
     await waitFor(() =>
-      expect(prApi.providerSaveToken).toHaveBeenCalledWith(
-        "gitee",
-        "gitee.com",
-        "secret-token"
-      )
+      expect(prApi.providerSaveToken).toHaveBeenCalledWith("gitee", "gitee.com", "secret-token"),
     );
     expect(await screen.findByText("已配置 (tok***123)")).toBeInTheDocument();
 
     const clearBtn = Array.from(gitee.querySelectorAll("button")).find(
-      (b) => b.textContent === "清除"
+      (b) => b.textContent === "清除",
     )!;
     fireEvent.click(clearBtn);
     await waitFor(() =>
-      expect(prApi.providerClearToken).toHaveBeenCalledWith(
-        "gitee",
-        "gitee.com"
-      )
+      expect(prApi.providerClearToken).toHaveBeenCalledWith("gitee", "gitee.com"),
     );
   });
 });

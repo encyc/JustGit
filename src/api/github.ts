@@ -8,8 +8,7 @@ export const ghStatus = (): Promise<GhStatus> => invoke("gh_status");
 
 export const ghAuthStatus = (): Promise<AuthStatus> => invoke("gh_auth_status");
 
-export const ghAuthLogin = (host: string): Promise<AuthStatus> =>
-  invoke("gh_auth_login", { host });
+export const ghAuthLogin = (host: string): Promise<AuthStatus> => invoke("gh_auth_login", { host });
 
 export const ghAuthCancel = (): Promise<void> => invoke("gh_auth_cancel");
 
@@ -21,9 +20,7 @@ export const ghAuthSwitch = (host: string, login: string): Promise<AuthStatus> =
 
 /** One-time code emitted while `gh auth login` waits for the browser flow. */
 export function onGhAuthCode(
-  handler: (payload: { host: string; code: string }) => void
+  handler: (payload: { host: string; code: string }) => void,
 ): Promise<() => void> {
-  return listen<{ host: string; code: string }>("gh-auth-code", (event) =>
-    handler(event.payload)
-  );
+  return listen<{ host: string; code: string }>("gh-auth-code", (event) => handler(event.payload));
 }

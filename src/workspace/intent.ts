@@ -24,7 +24,7 @@ export function defaultTargetFor(snapshot: RepoSnapshot | null): InspectorTarget
  */
 export function rootFor(
   target: SelectedDiffFile,
-  ctx: { repoPath: string | null; worktreePath: string | null }
+  ctx: { repoPath: string | null; worktreePath: string | null },
 ): string {
   if (target.source === "wip" || target.source === "commitToWip") {
     return ctx.worktreePath ?? ctx.repoPath ?? "";
@@ -33,10 +33,7 @@ export function rootFor(
 }
 
 /** A file whose only pending change is in the index shows its staged diff. */
-export function isStagedOnly(
-  snapshot: RepoSnapshot | null,
-  path: string
-): boolean {
+export function isStagedOnly(snapshot: RepoSnapshot | null, path: string): boolean {
   const entry = snapshot?.activeStatus.files.find((f) => f.path === path);
   return (
     !!entry &&

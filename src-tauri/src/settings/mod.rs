@@ -143,7 +143,12 @@ pub fn normalize_worktree_root(raw: &str) -> Result<String, ApiError> {
     if path.is_absolute() {
         return Err(ApiError::new("settings_root_absolute"));
     }
-    if path.components().any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_))) {
+    if path.components().any(|c| {
+        matches!(
+            c,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    }) {
         return Err(ApiError::new("settings_root_parent"));
     }
     let cleaned: Vec<String> = path
@@ -284,7 +289,10 @@ mod tests {
         let loaded = store.load();
         assert_eq!(loaded.global.theme, "light");
         assert_eq!(loaded.global.locale, "en-US");
-        assert_eq!(loaded.project("/repo/.git").worktree_root, ".agents/worktree");
+        assert_eq!(
+            loaded.project("/repo/.git").worktree_root,
+            ".agents/worktree"
+        );
     }
 
     #[test]

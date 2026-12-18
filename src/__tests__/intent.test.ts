@@ -9,11 +9,7 @@ import {
 import type { FileStatusEntry, RepoSnapshot } from "../types/git";
 import { emptySnapshot } from "./helpers";
 
-function entry(
-  path: string,
-  indexStatus: string,
-  worktreeStatus: string
-): FileStatusEntry {
+function entry(path: string, indexStatus: string, worktreeStatus: string): FileStatusEntry {
   return {
     path,
     indexStatus,
@@ -25,7 +21,7 @@ function entry(
 
 function snapshotWith(
   files: FileStatusEntry[],
-  commits: RepoSnapshot["commits"] = []
+  commits: RepoSnapshot["commits"] = [],
 ): RepoSnapshot {
   const snapshot = emptySnapshot();
   return {
@@ -55,7 +51,7 @@ describe("workspace intent", () => {
           date: "2026-12-15",
           refs: [],
         },
-      ]
+      ],
     );
     expect(defaultTargetFor(clean)).toEqual({ type: "commit", hash: "bbb2222" });
     expect(defaultTargetFor(snapshotWith([]))).toEqual({ type: "wip" });
@@ -64,12 +60,10 @@ describe("workspace intent", () => {
   it("scopes wip targets to the worktree and commit targets to the repo", () => {
     const ctx = { repoPath: "/repo", worktreePath: "/repo-wt" };
     expect(rootFor({ source: "wip", path: "a.ts" }, ctx)).toBe("/repo-wt");
-    expect(rootFor({ source: "wip", path: "a.ts" }, { repoPath: "/repo", worktreePath: null })).toBe(
-      "/repo"
-    );
     expect(
-      rootFor({ source: "commit", hash: "bbb", path: "a.ts" }, ctx)
+      rootFor({ source: "wip", path: "a.ts" }, { repoPath: "/repo", worktreePath: null }),
     ).toBe("/repo");
+    expect(rootFor({ source: "commit", hash: "bbb", path: "a.ts" }, ctx)).toBe("/repo");
   });
 
   it("treats a file whose only change is in the index as staged-only", () => {

@@ -47,8 +47,7 @@ function safeHref(href: string): string | undefined {
 }
 
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
-  const tokenRe =
-    /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
+  const tokenRe = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
   const out: ReactNode[] = [];
   let last = 0;
   let match: RegExpExecArray | null;
@@ -63,7 +62,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       out.push(
         <strong key={key} className="font-semibold text-ink">
           {token.slice(2, -2)}
-        </strong>
+        </strong>,
       );
     } else if (token.startsWith("`")) {
       out.push(
@@ -72,7 +71,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
           className="px-1 py-0.5 rounded bg-elevated font-mono text-[0.92em] text-lane-2"
         >
           {token.slice(1, -1)}
-        </code>
+        </code>,
       );
     } else if (token.startsWith("[")) {
       const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
@@ -86,13 +85,13 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
           className="text-accent underline underline-offset-2"
         >
           {linkMatch?.[1] ?? token}
-        </a>
+        </a>,
       );
     } else if (token.startsWith("*")) {
       out.push(
         <em key={key} className="italic">
           {token.slice(1, -1)}
-        </em>
+        </em>,
       );
     }
     last = match.index + token.length;
@@ -117,8 +116,7 @@ export function MarkdownView({ content }: { content: string }) {
     let i = 0;
     let key = 0;
 
-    const isTableSep = (line: string) =>
-      /^\s*\|?\s*:?-{3,}/.test(line) && line.includes("-");
+    const isTableSep = (line: string) => /^\s*\|?\s*:?-{3,}/.test(line) && line.includes("-");
 
     while (i < lines.length) {
       const line = lines[i];
@@ -136,9 +134,7 @@ export function MarkdownView({ content }: { content: string }) {
         }
         if (i < lines.length) i += 1;
         const language = languageForFence(fence[1]);
-        const highlighted = language
-          ? highlightLines(codeLines.join("\n"), language)
-          : null;
+        const highlighted = language ? highlightLines(codeLines.join("\n"), language) : null;
         nodes.push(
           <pre
             key={`code-${key++}`}
@@ -163,7 +159,7 @@ export function MarkdownView({ content }: { content: string }) {
                 />
               ))}
             </code>
-          </pre>
+          </pre>,
         );
         continue;
       }
@@ -172,9 +168,7 @@ export function MarkdownView({ content }: { content: string }) {
       if (heading) {
         const level = heading[1].length;
         const sizes = ["1.5em", "1.3em", "1.15em", "1.05em", "1em", "0.95em"];
-        const HeadingTag = (
-          ["h1", "h2", "h3", "h4", "h5", "h6"] as const
-        )[level - 1];
+        const HeadingTag = (["h1", "h2", "h3", "h4", "h5", "h6"] as const)[level - 1];
         nodes.push(
           <HeadingTag
             key={`h-${key++}`}
@@ -183,7 +177,7 @@ export function MarkdownView({ content }: { content: string }) {
             style={{ fontSize: sizes[level - 1] }}
           >
             {renderInline(heading[2], `h-${key}`)}
-          </HeadingTag>
+          </HeadingTag>,
         );
         i += 1;
         continue;
@@ -191,11 +185,7 @@ export function MarkdownView({ content }: { content: string }) {
 
       if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(line)) {
         nodes.push(
-          <hr
-            key={`hr-${key++}`}
-            data-source-line={start}
-            className="my-3 border-subtle"
-          />
+          <hr key={`hr-${key++}`} data-source-line={start} className="my-3 border-subtle" />,
         );
         i += 1;
         continue;
@@ -217,7 +207,7 @@ export function MarkdownView({ content }: { content: string }) {
                 {renderInline(q, `q-${key}-${qi}`)}
               </p>
             ))}
-          </blockquote>
+          </blockquote>,
         );
         continue;
       }
@@ -229,16 +219,13 @@ export function MarkdownView({ content }: { content: string }) {
           i += 1;
         }
         nodes.push(
-          <ul
-            key={`ul-${key++}`}
-            className="my-1.5 pl-5 list-disc space-y-0.5"
-          >
+          <ul key={`ul-${key++}`} className="my-1.5 pl-5 list-disc space-y-0.5">
             {items.map((item, ii) => (
               <li key={ii} data-source-line={item.line}>
                 {renderInline(item.text, `ul-${key}-${ii}`)}
               </li>
             ))}
-          </ul>
+          </ul>,
         );
         continue;
       }
@@ -250,34 +237,23 @@ export function MarkdownView({ content }: { content: string }) {
           i += 1;
         }
         nodes.push(
-          <ol
-            key={`ol-${key++}`}
-            className="my-1.5 pl-5 list-decimal space-y-0.5"
-          >
+          <ol key={`ol-${key++}`} className="my-1.5 pl-5 list-decimal space-y-0.5">
             {items.map((item, ii) => (
               <li key={ii} data-source-line={item.line}>
                 {renderInline(item.text, `ol-${key}-${ii}`)}
               </li>
             ))}
-          </ol>
+          </ol>,
         );
         continue;
       }
 
-      if (
-        line.includes("|") &&
-        i + 1 < lines.length &&
-        isTableSep(lines[i + 1])
-      ) {
+      if (line.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
         const header = splitTableRow(line);
         i += 2;
         const rows: string[][] = [];
         const rowLines: number[] = [];
-        while (
-          i < lines.length &&
-          lines[i].trim().length > 0 &&
-          lines[i].includes("|")
-        ) {
+        while (i < lines.length && lines[i].trim().length > 0 && lines[i].includes("|")) {
           rows.push(splitTableRow(lines[i]));
           rowLines.push(i + 1);
           i += 1;
@@ -301,10 +277,7 @@ export function MarkdownView({ content }: { content: string }) {
                 {rows.map((r, ri) => (
                   <tr key={ri} data-source-line={rowLines[ri]}>
                     {r.map((cell, ci) => (
-                      <td
-                        key={ci}
-                        className="border border-subtle px-2 py-1 align-top"
-                      >
+                      <td key={ci} className="border border-subtle px-2 py-1 align-top">
                         {renderInline(cell, `td-${key}-${ri}-${ci}`)}
                       </td>
                     ))}
@@ -312,7 +285,7 @@ export function MarkdownView({ content }: { content: string }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>,
         );
         continue;
       }
@@ -335,18 +308,14 @@ export function MarkdownView({ content }: { content: string }) {
         i += 1;
       }
       nodes.push(
-        <p
-          key={`p-${key++}`}
-          data-source-line={start}
-          className="my-1.5 leading-[1.65]"
-        >
+        <p key={`p-${key++}`} data-source-line={start} className="my-1.5 leading-[1.65]">
           {para.map((p, pi) => (
             <span key={pi}>
               {renderInline(p, `p-${key}-${pi}`)}
               {pi < para.length - 1 && <br />}
             </span>
           ))}
-        </p>
+        </p>,
       );
     }
     return nodes;

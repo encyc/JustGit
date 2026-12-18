@@ -18,8 +18,50 @@ permissions:
   contents: write
 
 jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install Tauri Linux dependencies
+        run: |
+          sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30
+          sudo apt-get install -y \
+            -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm test
+      - run: pnpm build
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+
   build:
     name: build (${{ matrix.target }})
+    needs: verify
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -78,15 +120,10 @@ jobs:
             echo "extra=" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Tag must match the project version
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Project versions must agree
         shell: bash
         run: |
           version="$(node -p "require('./package.json').version")"
-          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
-            echo "tag ${GITHUB_REF_NAME} does not match package.json ${version}" >&2
-            exit 1
-          fi
           tauri_version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           if [ "${tauri_version}" != "${version}" ]; then
             echo "tauri.conf.json ${tauri_version} != package.json ${version}" >&2
@@ -95,6 +132,10 @@ jobs:
           cargo_version="$(sed -n 's/^version = "\([^"]*\)"$/\1/p' src-tauri/Cargo.toml | head -n 1)"
           if [ "${cargo_version}" != "${version}" ]; then
             echo "Cargo.toml ${cargo_version} != package.json ${version}" >&2
+            exit 1
+          fi
+          if [ "${GITHUB_REF#refs/tags/}" != "${GITHUB_REF}" ] && [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match package.json ${version}" >&2
             exit 1
           fi
 

@@ -72,17 +72,15 @@ describe("useScrollSync", () => {
   // jsdom lays nothing out: every element sits at the top its `data-top` names,
   // reported in viewport coordinates (it rises as its scroll box scrolls).
   function layout(firstBlockTop = 10) {
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: Element) {
-        const scroller = this.parentElement?.closest<HTMLElement>(
-          "[data-testid]"
-        );
-        const offset = this.classList.contains("first-block")
-          ? firstBlockTop
-          : Number(this.getAttribute("data-top") ?? 0);
-        return { top: offset - (scroller?.scrollTop ?? 0) } as DOMRect;
-      }
-    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const scroller = this.parentElement?.closest<HTMLElement>("[data-testid]");
+      const offset = this.classList.contains("first-block")
+        ? firstBlockTop
+        : Number(this.getAttribute("data-top") ?? 0);
+      return { top: offset - (scroller?.scrollTop ?? 0) } as DOMRect;
+    });
   }
 
   /** jsdom has no ResizeObserver: collect them so the test can report a reflow. */
@@ -96,7 +94,7 @@ describe("useScrollSync", () => {
         }
         observe() {}
         disconnect() {}
-      }
+      },
     );
     return () => act(() => callbacks.forEach((callback) => callback()));
   }
@@ -109,7 +107,7 @@ describe("useScrollSync", () => {
     useScrollSync(
       { scroll: left, content: leftContent },
       { scroll: right, content: rightContent },
-      []
+      [],
     );
     return (
       <>

@@ -12,17 +12,11 @@ import { useDiffOverview } from "../useDiffOverview";
 import { InlineCommentBox, PrThreadBlock } from "./PrCommentBox";
 import type { DiffLine } from "../../utils/diff";
 
-export function PrFilesPane({
-  worktreePath,
-}: {
-  worktreePath: string;
-}) {
+export function PrFilesPane({ worktreePath }: { worktreePath: string }) {
   const { t } = useI18n();
   const detail = usePrStore((s) => s.detail);
   const diffText = usePrStore((s) => s.diffText);
-  const canInlineComments = usePrStore(
-    (s) => s.repoInfo?.capabilities?.inlineComments ?? true
-  );
+  const canInlineComments = usePrStore((s) => s.repoInfo?.capabilities?.inlineComments ?? true);
   const viewMode = useJustGitStore((s) => s.settings.global.diffViewMode);
   const filesPane = usePaneWidth("prFiles");
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -33,23 +27,19 @@ export function PrFilesPane({
   const currentPath =
     selectedPath && files.some((file) => file.path === selectedPath)
       ? selectedPath
-      : files[0]?.path ?? null;
-  const patch = currentPath ? patches.get(currentPath) ?? "" : "";
+      : (files[0]?.path ?? null);
+  const patch = currentPath ? (patches.get(currentPath) ?? "") : "";
   const parsed = useMemo(() => parseUnifiedDiff(patch), [patch]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const {
-    metrics,
-    bands,
-    visibleLines,
-    updateScrollMetrics,
-    jumpToRatio,
-  } = useDiffOverview(scrollRef, contentRef, [patch, currentPath, viewMode]);
+  const { metrics, bands, visibleLines, updateScrollMetrics, jumpToRatio } = useDiffOverview(
+    scrollRef,
+    contentRef,
+    [patch, currentPath, viewMode],
+  );
   const showOverview = Boolean(currentPath) && !parsed.isBinary && parsed.hunks.length > 0;
 
-  const outdatedThreads = (detail?.threads ?? []).filter(
-    (thread) => thread.line == null
-  );
+  const outdatedThreads = (detail?.threads ?? []).filter((thread) => thread.line == null);
 
   const commentTarget = (line: DiffLine) => {
     if (!canInlineComments || !detail || !currentPath) return null;
@@ -65,9 +55,7 @@ export function PrFilesPane({
     if (!target || !detail) return null;
     const threads = detail.threads.filter(
       (thread) =>
-        thread.path === currentPath &&
-        thread.side === target.side &&
-        thread.line === target.lineNo
+        thread.path === currentPath && thread.side === target.side && thread.line === target.lineNo,
     );
     if (threads.length === 0 && openTarget !== target.key) return null;
     return (
@@ -105,10 +93,8 @@ export function PrFilesPane({
         type="button"
         data-testid="pr-add-comment"
         aria-label={t(
-          target.side === "RIGHT"
-            ? "github.comment.addRight"
-            : "github.comment.addLeft",
-          { line: target.lineNo }
+          target.side === "RIGHT" ? "github.comment.addRight" : "github.comment.addLeft",
+          { line: target.lineNo },
         )}
         onClick={() => setOpenTarget(target.key)}
         className="h-[15px] w-[15px] rounded-[3px] flex items-center justify-center text-[11px] leading-none text-ink-dim hover:text-ink hover:bg-accent/25 transition-colors cursor-pointer"
@@ -159,35 +145,35 @@ export function PrFilesPane({
           onScroll={updateScrollMetrics}
           className="flex-1 min-w-0 min-h-0 overflow-auto"
         >
-        {canInlineComments && outdatedThreads.length > 0 && detail && (
-          <div data-testid="pr-outdated-threads" className="pt-1">
-            <div className="px-3 text-[10px] uppercase tracking-[0.04em] text-ink-dim">
-              {t("github.outdatedThreads")}
+          {canInlineComments && outdatedThreads.length > 0 && detail && (
+            <div data-testid="pr-outdated-threads" className="pt-1">
+              <div className="px-3 text-[10px] uppercase tracking-[0.04em] text-ink-dim">
+                {t("github.outdatedThreads")}
+              </div>
+              {outdatedThreads.map((thread) => (
+                <PrThreadBlock
+                  key={thread.id}
+                  thread={thread}
+                  worktreePath={worktreePath}
+                  prNumber={detail.number}
+                />
+              ))}
             </div>
-            {outdatedThreads.map((thread) => (
-              <PrThreadBlock
-                key={thread.id}
-                thread={thread}
-                worktreePath={worktreePath}
-                prNumber={detail.number}
+          )}
+          {currentPath ? (
+            !parsed.isBinary && parsed.hunks.length > 0 ? (
+              <DiffContent
+                parsed={parsed}
+                viewMode={viewMode}
+                renderAfterLine={renderAfterLine}
+                renderLineAction={renderLineAction}
+                contentRef={contentRef}
+                language={languageForPath(currentPath)}
               />
-            ))}
-          </div>
-        )}
-        {currentPath ? (
-          !parsed.isBinary && parsed.hunks.length > 0 ? (
-            <DiffContent
-              parsed={parsed}
-              viewMode={viewMode}
-              renderAfterLine={renderAfterLine}
-              renderLineAction={renderLineAction}
-              contentRef={contentRef}
-              language={languageForPath(currentPath)}
-            />
-          ) : (
-            <p className="p-3 text-xs text-ink-dim">{t("github.fileNoDiff")}</p>
-          )
-        ) : null}
+            ) : (
+              <p className="p-3 text-xs text-ink-dim">{t("github.fileNoDiff")}</p>
+            )
+          ) : null}
         </div>
         {showOverview && (
           <DiffOverviewBar

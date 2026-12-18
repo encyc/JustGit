@@ -140,15 +140,14 @@ impl From<ExecError> for ApiError {
             ExecError::CherryPickTargetNotCheckedOut(branch) => {
                 ApiError::new("cherry_pick_target_not_checked_out").param("branch", branch)
             }
-            ExecError::WorktreeNotClean(path, count) => {
-                ApiError::new("worktree_not_clean").param("path", path).param("count", count)
-            }
+            ExecError::WorktreeNotClean(path, count) => ApiError::new("worktree_not_clean")
+                .param("path", path)
+                .param("count", count),
             ExecError::OperationInProgress(path) => {
                 ApiError::new("operation_in_progress").param("path", path)
             }
-            ExecError::InvalidCommit(hash) => {
-                ApiError::new("invalid_commit").param("hash", hash)
-            }
+            ExecError::InvalidCommit(hash) => ApiError::new("invalid_commit").param("hash", hash),
+            ExecError::InvalidPlan => ApiError::new("invalid_plan"),
             ExecError::Git(e) => ApiError::from(e),
             ExecError::Io(e) => ApiError::new("io_error").with_detail(e.to_string()),
         }

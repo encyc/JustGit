@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  ChevronDown,
-  ChevronRight,
-  GitMerge,
-  Loader2,
-  Search,
-} from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, GitMerge, Loader2, Search } from "lucide-react";
 import {
   analyzeCherryPick,
   fetchCommitFiles,
@@ -102,26 +95,17 @@ function CommitDetails({
       </div>
 
       {alreadyIncluded && (
-        <p className="text-wip leading-relaxed">
-          {t("modal.cherryPick.includedHint")}
-        </p>
+        <p className="text-wip leading-relaxed">{t("modal.cherryPick.includedHint")}</p>
       )}
       {equivalent && !alreadyIncluded && (
-        <p className="text-wip leading-relaxed">
-          {t("modal.cherryPick.equivalentHint")}
-        </p>
+        <p className="text-wip leading-relaxed">{t("modal.cherryPick.equivalentHint")}</p>
       )}
 
       {commit.parents.length > 0 && (
         <div className="space-y-1">
-          <div className="text-ink-dim">
-            {t("modal.cherryPick.details.parents")}
-          </div>
+          <div className="text-ink-dim">{t("modal.cherryPick.details.parents")}</div>
           {commit.parents.map((parent, index) => (
-            <div
-              key={`${parent.hash}-${index}`}
-              className="flex items-center gap-2 min-w-0"
-            >
+            <div key={`${parent.hash}-${index}`} className="flex items-center gap-2 min-w-0">
               <span className="shrink-0 text-ink-dim">
                 {t("modal.cherryPick.details.parent", { n: index + 1 })}
               </span>
@@ -140,9 +124,7 @@ function CommitDetails({
       )}
 
       <div className="space-y-1">
-        <div className="text-ink-dim">
-          {t("inline.filesHeader", { count: files.length })}
-        </div>
+        <div className="text-ink-dim">{t("inline.filesHeader", { count: files.length })}</div>
         {loading ? (
           <div className="text-ink-dim">{t("inline.loadingCommit")}</div>
         ) : files.length === 0 ? (
@@ -152,9 +134,7 @@ function CommitDetails({
             {files.map((file) => (
               <div key={file.path} className="flex items-center gap-2 font-mono">
                 <span className="truncate">{file.path}</span>
-                <span className="ml-auto shrink-0 text-ink-dim">
-                  {file.status}
-                </span>
+                <span className="ml-auto shrink-0 text-ink-dim">{file.status}</span>
               </div>
             ))}
           </div>
@@ -171,12 +151,7 @@ export function CherryPickModal({
   initialSourceBranch,
   initialTargetBranch,
 }: CherryPickModalProps) {
-  const {
-    repoPath,
-    snapshot,
-    activeWorktreePath,
-    executeNow,
-  } = useJustGitStore();
+  const { repoPath, snapshot, activeWorktreePath, executeNow } = useJustGitStore();
   const { t, pick, errorText } = useI18n();
 
   const branches = snapshot?.branches ?? [];
@@ -184,7 +159,7 @@ export function CherryPickModal({
   const currentBranch = snapshot?.activeStatus.branch ?? null;
   const graphCommits = useMemo(
     () => (initialCommits ?? []).filter((h) => h.length > 0),
-    [initialCommits]
+    [initialCommits],
   );
 
   const defaultTarget =
@@ -201,10 +176,10 @@ export function CherryPickModal({
       ? GRAPH_SOURCE
       : initialSourceBranch && initialSourceBranch !== resolvedTarget
         ? initialSourceBranch
-        : branches.find((b) => b.name !== resolvedTarget)?.name ??
+        : (branches.find((b) => b.name !== resolvedTarget)?.name ??
           remoteBranches.find((b) => b.name !== resolvedTarget)?.name ??
           branches[0]?.name ??
-          "";
+          "");
 
   const [source, setSource] = useState(defaultSource);
   const [targetBranch, setTargetBranch] = useState(resolvedTarget);
@@ -245,9 +220,7 @@ export function CherryPickModal({
   const sourceSpec: CherryPickSource | null = useMemo(() => {
     if (!source) return null;
     if (source === GRAPH_SOURCE) {
-      return graphCommits.length > 0
-        ? { mode: "commits", hashes: graphCommits }
-        : null;
+      return graphCommits.length > 0 ? { mode: "commits", hashes: graphCommits } : null;
     }
     return { mode: "branch", reference: source };
   }, [source, graphCommits]);
@@ -265,9 +238,7 @@ export function CherryPickModal({
     setExpanded(null);
     setEquivalent(new Set());
     setMainlineParent(null);
-    setSelected(
-      sourceSpec.mode === "commits" ? new Set(sourceSpec.hashes) : new Set()
-    );
+    setSelected(sourceSpec.mode === "commits" ? new Set(sourceSpec.hashes) : new Set());
     anchorRef.current = null;
     void analyzeCherryPick(repoPath, sourceSpec, targetBranch)
       .then((result) => {
@@ -317,7 +288,7 @@ export function CherryPickModal({
         c.subject.toLowerCase().includes(q) ||
         c.hash.toLowerCase().includes(q) ||
         c.shortHash.toLowerCase().includes(q) ||
-        c.author.toLowerCase().includes(q)
+        c.author.toLowerCase().includes(q),
     );
   }, [commits, query]);
 
@@ -330,16 +301,14 @@ export function CherryPickModal({
 
   const selectedCommits = useMemo(
     () => commits.filter((c) => selected.has(c.hash)),
-    [commits, selected]
+    [commits, selected],
   );
   const mergeCommits = selectedCommits.filter((c) => c.parents.length > 1);
   const mainlineSource = mergeCommits[0] ?? null;
 
   const gaps = useMemo(() => {
     if (commits.length === 0 || selected.size < 2) return 0;
-    const indexes = commits
-      .map((c, i) => (selected.has(c.hash) ? i : -1))
-      .filter((i) => i >= 0);
+    const indexes = commits.map((c, i) => (selected.has(c.hash) ? i : -1)).filter((i) => i >= 0);
     if (indexes.length < 2) return 0;
     const span = Math.max(...indexes) - Math.min(...indexes) + 1;
     return Math.max(0, span - indexes.length);
@@ -348,8 +317,7 @@ export function CherryPickModal({
   const editEnabled = selected.size === 1 && !noCommit;
   const effectiveEdit = editMessage && editEnabled;
   const messageMissing = effectiveEdit && messageText.trim().length === 0;
-  const singleHash =
-    selected.size === 1 ? ([...selected][0] ?? null) : null;
+  const singleHash = selected.size === 1 ? ([...selected][0] ?? null) : null;
   const singleSubject = singleHash
     ? (commits.find((c) => c.hash === singleHash)?.subject ?? "")
     : "";
@@ -392,9 +360,7 @@ export function CherryPickModal({
   };
 
   const localReady =
-    !!buildOp() &&
-    !messageMissing &&
-    (mergeCommits.length === 0 || mainlineParent !== null);
+    !!buildOp() && !messageMissing && (mergeCommits.length === 0 || mainlineParent !== null);
 
   const simKey = useMemo(() => {
     if (!localReady) return null;
@@ -468,17 +434,11 @@ export function CherryPickModal({
     });
   };
 
-  const handleCheckbox = (
-    hash: string,
-    checked: boolean,
-    index: number,
-    shift: boolean
-  ) => {
+  const handleCheckbox = (hash: string, checked: boolean, index: number, shift: boolean) => {
     if (shift && anchorRef.current) {
       const anchorIndex = filtered.findIndex((c) => c.hash === anchorRef.current);
       if (anchorIndex >= 0) {
-        const [from, to] =
-          anchorIndex <= index ? [anchorIndex, index] : [index, anchorIndex];
+        const [from, to] = anchorIndex <= index ? [anchorIndex, index] : [index, anchorIndex];
         setSelected((prev) => {
           const next = new Set(prev);
           for (let i = from; i <= to; i++) {
@@ -505,8 +465,7 @@ export function CherryPickModal({
   };
 
   const step = preview?.steps[0] ?? null;
-  const canRun =
-    localReady && !!preview && preview.canApply && step?.status !== "invalid";
+  const canRun = localReady && !!preview && preview.canApply && step?.status !== "invalid";
 
   const handleApplyNow = async () => {
     const op = buildOp();
@@ -557,33 +516,28 @@ export function CherryPickModal({
   );
 
   return (
-    <ModalShell
-      title={t("modal.cherryPick.title")}
-      onClose={onClose}
-      widthClass="max-w-3xl"
-    >
+    <ModalShell title={t("modal.cherryPick.title")} onClose={onClose} widthClass="max-w-3xl">
       <div data-testid="cherry-pick-modal" className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3 text-xs">
           <label className="space-y-1 min-w-0">
-            <span className="text-[11px] text-ink-muted">
-              {t("modal.cherryPick.source")}
-            </span>
+            <span className="text-[11px] text-ink-muted">{t("modal.cherryPick.source")}</span>
             <select
               value={source}
               onChange={(e) => setSource(e.target.value)}
               aria-label={t("modal.cherryPick.source")}
               className="w-full bg-canvas border border-subtle rounded-md px-2 py-1.5 text-ink outline-none focus:border-lane-0"
             >
-              {source && source !== GRAPH_SOURCE && !branches.some((b) => b.name === source) && !remoteBranches.some((b) => b.name === source) && (
-                <option value={source}>{source}</option>
-              )}
+              {source &&
+                source !== GRAPH_SOURCE &&
+                !branches.some((b) => b.name === source) &&
+                !remoteBranches.some((b) => b.name === source) && (
+                  <option value={source}>{source}</option>
+                )}
               {sourceOptions}
             </select>
           </label>
           <label className="space-y-1 min-w-0">
-            <span className="text-[11px] text-ink-muted">
-              {t("modal.cherryPick.target")}
-            </span>
+            <span className="text-[11px] text-ink-muted">{t("modal.cherryPick.target")}</span>
             <select
               value={targetBranch}
               onChange={(e) => setTargetBranch(e.target.value)}
@@ -655,13 +609,9 @@ export function CherryPickModal({
                 {t("modal.cherryPick.loadError", { detail: loadError })}
               </div>
             ) : commits.length === 0 ? (
-              <div className="p-4 text-xs text-ink-dim">
-                {t("modal.cherryPick.empty")}
-              </div>
+              <div className="p-4 text-xs text-ink-dim">{t("modal.cherryPick.empty")}</div>
             ) : filtered.length === 0 ? (
-              <div className="p-4 text-xs text-ink-dim">
-                {t("modal.cherryPick.noMatch")}
-              </div>
+              <div className="p-4 text-xs text-ink-dim">{t("modal.cherryPick.noMatch")}</div>
             ) : (
               filtered.map((commit, index) => {
                 const checked = selected.has(commit.hash);
@@ -673,9 +623,7 @@ export function CherryPickModal({
                   <div
                     key={commit.hash}
                     data-testid="cherry-pick-row"
-                    className={`px-2 py-1.5 text-xs ${
-                      checked ? "bg-lane-0/[0.07]" : ""
-                    }`}
+                    className={`px-2 py-1.5 text-xs ${checked ? "bg-lane-0/[0.07]" : ""}`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <input
@@ -686,7 +634,7 @@ export function CherryPickModal({
                             commit.hash,
                             e.target.checked,
                             index,
-                            (e.nativeEvent as MouseEvent).shiftKey === true
+                            (e.nativeEvent as MouseEvent).shiftKey === true,
                           )
                         }
                         aria-label={t("modal.cherryPick.selectAria", {
@@ -697,9 +645,7 @@ export function CherryPickModal({
                       />
                       <button
                         type="button"
-                        onClick={() =>
-                          setExpanded(isExpanded ? null : commit.hash)
-                        }
+                        onClick={() => setExpanded(isExpanded ? null : commit.hash)}
                         aria-label={t("modal.cherryPick.expandAria", {
                           subject: commit.subject,
                         })}
@@ -714,16 +660,10 @@ export function CherryPickModal({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          setExpanded(isExpanded ? null : commit.hash)
-                        }
+                        onClick={() => setExpanded(isExpanded ? null : commit.hash)}
                         className="flex-1 min-w-0 flex items-center gap-1.5 text-left cursor-pointer"
                       >
-                        <span
-                          className={`truncate ${
-                            isIncluded ? "text-ink-muted" : "text-ink"
-                          }`}
-                        >
+                        <span className={`truncate ${isIncluded ? "text-ink-muted" : "text-ink"}`}>
                           {commit.subject}
                         </span>
                         {isMerge && (
@@ -775,9 +715,7 @@ export function CherryPickModal({
                 {t("modal.cherryPick.selectedCount", { count: selected.size })}
               </span>
             </div>
-            <div className="text-ink-muted">
-              {t("modal.cherryPick.orderTitle")}
-            </div>
+            <div className="text-ink-muted">{t("modal.cherryPick.orderTitle")}</div>
             <div className="flex flex-wrap gap-1">
               {selectedOrdered.map((hash, index) => {
                 const info = commits.find((c) => c.hash === hash);
@@ -806,14 +744,10 @@ export function CherryPickModal({
             data-testid="cherry-pick-mainline"
             className="p-2.5 rounded-md border border-lane-1/40 bg-lane-1/5 space-y-2 text-xs"
           >
-            <div className="font-medium text-ink">
-              {t("modal.cherryPick.mainline.title")}
-            </div>
+            <div className="font-medium text-ink">{t("modal.cherryPick.mainline.title")}</div>
             <p className="text-[11px] text-ink-muted leading-relaxed">
               {t("modal.cherryPick.mainline.desc")}
-              {mergeCommits.length > 1 && (
-                <> {t("modal.cherryPick.mainline.multiHint")}</>
-              )}
+              {mergeCommits.length > 1 && <> {t("modal.cherryPick.mainline.multiHint")}</>}
             </p>
             <div className="space-y-1">
               {mainlineSource.parents.map((parent, index) => {
@@ -838,9 +772,7 @@ export function CherryPickModal({
                         {parent.name}
                       </span>
                     )}
-                    <span className="truncate text-ink-muted">
-                      {parent.subject}
-                    </span>
+                    <span className="truncate text-ink-muted">{parent.subject}</span>
                     <span className="ml-auto shrink-0 font-mono text-[10px] text-ink-dim">
                       {parent.shortHash || parent.hash.slice(0, 7)}
                     </span>
@@ -849,9 +781,7 @@ export function CherryPickModal({
               })}
             </div>
             {mainlineParent === null && (
-              <div className="text-wip text-[11px]">
-                {t("modal.cherryPick.mainline.required")}
-              </div>
+              <div className="text-wip text-[11px]">{t("modal.cherryPick.mainline.required")}</div>
             )}
           </div>
         )}
@@ -868,9 +798,7 @@ export function CherryPickModal({
               className="accent-lane-0 mt-0.5 shrink-0"
             />
             <span className="space-y-1">
-              <span className="block text-ink">
-                {t("modal.cherryPick.options.noCommit")}
-              </span>
+              <span className="block text-ink">{t("modal.cherryPick.options.noCommit")}</span>
               <span className="block text-[11px] text-ink-muted leading-relaxed">
                 {t("modal.cherryPick.options.noCommitHint")}
               </span>
@@ -975,9 +903,7 @@ export function CherryPickModal({
             )}
           </div>
           {!localReady ? (
-            <div className="text-[11px] text-ink-dim">
-              {t("modal.cherryPick.preview.pending")}
-            </div>
+            <div className="text-[11px] text-ink-dim">{t("modal.cherryPick.preview.pending")}</div>
           ) : previewing && !step ? (
             <div className="text-[11px] text-ink-dim flex items-center gap-1.5">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -989,9 +915,7 @@ export function CherryPickModal({
             </div>
           ) : step ? (
             <>
-              <p className="text-[11px] text-ink-muted leading-relaxed">
-                {pick(step.message)}
-              </p>
+              <p className="text-[11px] text-ink-muted leading-relaxed">{pick(step.message)}</p>
               {(step.warnings ?? []).length > 0 && (
                 <div className="space-y-1">
                   <div className="text-[11px] text-ink-dim">
@@ -1028,10 +952,8 @@ export function CherryPickModal({
                         <ul className="text-[10px] text-ink-dim space-y-0.5 pl-2">
                           {command.flags.map((f) => (
                             <li key={f.flag}>
-                              <span className="font-mono text-ink-muted">
-                                {f.flag}
-                              </span>{" "}
-                              — {pick(f.meaning)}
+                              <span className="font-mono text-ink-muted">{f.flag}</span> —{" "}
+                              {pick(f.meaning)}
                             </li>
                           ))}
                         </ul>

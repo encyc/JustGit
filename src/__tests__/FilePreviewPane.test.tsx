@@ -97,14 +97,14 @@ describe("FilePreviewPane", () => {
         onClose={onClose}
         scrollRef={paneRefs.scrollRef}
         contentRef={paneRefs.contentRef}
-      />
+      />,
     );
 
     await waitFor(() =>
       expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
         { source: "commit", hash: "bbb2222", path: "doc.md" },
-        "/repo"
-      )
+        "/repo",
+      ),
     );
     expect(await screen.findByRole("heading", { name: "Title" })).toBeInTheDocument();
     expect(screen.getByText("bold").tagName).toBe("STRONG");
@@ -116,7 +116,7 @@ describe("FilePreviewPane", () => {
     expect(codeBlock.querySelector(".hljs-keyword")).toHaveTextContent("const");
     expect(screen.getByRole("link", { name: "link" })).toHaveAttribute(
       "href",
-      "https://example.com"
+      "https://example.com",
     );
 
     fireEvent.click(screen.getByLabelText("放大预览"));
@@ -133,12 +133,18 @@ describe("FilePreviewPane", () => {
       binary: false,
       content: '{"b":1,"a":2}',
     });
-    const { rerender } = render(<FilePreviewPane onClose={() => {}} scrollRef={paneRefs.scrollRef} contentRef={paneRefs.contentRef} />);
+    const { rerender } = render(
+      <FilePreviewPane
+        onClose={() => {}}
+        scrollRef={paneRefs.scrollRef}
+        contentRef={paneRefs.contentRef}
+      />,
+    );
     await waitFor(() =>
       expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
         { source: "wip", path: "data.json" },
-        "/repo"
-      )
+        "/repo",
+      ),
     );
     expect(await screen.findByText(textContentIs('"b": 1,'))).toBeInTheDocument();
 
@@ -150,7 +156,13 @@ describe("FilePreviewPane", () => {
     useJustGitStore.setState({
       selectedFile: { source: "wip", path: "table.csv" },
     });
-    rerender(<FilePreviewPane onClose={() => {}} scrollRef={paneRefs.scrollRef} contentRef={paneRefs.contentRef} />);
+    rerender(
+      <FilePreviewPane
+        onClose={() => {}}
+        scrollRef={paneRefs.scrollRef}
+        contentRef={paneRefs.contentRef}
+      />,
+    );
     expect(await screen.findByRole("columnheader", { name: "name" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "alpha" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "2" })).toBeInTheDocument();
@@ -162,7 +174,13 @@ describe("FilePreviewPane", () => {
       binary: true,
       content: null,
     });
-    const { rerender } = render(<FilePreviewPane onClose={() => {}} scrollRef={paneRefs.scrollRef} contentRef={paneRefs.contentRef} />);
+    const { rerender } = render(
+      <FilePreviewPane
+        onClose={() => {}}
+        scrollRef={paneRefs.scrollRef}
+        contentRef={paneRefs.contentRef}
+      />,
+    );
     expect(await screen.findByText("二进制文件暂不支持预览。")).toBeInTheDocument();
 
     vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
@@ -173,10 +191,14 @@ describe("FilePreviewPane", () => {
     useJustGitStore.setState({
       selectedFile: { source: "wip", path: "deleted.ts" },
     });
-    rerender(<FilePreviewPane onClose={() => {}} scrollRef={paneRefs.scrollRef} contentRef={paneRefs.contentRef} />);
-    expect(
-      await screen.findByText(/当前版本中找不到该文件/)
-    ).toBeInTheDocument();
+    rerender(
+      <FilePreviewPane
+        onClose={() => {}}
+        scrollRef={paneRefs.scrollRef}
+        contentRef={paneRefs.contentRef}
+      />,
+    );
+    expect(await screen.findByText(/当前版本中找不到该文件/)).toBeInTheDocument();
   });
   it("highlights source files by extension and leaves unknown types plain", async () => {
     vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
@@ -192,13 +214,13 @@ describe("FilePreviewPane", () => {
         onClose={() => {}}
         scrollRef={paneRefs.scrollRef}
         contentRef={paneRefs.contentRef}
-      />
+      />,
     );
     await waitFor(() =>
       expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
         { source: "wip", path: "src/app.ts" },
-        "/repo"
-      )
+        "/repo",
+      ),
     );
     expect(await screen.findByText(textContentIs("const x = 1;"))).toBeInTheDocument();
     const keywords = container.querySelectorAll(".hljs-keyword");
@@ -216,11 +238,11 @@ describe("FilePreviewPane", () => {
     await waitFor(() =>
       expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
         { source: "wip", path: "notes.txt" },
-        "/repo"
-      )
+        "/repo",
+      ),
     );
     expect(
-      await screen.findByText((_c, el) => el?.textContent === "just a <plain> note")
+      await screen.findByText((_c, el) => el?.textContent === "just a <plain> note"),
     ).toBeInTheDocument();
     expect(container.querySelector(".hljs-keyword")).toBeNull();
   });

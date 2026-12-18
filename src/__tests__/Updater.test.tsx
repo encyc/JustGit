@@ -18,9 +18,7 @@ vi.mock("../api/tauri", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(tauriApi.getSettingsPath).mockResolvedValue(
-    "/Users/me/.justgit/settings.json"
-  );
+  vi.mocked(tauriApi.getSettingsPath).mockResolvedValue("/Users/me/.justgit/settings.json");
   useJustGitStore.setState({
     updatePhase: "idle",
     updateInfo: null,
@@ -43,24 +41,18 @@ describe("updater", () => {
         new Promise<void>((resolve) => {
           onProgress(0.4);
           finish = resolve;
-        })
+        }),
     );
     vi.mocked(updaterApi.relaunchApp).mockResolvedValue(undefined);
     render(<AboutTab />);
-    expect(screen.getByTestId("update-status")).toHaveTextContent(
-      "尚未检查更新"
-    );
+    expect(screen.getByTestId("update-status")).toHaveTextContent("尚未检查更新");
     fireEvent.click(screen.getByTestId("update-check"));
     expect(await screen.findByTestId("update-install")).toBeInTheDocument();
     expect(screen.getByTestId("update-status")).toHaveTextContent("v0.2.0");
     fireEvent.click(screen.getByTestId("update-install"));
-    await waitFor(() =>
-      expect(screen.getByTestId("update-status")).toHaveTextContent("40%")
-    );
+    await waitFor(() => expect(screen.getByTestId("update-status")).toHaveTextContent("40%"));
     finish();
-    expect(
-      await screen.findByRole("button", { name: "重启应用" })
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "重启应用" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "重启应用" }));
     await waitFor(() => expect(updaterApi.relaunchApp).toHaveBeenCalled());
   });
@@ -69,9 +61,7 @@ describe("updater", () => {
     vi.mocked(updaterApi.checkForUpdate).mockResolvedValue(null);
     render(<AboutTab />);
     fireEvent.click(screen.getByTestId("update-check"));
-    expect(await screen.findByTestId("update-status")).toHaveTextContent(
-      "已是最新版本"
-    );
+    expect(await screen.findByTestId("update-status")).toHaveTextContent("已是最新版本");
   });
 
   it("shows check failures and recovers on retry", async () => {
@@ -85,9 +75,7 @@ describe("updater", () => {
       });
     render(<AboutTab />);
     fireEvent.click(screen.getByTestId("update-check"));
-    expect(await screen.findByTestId("update-status")).toHaveTextContent(
-      "network down"
-    );
+    expect(await screen.findByTestId("update-status")).toHaveTextContent("network down");
     fireEvent.click(screen.getByTestId("update-check"));
     expect(await screen.findByTestId("update-install")).toBeInTheDocument();
   });
@@ -100,14 +88,12 @@ describe("updater", () => {
       body: null,
     });
     vi.mocked(updaterApi.downloadAndInstallUpdate).mockRejectedValue(
-      new Error("signature mismatch")
+      new Error("signature mismatch"),
     );
     render(<AboutTab />);
     fireEvent.click(screen.getByTestId("update-check"));
     fireEvent.click(await screen.findByTestId("update-install"));
-    expect(await screen.findByTestId("update-status")).toHaveTextContent(
-      "signature mismatch"
-    );
+    expect(await screen.findByTestId("update-status")).toHaveTextContent("signature mismatch");
   });
 
   it("silent startup checks never surface errors or results", async () => {

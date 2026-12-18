@@ -46,37 +46,40 @@ export function Sidebar({
   const [ratio, setRatio] = useState<number>(loadSplitRatio);
   const [dragging, setDragging] = useState(false);
 
-  const onStartDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    const container = containerRef.current;
-    if (!container) return;
-    e.preventDefault();
-    const rect = container.getBoundingClientRect();
-    if (rect.height <= 0) return;
+  const onStartDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      const container = containerRef.current;
+      if (!container) return;
+      e.preventDefault();
+      const rect = container.getBoundingClientRect();
+      if (rect.height <= 0) return;
 
-    setDragging(true);
-    document.body.classList.add("is-resizing-row");
-    let latest = ratio;
+      setDragging(true);
+      document.body.classList.add("is-resizing-row");
+      let latest = ratio;
 
-    const onMove = (ev: PointerEvent) => {
-      const next = (ev.clientY - rect.top) / rect.height;
-      latest = Math.min(MAX_RATIO, Math.max(MIN_RATIO, next));
-      setRatio(latest);
-    };
+      const onMove = (ev: PointerEvent) => {
+        const next = (ev.clientY - rect.top) / rect.height;
+        latest = Math.min(MAX_RATIO, Math.max(MIN_RATIO, next));
+        setRatio(latest);
+      };
 
-    const onUp = () => {
-      setDragging(false);
-      document.body.classList.remove("is-resizing-row");
-      saveSplitRatio(latest);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-    };
+      const onUp = () => {
+        setDragging(false);
+        document.body.classList.remove("is-resizing-row");
+        saveSplitRatio(latest);
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+      };
 
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-  }, [ratio]);
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    },
+    [ratio],
+  );
 
   return (
     <aside
@@ -110,9 +113,7 @@ export function Sidebar({
       >
         <div
           className={`h-[2px] w-10 rounded-full transition-colors ${
-            dragging
-              ? "bg-accent w-16"
-              : "bg-subtle group-hover:bg-accent/70 group-hover:w-14"
+            dragging ? "bg-accent w-16" : "bg-subtle group-hover:bg-accent/70 group-hover:w-14"
           }`}
         />
       </div>

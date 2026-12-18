@@ -160,10 +160,7 @@ pub fn parse_auth_status(
                 continue;
             }
         }
-        if trimmed.starts_with('!')
-            || trimmed.starts_with('X')
-            || trimmed.starts_with('✗')
-        {
+        if trimmed.starts_with('!') || trimmed.starts_with('X') || trimmed.starts_with('✗') {
             let text = trimmed.trim_start_matches(['!', 'X', '✗', ' ']).to_string();
             if let Some(account) = hosts.last_mut().and_then(|h| h.accounts.last_mut()) {
                 account.problem = Some(text);
@@ -177,10 +174,18 @@ pub fn parse_auth_status(
 }
 
 pub fn login_args(host: &str) -> Vec<String> {
-    ["auth", "login", "--web", "--hostname", host, "--git-protocol", "https"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect()
+    [
+        "auth",
+        "login",
+        "--web",
+        "--hostname",
+        host,
+        "--git-protocol",
+        "https",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect()
 }
 
 pub fn logout_args(host: &str, login: &str) -> Vec<String> {
@@ -324,13 +329,21 @@ mod tests {
 
     #[test]
     fn not_logged_in_is_empty_status() {
-        let status = parse_auth_status("", "You are not logged into any GitHub hosts. Run gh auth login to authenticate.\n", 1).unwrap();
+        let status = parse_auth_status(
+            "",
+            "You are not logged into any GitHub hosts. Run gh auth login to authenticate.\n",
+            1,
+        )
+        .unwrap();
         assert!(status.hosts.is_empty());
     }
 
     #[test]
     fn unrecognized_stdout_is_parse_failed() {
-        assert_eq!(parse_auth_status("weird output\n", "", 0).unwrap_err().code, "gh_parse_failed");
+        assert_eq!(
+            parse_auth_status("weird output\n", "", 0).unwrap_err().code,
+            "gh_parse_failed"
+        );
     }
 
     #[test]
@@ -371,15 +384,39 @@ mod tests {
     fn login_flow_nonzero_exit_is_an_error() {
         struct FailPrompted;
         impl GhRunner for FailPrompted {
-            fn run(&self, _b: &Path, _a: &[&str], _c: &Path, _i: Option<&str>, _t: u64) -> Result<GhOutput, GhRunError> {
+            fn run(
+                &self,
+                _b: &Path,
+                _a: &[&str],
+                _c: &Path,
+                _i: Option<&str>,
+                _t: u64,
+            ) -> Result<GhOutput, GhRunError> {
                 unreachable!()
             }
-            fn run_prompted(&self, _b: &Path, _a: &[&str], _c: &Path, on_line: &(dyn Fn(&str) + Send + Sync), _p: &str, _r: &str, _can: &AtomicBool, _t: u64) -> Result<GhOutput, GhRunError> {
+            fn run_prompted(
+                &self,
+                _b: &Path,
+                _a: &[&str],
+                _c: &Path,
+                on_line: &(dyn Fn(&str) + Send + Sync),
+                _p: &str,
+                _r: &str,
+                _can: &AtomicBool,
+                _t: u64,
+            ) -> Result<GhOutput, GhRunError> {
                 on_line("one-time code: ABCD-1234");
-                Ok(GhOutput { code: 1, stdout: String::new(), stderr: "error: auth cancelled".into() })
+                Ok(GhOutput {
+                    code: 1,
+                    stdout: String::new(),
+                    stderr: "error: auth cancelled".into(),
+                })
             }
         }
-        let client = GhClient::with_binary(Some(std::path::PathBuf::from("/gh")), Arc::new(FailPrompted));
+        let client = GhClient::with_binary(
+            Some(std::path::PathBuf::from("/gh")),
+            Arc::new(FailPrompted),
+        );
         let err = login_flow(&client, "github.com", &|_| {}, &AtomicBool::new(false)).unwrap_err();
         assert_eq!(err.code, "gh_command_failed");
         assert!(err.detail.unwrap_or_default().contains("auth cancelled"));
@@ -387,15 +424,52 @@ mod tests {
 
     #[test]
     fn auth_argv_shapes() {
-        assert_eq!(login_args("github.com"), vec!["auth", "login", "--web", "--hostname", "github.com", "--git-protocol", "https"]);
-        assert_eq!(logout_args("github.com", "encyc"), vec!["auth", "logout", "--hostname", "github.com", "--user", "encyc"]);
-        assert_eq!(switch_args("github.com", "alice"), vec!["auth", "switch", "--hostname", "github.com", "--user", "alice"]);
+        assert_eq!(
+            login_args("github.com"),
+            vec![
+                "auth",
+                "login",
+                "--web",
+                "--hostname",
+                "github.com",
+                "--git-protocol",
+                "https"
+            ]
+        );
+        assert_eq!(
+            logout_args("github.com", "encyc"),
+            vec![
+                "auth",
+                "logout",
+                "--hostname",
+                "github.com",
+                "--user",
+                "encyc"
+            ]
+        );
+        assert_eq!(
+            switch_args("github.com", "alice"),
+            vec![
+                "auth",
+                "switch",
+                "--hostname",
+                "github.com",
+                "--user",
+                "alice"
+            ]
+        );
     }
 
     #[test]
     fn parse_login_code_extracts_code() {
-        assert_eq!(parse_login_code("! First copy your one-time code: ABCD-1234"), Some("ABCD-1234".into()));
-        assert_eq!(parse_login_code("Press Enter to open github.com in your browser..."), None);
+        assert_eq!(
+            parse_login_code("! First copy your one-time code: ABCD-1234"),
+            Some("ABCD-1234".into())
+        );
+        assert_eq!(
+            parse_login_code("Press Enter to open github.com in your browser..."),
+            None
+        );
     }
 
     struct LoginFake {
@@ -405,17 +479,53 @@ mod tests {
     }
 
     impl GhRunner for LoginFake {
-        fn run(&self, _binary: &Path, args: &[&str], _cwd: &Path, _stdin: Option<&str>, _timeout_secs: u64) -> Result<GhOutput, GhRunError> {
-            self.calls.lock().unwrap().push(args.iter().map(|s| s.to_string()).collect());
-            self.outputs.lock().unwrap().pop_front().unwrap_or_else(|| Ok(GhOutput { code: 0, stdout: String::new(), stderr: String::new() }))
+        fn run(
+            &self,
+            _binary: &Path,
+            args: &[&str],
+            _cwd: &Path,
+            _stdin: Option<&str>,
+            _timeout_secs: u64,
+        ) -> Result<GhOutput, GhRunError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(args.iter().map(|s| s.to_string()).collect());
+            self.outputs.lock().unwrap().pop_front().unwrap_or_else(|| {
+                Ok(GhOutput {
+                    code: 0,
+                    stdout: String::new(),
+                    stderr: String::new(),
+                })
+            })
         }
 
-        fn run_prompted(&self, _binary: &Path, args: &[&str], _cwd: &Path, on_line: &(dyn Fn(&str) + Send + Sync), prompt_contains: &str, reply: &str, _cancel: &AtomicBool, _timeout_secs: u64) -> Result<GhOutput, GhRunError> {
-            self.calls.lock().unwrap().push(args.iter().map(|s| s.to_string()).collect());
-            self.prompted.lock().unwrap().push((prompt_contains.to_string(), reply.to_string()));
+        fn run_prompted(
+            &self,
+            _binary: &Path,
+            args: &[&str],
+            _cwd: &Path,
+            on_line: &(dyn Fn(&str) + Send + Sync),
+            prompt_contains: &str,
+            reply: &str,
+            _cancel: &AtomicBool,
+            _timeout_secs: u64,
+        ) -> Result<GhOutput, GhRunError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(args.iter().map(|s| s.to_string()).collect());
+            self.prompted
+                .lock()
+                .unwrap()
+                .push((prompt_contains.to_string(), reply.to_string()));
             on_line("! First copy your one-time code: WXYZ-5678");
             on_line("Press Enter to open github.com in your browser...");
-            Ok(GhOutput { code: 0, stdout: String::new(), stderr: String::new() })
+            Ok(GhOutput {
+                code: 0,
+                stdout: String::new(),
+                stderr: String::new(),
+            })
         }
     }
 
@@ -424,17 +534,33 @@ mod tests {
         let fake = Arc::new(LoginFake {
             calls: Mutex::new(Vec::new()),
             prompted: Mutex::new(Vec::new()),
-            outputs: Mutex::new(VecDeque::from(vec![Ok(GhOutput { code: 0, stdout: SINGLE.to_string(), stderr: String::new() })])),
+            outputs: Mutex::new(VecDeque::from(vec![Ok(GhOutput {
+                code: 0,
+                stdout: SINGLE.to_string(),
+                stderr: String::new(),
+            })])),
         });
         let client = GhClient::with_binary(Some(PathBuf::from("/gh")), fake.clone());
         let codes: Mutex<Vec<String>> = Mutex::new(Vec::new());
         let cancel = AtomicBool::new(false);
-        let status = login_flow(&client, "github.com", &|code| codes.lock().unwrap().push(code.to_string()), &cancel).unwrap();
+        let status = login_flow(
+            &client,
+            "github.com",
+            &|code| codes.lock().unwrap().push(code.to_string()),
+            &cancel,
+        )
+        .unwrap();
         assert_eq!(*codes.lock().unwrap(), vec!["WXYZ-5678".to_string()]);
         assert_eq!(status.hosts[0].accounts[0].login, "encyc");
-        assert_eq!(fake.prompted.lock().unwrap().clone(), vec![("Press Enter".to_string(), "\n".to_string())]);
+        assert_eq!(
+            fake.prompted.lock().unwrap().clone(),
+            vec![("Press Enter".to_string(), "\n".to_string())]
+        );
         assert_eq!(fake.calls.lock().unwrap()[0], login_args("github.com"));
-        assert_eq!(fake.calls.lock().unwrap().last().unwrap().clone(), vec!["auth".to_string(), "status".to_string()]);
+        assert_eq!(
+            fake.calls.lock().unwrap().last().unwrap().clone(),
+            vec!["auth".to_string(), "status".to_string()]
+        );
         assert!(!cancel.load(Ordering::SeqCst));
     }
 
@@ -444,10 +570,26 @@ mod tests {
             calls: Mutex::new(Vec::new()),
             prompted: Mutex::new(Vec::new()),
             outputs: Mutex::new(VecDeque::from(vec![
-                Ok(GhOutput { code: 0, stdout: String::new(), stderr: String::new() }),
-                Ok(GhOutput { code: 0, stdout: SINGLE.to_string(), stderr: String::new() }),
-                Ok(GhOutput { code: 0, stdout: String::new(), stderr: String::new() }),
-                Ok(GhOutput { code: 0, stdout: TWO.to_string(), stderr: String::new() }),
+                Ok(GhOutput {
+                    code: 0,
+                    stdout: String::new(),
+                    stderr: String::new(),
+                }),
+                Ok(GhOutput {
+                    code: 0,
+                    stdout: SINGLE.to_string(),
+                    stderr: String::new(),
+                }),
+                Ok(GhOutput {
+                    code: 0,
+                    stdout: String::new(),
+                    stderr: String::new(),
+                }),
+                Ok(GhOutput {
+                    code: 0,
+                    stdout: TWO.to_string(),
+                    stderr: String::new(),
+                }),
             ])),
         });
         let client = GhClient::with_binary(Some(PathBuf::from("/gh")), fake.clone());

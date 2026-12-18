@@ -2,11 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import App from "../App";
-import {
-  useJustGitStore,
-  DEFAULT_SETTINGS,
-  defaultPaneWidths,
-} from "../store/useJustGitStore";
+import { useJustGitStore, DEFAULT_SETTINGS, defaultPaneWidths } from "../store/useJustGitStore";
 import * as tauriApi from "../api/tauri";
 import * as prApi from "../api/provider";
 import { usePrStore } from "../store/usePrStore";
@@ -186,12 +182,9 @@ beforeEach(() => {
     repoPath: null,
     activeWorktreePath: null,
     snapshot: null,
-    planQueue: [],
-    simulation: null,
     execution: null,
     cliLogs: [],
     errorBanner: null,
-    staleWarning: null,
     toast: null,
     gitVersion: null,
     gitVersionError: null,
@@ -199,7 +192,6 @@ beforeEach(() => {
     selectedFile: null,
     focusedBranch: null,
     sidebarOpen: true,
-    planSidebarOpen: true,
     settings: {
       version: 1,
       global: { ...DEFAULT_SETTINGS.global, theme: "light", locale: "zh-CN" },
@@ -212,9 +204,7 @@ describe("App shell", () => {
   it("renders Project Hub at startup", () => {
     render(<App />);
     expect(screen.getByText("选择你的 Git 项目")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /打开本地仓库文件夹/ })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /打开本地仓库文件夹/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "设置" })).toBeInTheDocument();
     expect(screen.queryByTestId("project-switcher")).not.toBeInTheDocument();
     expect(screen.queryByTestId("diff-viewer")).not.toBeInTheDocument();
@@ -232,9 +222,7 @@ describe("App shell", () => {
 
     expect(screen.getByTestId("top-context-bar")).toBeInTheDocument();
     expect(screen.getByTestId("source-control-sidebar")).toBeInTheDocument();
-    expect(screen.getByTestId("project-switcher")).toHaveTextContent(
-      "JustGit"
-    );
+    expect(screen.getByTestId("project-switcher")).toHaveTextContent("JustGit");
     expect(screen.queryByTestId("status-bar")).not.toBeInTheDocument();
     expect(screen.getByTestId("changes-section")).toBeInTheDocument();
     expect(screen.getByText("更改 (1)")).toBeInTheDocument();
@@ -272,9 +260,7 @@ describe("App shell", () => {
     });
     render(<App />);
 
-    expect(
-      screen.getByText("三方冲突解决（Conflict Resolution）")
-    ).toBeInTheDocument();
+    expect(screen.getByText("三方冲突解决（Conflict Resolution）")).toBeInTheDocument();
     expect(screen.queryByTestId("diff-viewer")).not.toBeInTheDocument();
     expect(await screen.findByText(/所有冲突已解决/)).toBeInTheDocument();
   });
@@ -294,15 +280,11 @@ describe("App shell", () => {
     expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "English" }));
-    await waitFor(() =>
-      expect(screen.getByText("Choose your Git project")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText("Choose your Git project")).toBeInTheDocument());
     await waitFor(() => expect(document.documentElement.lang).toBe("en-US"));
 
     fireEvent.click(screen.getByRole("button", { name: "Dark" }));
-    await waitFor(() =>
-      expect(document.documentElement.dataset.theme).toBe("dark")
-    );
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
     expect(tauriApi.saveSettings).toHaveBeenLastCalledWith({
       version: 1,
       global: { ...DEFAULT_SETTINGS.global, theme: "dark", locale: "en-US" },
@@ -321,12 +303,8 @@ describe("App shell", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "收起左侧栏" }));
-    expect(
-      screen.queryByTestId("source-control-sidebar")
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId("project-switcher")).toHaveTextContent(
-      "JustGit"
-    );
+    expect(screen.queryByTestId("source-control-sidebar")).not.toBeInTheDocument();
+    expect(screen.getByTestId("project-switcher")).toHaveTextContent("JustGit");
     expect(screen.getByTestId("diff-viewer")).toBeInTheDocument();
     expect(useJustGitStore.getState().sidebarOpen).toBe(false);
 
@@ -346,13 +324,14 @@ describe("App shell", () => {
     });
     render(<App />);
 
-    expect(screen.getByTestId("source-control-sidebar").parentElement).toHaveStyle(
-      { width: "420px" }
-    );
+    expect(screen.getByTestId("source-control-sidebar").parentElement).toHaveStyle({
+      width: "420px",
+    });
     expect(screen.queryByTestId("plan-sidebar")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("separator", { name: /拖动调整左侧栏宽度/ })
-    ).toHaveAttribute("data-testid", "resize-sidebar");
+    expect(screen.getByRole("separator", { name: /拖动调整左侧栏宽度/ })).toHaveAttribute(
+      "data-testid",
+      "resize-sidebar",
+    );
   });
 
   it("opens settings from the sidebar gear and saves a validated worktree root", async () => {
@@ -374,7 +353,7 @@ describe("App shell", () => {
     fireEvent.change(input, { target: { value: "../outside" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(
-      screen.getByText("请输入仓库内的相对路径（不能是绝对路径或包含 ..）。")
+      screen.getByText("请输入仓库内的相对路径（不能是绝对路径或包含 ..）。"),
     ).toBeInTheDocument();
     expect(tauriApi.saveSettings).not.toHaveBeenCalled();
 
@@ -387,7 +366,7 @@ describe("App shell", () => {
         projects: {
           "/Users/mac/JustGit/.git": { worktreeRoot: ".agents/worktree" },
         },
-      })
+      }),
     );
   });
 
@@ -400,8 +379,6 @@ describe("App shell", () => {
       snapshot,
     });
     render(<App />);
-    await waitFor(() =>
-      expect(screen.getByTestId("pr-popover-trigger")).toHaveTextContent("#12")
-    );
+    await waitFor(() => expect(screen.getByTestId("pr-popover-trigger")).toHaveTextContent("#12"));
   });
 });

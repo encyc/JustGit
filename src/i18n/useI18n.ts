@@ -7,8 +7,7 @@ export function useI18n() {
 
   return {
     locale,
-    t: (key: DictKey, params?: Record<string, string | number>) =>
-      translate(locale, key, params),
+    t: (key: DictKey, params?: Record<string, string | number>) => translate(locale, key, params),
     pick: (message: Message | null | undefined) => pickMessage(message, locale),
     errorText: (error: unknown) => formatApiError(error, locale),
   };

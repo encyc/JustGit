@@ -5,7 +5,7 @@ export function centeredScrollTop(
   hunkTop: number,
   hunkHeight: number,
   clientHeight: number,
-  scrollHeight: number
+  scrollHeight: number,
 ): number {
   // Bad layout numbers (hidden pane, incomplete test doubles) must not turn
   // into a NaN scrollTop, which browsers and jsdom carry around forever.
@@ -28,7 +28,7 @@ export function activeHunkAt(
   tops: number[],
   scrollTop: number,
   clientHeight: number,
-  scrollHeight: number
+  scrollHeight: number,
 ): number {
   if (tops.length === 0) return 0;
   if (scrollTop <= 0) return 0;

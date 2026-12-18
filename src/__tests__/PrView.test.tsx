@@ -114,9 +114,7 @@ describe("PrView", () => {
     fireEvent.click(screen.getByRole("tab", { name: /提交/ }));
     expect(screen.getByText("feat: add login form")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "在 GitHub 打开" }));
-    expect(tauriApi.openExternal).toHaveBeenCalledWith(
-      "https://github.com/o/r/pull/12"
-    );
+    expect(tauriApi.openExternal).toHaveBeenCalledWith("https://github.com/o/r/pull/12");
   });
 
   it("renders the description and the timeline comments as markdown", () => {
@@ -146,7 +144,7 @@ describe("WorkspaceTabs", () => {
     render(
       <WorkspaceTabs worktreePath="/repo">
         <div data-testid="workspace-content">ws</div>
-      </WorkspaceTabs>
+      </WorkspaceTabs>,
     );
     expect(screen.getByTestId("workspace-content")).toBeInTheDocument();
     expect(screen.getByText("#12 Add login")).toBeInTheDocument();
@@ -159,7 +157,7 @@ describe("WorkspaceTabs", () => {
     render(
       <WorkspaceTabs worktreePath="/repo">
         <div>ws</div>
-      </WorkspaceTabs>
+      </WorkspaceTabs>,
     );
     fireEvent.click(screen.getByRole("button", { name: "关闭 PR #12" }));
     expect(usePrStore.getState().openPrTabs).toEqual([]);
@@ -176,17 +174,13 @@ describe("PrView detail errors", () => {
       detailLoading: false,
     });
     vi.mocked(prApi.prView).mockResolvedValue(
-      prDetail({ number: 12, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" })
+      prDetail({ number: 12, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" }),
     );
     vi.mocked(prApi.prDiff).mockResolvedValue("");
     render(<PrView worktreePath="/repo" />);
     expect(screen.getByTestId("pr-detail-error")).toHaveTextContent("network down");
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
-    await waitFor(() =>
-      expect(prApi.prView).toHaveBeenCalledWith("/repo", 12)
-    );
-    expect(
-      await screen.findByRole("heading", { name: /#12/ })
-    ).toBeInTheDocument();
+    await waitFor(() => expect(prApi.prView).toHaveBeenCalledWith("/repo", 12));
+    expect(await screen.findByRole("heading", { name: /#12/ })).toBeInTheDocument();
   });
 });

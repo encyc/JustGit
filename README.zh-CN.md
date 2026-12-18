@@ -7,12 +7,12 @@
 
 简体中文 · [English](README.md)
 
-一个**会解释自己将要做什么**的桌面 Git 客户端。在你看过计划之前，不会往仓库里写任何东西：
-提交图预览、文件变更、冲突预警，以及即将执行的真实 `git` 命令全部先给你看。日常 Git 全流程
-（文件、提交、分支、合并、worktree、远端、stash、冲突）都覆盖，并在你已有的 `gh` 登录态上
-接入 GitHub PR 生命周期——不做一堆没有解释的按钮。
+一个面向日常 Git 工作的桌面客户端：操作有确认、有解释，后端有护栏。确认后动作立即执行，
+**没有持久化计划队列**。操作执行前会先过后端模拟预检，写入带 journal 以支持回滚，Git 停下时
+进入冲突解决器；直接文件编辑与操作执行共享同一把仓库写锁。JustGit 覆盖文件、提交、分支、合并、
+worktree、远端、stash 与冲突，并在你已有的 `gh` 登录态上接入 GitHub PR 生命周期。
 
-![JustGit 工作台：Linear 浮岛画布、顶部上下文栏、Changes + 图谱双分屏、Hunk 级暂存 Diff 与操作计划队列](assets/screenshot-workspace.png)
+![JustGit 工作台：Linear 浮岛画布、顶部上下文栏、Changes + 图谱双分屏与 Hunk 级暂存 Diff](assets/screenshot-workspace.png)
 
 ![JustGit 冲突解决器：聚焦逐块 Current vs Incoming 双栏卡片，自动折叠无关上下文](assets/screenshot-conflict.png)
 
@@ -20,18 +20,19 @@
 
 ## 功能
 
-**先预演，再 Apply。** 把操作放进计划队列（提交、新建/切换/重命名/删除分支、
-`--ff-only` / `--no-ff` / `--squash` 合并、Cherry-pick、Revert、Reset、Rebase、
-Tag 新建/推送/删除、添加/移除 worktree、fetch、pull（merge / 仅快进 / rebase）、
-push、暂存/取消暂存/丢弃、stash 推送/应用/弹出/删除），JustGit 不碰工作区就把整条队列
-模拟出来，展示执行后的图谱和文件变化，确认后才逐步落地；每一步有 journal，失败可回滚。
+**确认即执行，执行有护栏。** 提交、新建/切换/重命名/删除分支、`--ff-only` / `--no-ff` /
+`--squash` 合并、Cherry-pick、Revert、Reset、Rebase、Tag 新建/推送/删除、添加/移除
+worktree、fetch、pull（merge / 仅快进 / rebase）、push、暂存/取消暂存/丢弃、stash
+推送/应用/弹出/删除都可在界面完成。每个确认的操作先过后端预检；失败与冲突走 journal 回滚
+或冲突解决器。**没有多操作计划队列或虚拟图谱预览。**
 
-**每个操作都有解释。** 每个选项都说明后果与可逆性（安全 / 可经 reflog 恢复 / 破坏性）；
-每一步展示真实 `git` argv 和逐 flag 解释。
+**在需要选择的地方有解释。** 引导弹窗说明操作后果与可逆性（安全 / 可经 reflog 恢复 /
+破坏性）；Cherry-pick 的预览展示各步骤的真实 `git` argv 与逐 flag 解释，已执行的真实命令
+进入持久化 CLI 命令学习日志。
 
 **现代浮岛工作台。** 顶部一体化上下文栏集成 项目 / Worktree / 分支独立浮层、一键合并与
 Cherry-pick、Pull/Push、远端/Stash/Tag 浮层、PR 浮层，以及内置的**原生多 Tab PTY 终端**
-（`xterm.js` + `portable-pty`，只上抬右侧工作区与计划队列，收起保活）。左侧栏专供可上下拖拽的
+（`xterm.js` + `portable-pty`，只上抬右侧工作区，收起保活）。左侧栏专供可上下拖拽的
 **Changes + 提交图谱**双分屏。Diff 查看器支持 Inline / Split、仅 Diff / 整个文件、按真实改动块
 上下跳转、**Hunk 级暂存 / 取消暂存 / 丢弃**、部分暂存（未暂存 | 已暂存）切换、像素级 overview
 minimap、代码语法高亮、Markdown 预览、单文件历史、Blame、提交/分支对比、Reflog 浏览器，以及
@@ -42,7 +43,7 @@ minimap、代码语法高亮、Markdown 预览、单文件历史、Blame、提�
 worktree，按 worktree 并行开发，从顶部上下文栏一键切换目录不丢上下文。
 
 **远端、Stash 与 Tag。** fetch（可 prune）、pull（merge / 仅快进 / rebase）、push（可设置
-upstream）、远端分支、Stash 与本地/附注 Tag 管理；所有远端写操作都走计划预览。
+upstream）、远端分支、Stash 与本地/附注 Tag 管理；远端写操作与其他操作一样走预检与回滚路径。
 
 **GitHub PR。** 依赖本机已登录的 `gh` CLI（需要 2.40+）：从顶部 PR 浮层按状态筛选 PR 列表，
 当前分支 PR 直接在顶栏显示 `#PR` 徽章；查看讨论 / 检查 / 提交 / 逐文件 diff；用预填标题和正文
@@ -92,9 +93,12 @@ Windows 需 WebView2，Windows 11 已预装）。
 
 ```bash
 pnpm tauri dev                                        # 桌面端热更新
+pnpm check                                            # 类型检查、lint、格式检查、测试、构建
 pnpm test                                             # vitest（单元 + 组件测试）
-pnpm exec tsc --noEmit                                # TypeScript 检查
+pnpm typecheck                                        # TypeScript 检查
 pnpm build                                            # 只构建前端
+cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml       # Rust 测试（假 gh runner + 临时仓库）
 ```
 
@@ -103,7 +107,8 @@ cargo test --manifest-path src-tauri/Cargo.toml       # Rust 测试（假 gh run
 ## 发版
 
 推送 `v*` 标签，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会为六个目标构建并发布
-安装包；手动触发该工作流是 dry run，只把安装包上传到运行页面。除安装包外，工作流会用
+安装包；手动触发该工作流是 dry run，但同样会先通过全部验证门禁，再只把安装包上传到运行页面。
+每次发版都会检查 package、Tauri 与 Cargo 版本一致。除安装包外，工作流会用
 `TAURI_SIGNING_PRIVATE_KEY` 为每个平台的更新包签名并发布 `latest.json`，已安装的应用从
 `releases/latest/download/latest.json` 读取它来原地更新。macOS 产物使用 ad-hoc 签名
 （`APPLE_SIGNING_IDENTITY`，该 secret 未配置时为 `-`），Gatekeeper 因此把它当作“无法验证”
@@ -121,7 +126,7 @@ git tag v0.1.0 && git push origin v0.1.0
 | `src/` | React 19 + Zustand 界面：store、i18n 词典、diff / 图谱组件、设置、GitHub PR 视图 |
 | `src-tauri/src/git/` | Git CLI 适配器、纯 argv 调用、版本门禁 |
 | `src-tauri/src/ops/` `sim/` | 操作模型、解释、零拷贝模拟与预检 |
-| `src-tauri/src/exec/` | 计划执行器、journal、回滚、冲突状态机 |
+| `src-tauri/src/exec/` | 操作执行器、journal、回滚、冲突状态机 |
 | `src-tauri/src/github/` | `gh` 客户端、二进制查找、auth 解析、PR 读写 argv 构造 |
 | `src-tauri/src/commands/` | Tauri IPC 命令（git、设置、日志、gh） |
 | `docs/git-ui-feature-matrix.md` | Git UI 功能覆盖清单与迭代跟踪表 |

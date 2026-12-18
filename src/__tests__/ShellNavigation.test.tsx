@@ -100,9 +100,7 @@ function makeSnapshot(repoPath = "/repo"): RepoSnapshot {
     },
     recovery: null,
     remotes: ["origin"],
-    remoteBranches: [
-      { name: "origin/main", remote: "origin", branch: "main", headOid: "aaa1111" },
-    ],
+    remoteBranches: [{ name: "origin/main", remote: "origin", branch: "main", headOid: "aaa1111" }],
     stashes: [
       {
         index: 0,
@@ -141,11 +139,9 @@ beforeEach(() => {
   vi.mocked(tauriApi.queryCliLogs).mockResolvedValue([]);
   vi.mocked(tauriApi.simulatePlan).mockResolvedValue(readySimulation);
   vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(makeSnapshot("/repo"));
-  vi.mocked(tauriApi.openRepository).mockImplementation(async (p: string) =>
-    makeSnapshot(p)
-  );
+  vi.mocked(tauriApi.openRepository).mockImplementation(async (p: string) => makeSnapshot(p));
   vi.mocked(tauriApi.applyPlan).mockResolvedValue(
-    planOutcome(makeSnapshot("/repo"), { sessionId: "s" })
+    planOutcome(makeSnapshot("/repo"), { sessionId: "s" }),
   );
   useJustGitStore.setState({
     activeView: "workspace",
@@ -156,19 +152,14 @@ beforeEach(() => {
     selectedFile: null,
     diffTabs: [],
     focusedBranch: null,
-    planSidebarOpen: true,
     settings: {
       version: 1,
       global: { ...DEFAULT_SETTINGS.global, theme: "system", locale: "zh-CN" },
       projects: {},
     },
     snapshot: makeSnapshot("/Users/mac/JustGit"),
-    planQueue: [],
-    simulation: null,
-    simulating: false,
     execution: null,
     errorBanner: null,
-    staleWarning: null,
     toast: null,
     gitVersion: { major: 2, minor: 54, patch: 0, raw: "git version 2.54.0" },
   });
@@ -190,14 +181,10 @@ describe("ProjectHub", () => {
     expect(screen.getByText("/b")).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("移除 repoA"));
-    expect(useJustGitStore.getState().recentProjects.map((p) => p.path)).toEqual([
-      "/b",
-    ]);
+    expect(useJustGitStore.getState().recentProjects.map((p) => p.path)).toEqual(["/b"]);
 
     fireEvent.click(screen.getByText("repoB"));
-    await waitFor(() =>
-      expect(tauriApi.openRepository).toHaveBeenCalledWith("/b")
-    );
+    await waitFor(() => expect(tauriApi.openRepository).toHaveBeenCalledWith("/b"));
   });
 
   it("opens native folder picker and enters manual path with Enter", async () => {
@@ -205,16 +192,12 @@ describe("ProjectHub", () => {
     render(<ProjectHub />);
 
     fireEvent.click(screen.getByRole("button", { name: /打开本地仓库文件夹/ }));
-    await waitFor(() =>
-      expect(tauriApi.openRepository).toHaveBeenCalledWith("/picked")
-    );
+    await waitFor(() => expect(tauriApi.openRepository).toHaveBeenCalledWith("/picked"));
 
     const input = screen.getByPlaceholderText(/或者直接粘贴本地路径/);
     fireEvent.change(input, { target: { value: "/manual" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() =>
-      expect(tauriApi.openRepository).toHaveBeenCalledWith("/manual")
-    );
+    await waitFor(() => expect(tauriApi.openRepository).toHaveBeenCalledWith("/manual"));
   });
 
   it("initializes a new repository in the picked folder and opens it", async () => {
@@ -224,16 +207,10 @@ describe("ProjectHub", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /初始化新仓库/ }));
 
-    await waitFor(() =>
-      expect(tauriApi.initRepository).toHaveBeenCalledWith("/fresh")
-    );
+    await waitFor(() => expect(tauriApi.initRepository).toHaveBeenCalledWith("/fresh"));
     // the folder picker asks where to init, not for an existing repository
-    expect(tauriApi.pickRepositoryFolder).toHaveBeenCalledWith(
-      "选择初始化新仓库的位置"
-    );
-    await waitFor(() =>
-      expect(tauriApi.openRepository).toHaveBeenCalledWith("/fresh")
-    );
+    expect(tauriApi.pickRepositoryFolder).toHaveBeenCalledWith("选择初始化新仓库的位置");
+    await waitFor(() => expect(tauriApi.openRepository).toHaveBeenCalledWith("/fresh"));
     expect(useJustGitStore.getState().activeView).toBe("workspace");
   });
 
@@ -250,21 +227,17 @@ describe("ProjectHub", () => {
 
     vi.mocked(tauriApi.pickRepositoryFolder).mockResolvedValue("/cloned");
     fireEvent.click(screen.getByRole("button", { name: /选择位置/ }));
-    await waitFor(() =>
-      expect(screen.getByTestId("clone-submit")).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByTestId("clone-submit")).toBeEnabled());
     fireEvent.click(screen.getByTestId("clone-submit"));
 
     await waitFor(() =>
       expect(tauriApi.cloneRepository).toHaveBeenCalledWith(
         "https://github.com/user/repo.git",
-        "/cloned"
-      )
+        "/cloned",
+      ),
     );
     // the cloned snapshot is opened like any repository
-    await waitFor(() =>
-      expect(useJustGitStore.getState().activeView).toBe("workspace")
-    );
+    await waitFor(() => expect(useJustGitStore.getState().activeView).toBe("workspace"));
   });
 
   it("shows an error banner when initializing fails", async () => {
@@ -276,9 +249,7 @@ describe("ProjectHub", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /初始化新仓库/ }));
 
-    await waitFor(() =>
-      expect(useJustGitStore.getState().errorBanner).toContain("初始化仓库失败")
-    );
+    await waitFor(() => expect(useJustGitStore.getState().errorBanner).toContain("初始化仓库失败"));
     expect(tauriApi.openRepository).not.toHaveBeenCalled();
   });
 });
@@ -305,20 +276,19 @@ describe("ProjectSwitcher", () => {
     fireEvent.click(trigger);
 
     const menu = screen.getByRole("menu", { name: "切换项目" });
-    expect(
-      within(menu).getByRole("menuitemradio", { name: /JustGit/ })
-    ).toHaveAttribute("aria-checked", "true");
+    expect(within(menu).getByRole("menuitemradio", { name: /JustGit/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     expect(within(menu).getByText("/repoB")).toBeInTheDocument();
 
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: /repoB/ }));
-    await waitFor(() =>
-      expect(tauriApi.openRepository).toHaveBeenCalledWith("/repoB")
-    );
+    await waitFor(() => expect(tauriApi.openRepository).toHaveBeenCalledWith("/repoB"));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "repoB" })).toHaveAttribute(
         "aria-expanded",
-        "false"
-      )
+        "false",
+      ),
     );
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
@@ -336,9 +306,7 @@ describe("ProjectSwitcher", () => {
 
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("menuitem", { name: "打开其他项目…" }));
-    await waitFor(() =>
-      expect(tauriApi.openRepository).toHaveBeenCalledWith("/picked")
-    );
+    await waitFor(() => expect(tauriApi.openRepository).toHaveBeenCalledWith("/picked"));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
     fireEvent.click(trigger);
@@ -369,9 +337,7 @@ describe("ProjectSwitcher", () => {
     fireEvent.click(screen.getByRole("button", { name: "JustGit" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "打开其他项目…" }));
 
-    await waitFor(() =>
-      expect(useJustGitStore.getState().errorBanner).toContain("no dialog")
-    );
+    await waitFor(() => expect(useJustGitStore.getState().errorBanner).toContain("no dialog"));
     expect(tauriApi.openRepository).not.toHaveBeenCalled();
   });
 });
@@ -390,12 +356,10 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
         onOpenCherryPick={onOpenCherryPick}
         onOpenWorktreeAdd={onOpenWorktreeAdd}
         onOpenSettings={onOpenSettings}
-      />
+      />,
     );
 
-    expect(screen.getByTestId("project-switcher")).toHaveTextContent(
-      "JustGit"
-    );
+    expect(screen.getByTestId("project-switcher")).toHaveTextContent("JustGit");
     fireEvent.click(screen.getByTestId("context-branch-trigger"));
     fireEvent.click(screen.getByRole("button", { name: "新建分支" }));
     fireEvent.click(screen.getByTestId("context-worktree-trigger"));
@@ -415,14 +379,13 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: makeSnapshot("/repo"),
-      planQueue: [],
       focusedBranch: null,
     });
     render(
       <>
         <TopContextBar />
         <Sidebar />
-      </>
+      </>,
     );
 
     expect(screen.getByTestId("sidebar-changes-pane")).toBeInTheDocument();
@@ -435,16 +398,13 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
     expect(screen.getByText("feat/wt")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTitle("/repo-wt"));
-    await waitFor(() =>
-      expect(tauriApi.getRepoSnapshot).toHaveBeenCalledWith("/repo", "/repo-wt")
-    );
+    await waitFor(() => expect(tauriApi.getRepoSnapshot).toHaveBeenCalledWith("/repo", "/repo-wt"));
 
     fireEvent.click(screen.getByTestId("context-branch-trigger"));
     expect(screen.getByText("本地分支")).toBeInTheDocument();
     expect(screen.getByText("feat/a")).toBeInTheDocument();
     fireEvent.click(screen.getByText("feat/a"));
     expect(useJustGitStore.getState().focusedBranch).toBe("feat/a");
-    expect(useJustGitStore.getState().planQueue).toHaveLength(0);
 
     fireEvent.click(within(screen.getByTestId("branch-list")).getByText("feat/a"));
     expect(useJustGitStore.getState().focusedBranch).toBeNull();
@@ -463,7 +423,6 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: makeSnapshot("/repo"),
-      planQueue: [],
     });
     render(<RemoteStashPanel />);
 
@@ -476,12 +435,10 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       tags: false,
     });
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Pull" })).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Pull" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Pull" }));
     await waitFor(() =>
-      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(1)
+      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(1),
     );
     expect(vi.mocked(tauriApi.simulatePlan).mock.calls[1][1][0].kind).toEqual({
       type: "pull",
@@ -489,12 +446,10 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       mode: "merge",
     });
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Push" })).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Push" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Push" }));
     await waitFor(() =>
-      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(2)
+      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(2),
     );
     expect(vi.mocked(tauriApi.simulatePlan).mock.calls[2][1][0].kind).toEqual({
       type: "push",
@@ -503,12 +458,10 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       setUpstream: true,
     });
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Push" })).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Push" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Stash 改动" }));
     await waitFor(() =>
-      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(3)
+      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(3),
     );
     expect(vi.mocked(tauriApi.simulatePlan).mock.calls[3][1][0].kind).toEqual({
       type: "stashPush",
@@ -516,12 +469,10 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       includeUntracked: true,
     });
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Push" })).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Push" })).toBeEnabled());
     fireEvent.click(screen.getByLabelText("弹出 Stash #0"));
     await waitFor(() =>
-      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(4)
+      expect(vi.mocked(tauriApi.simulatePlan).mock.calls.length).toBeGreaterThan(4),
     );
     expect(vi.mocked(tauriApi.simulatePlan).mock.calls[4][1][0].kind).toEqual({
       type: "stashPop",
@@ -534,13 +485,12 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: makeSnapshot("/repo"),
-      planQueue: [],
     });
     render(
       <>
         <WorktreePopover />
         <BranchPopover />
-      </>
+      </>,
     );
     fireEvent.click(screen.getByTestId("context-worktree-trigger"));
 
@@ -556,7 +506,7 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
             force: false,
           },
         }),
-      ])
+      ]),
     );
 
     fireEvent.click(screen.getByTestId("context-branch-trigger"));
@@ -571,7 +521,7 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
             force: false,
           },
         }),
-      ])
+      ]),
     );
   });
 
@@ -598,7 +548,6 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: makeSnapshot("/repo"),
-      planQueue: [],
       focusedBranch: null,
     });
     render(<BranchPopover />);
@@ -608,7 +557,6 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
     expect(screen.getByText("切换分支？")).toBeInTheDocument();
     expect(screen.getByText(/可能影响它们的上下文/)).toBeInTheDocument();
     expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
-    expect(useJustGitStore.getState().planQueue).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "确认切换" }));
     await waitFor(() =>
@@ -618,8 +566,8 @@ describe("TopContextBar & Sidebar (Source Control)", () => {
           expect.objectContaining({
             kind: { type: "branchSwitch", branch: "feat/a" },
           }),
-        ])
-      )
+        ]),
+      ),
     );
     await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
   });
@@ -680,14 +628,13 @@ describe("Worktree & Branch popover lists", () => {
       repoPath: "/repo",
       activeWorktreePath: "/repo",
       snapshot: snapshotWithTimes(),
-      planQueue: [],
       focusedBranch: null,
     });
     render(
       <>
         <WorktreePopover />
         <BranchPopover />
-      </>
+      </>,
     );
     fireEvent.click(screen.getByTestId("context-worktree-trigger"));
     fireEvent.click(screen.getByTestId("context-branch-trigger"));
@@ -699,21 +646,12 @@ describe("Worktree & Branch popover lists", () => {
     const worktreeOrder = within(screen.getByTestId("worktree-list"))
       .getAllByTestId("worktree-row")
       .map((row) => row.getAttribute("data-path"));
-    expect(worktreeOrder).toEqual([
-      "/repo",
-      "/repo-wt-new",
-      "/repo-wt-old",
-    ]);
+    expect(worktreeOrder).toEqual(["/repo", "/repo-wt-new", "/repo-wt-old"]);
 
     const branchOrder = within(screen.getByTestId("branch-list"))
       .getAllByTestId("branch-row")
       .map((row) => row.getAttribute("data-branch"));
-    expect(branchOrder).toEqual([
-      "main",
-      "feat/new",
-      "feat/old",
-      "feat/undated",
-    ]);
+    expect(branchOrder).toEqual(["main", "feat/new", "feat/old", "feat/undated"]);
   });
 
   it("searches worktrees and branches independently and clears the query", () => {
@@ -721,9 +659,9 @@ describe("Worktree & Branch popover lists", () => {
 
     const wtSearch = screen.getByTestId("worktree-search");
     fireEvent.change(wtSearch, { target: { value: "wt-old" } });
-    expect(
-      within(screen.getByTestId("worktree-list")).getAllByTestId("worktree-row")
-    ).toHaveLength(1);
+    expect(within(screen.getByTestId("worktree-list")).getAllByTestId("worktree-row")).toHaveLength(
+      1,
+    );
 
     fireEvent.change(wtSearch, { target: { value: "nope" } });
     expect(screen.getByText("没有匹配的 worktree")).toBeInTheDocument();
@@ -733,7 +671,7 @@ describe("Worktree & Branch popover lists", () => {
     expect(
       within(screen.getByTestId("branch-list"))
         .getAllByTestId("branch-row")
-        .map((row) => row.getAttribute("data-branch"))
+        .map((row) => row.getAttribute("data-branch")),
     ).toEqual(["feat/new"]);
 
     fireEvent.change(branchSearch, { target: { value: "nope" } });
@@ -743,8 +681,8 @@ describe("Worktree & Branch popover lists", () => {
     clearButtons.forEach((btn) => fireEvent.click(btn));
     expect(wtSearch).toHaveValue("");
     expect(branchSearch).toHaveValue("");
-    expect(
-      within(screen.getByTestId("worktree-list")).getAllByTestId("worktree-row")
-    ).toHaveLength(3);
+    expect(within(screen.getByTestId("worktree-list")).getAllByTestId("worktree-row")).toHaveLength(
+      3,
+    );
   });
 });

@@ -3,7 +3,6 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 
-
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -122,22 +121,12 @@ impl<T> ProviderWrite<T> {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+#[derive(Default)]
 pub struct PrChecksSummary {
     pub passing: u32,
     pub failing: u32,
     pub pending: u32,
     pub total: u32,
-}
-
-impl Default for PrChecksSummary {
-    fn default() -> Self {
-        Self {
-            passing: 0,
-            failing: 0,
-            pending: 0,
-            total: 0,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -84,7 +84,7 @@ beforeEach(() => {
   vi.mocked(tauriApi.applyPlan).mockImplementation(async () =>
     planOutcome(useJustGitStore.getState().snapshot ?? makeSnapshot([]), {
       sessionId: "s1",
-    })
+    }),
   );
   vi.mocked(tauriApi.getRepoSnapshot).mockResolvedValue(null as never);
   useJustGitStore.setState({
@@ -108,8 +108,6 @@ beforeEach(() => {
     ]),
     selectedFile: null,
     diffTabs: [],
-    planQueue: [],
-    simulation: null,
     execution: null,
     errorBanner: null,
     toast: null,
@@ -122,9 +120,7 @@ describe("ChangesSection", () => {
     render(<ChangesSection />);
 
     // clear the default file selection so an empty commit is possible
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: /选择 src\/b\.ts|b\.ts/ })
-    );
+    fireEvent.click(screen.getByRole("checkbox", { name: /选择 src\/b\.ts|b\.ts/ }));
     fireEvent.click(screen.getByTestId("commit-allow-empty"));
     fireEvent.click(screen.getByTestId("commit-sign"));
     const message = screen.getByTestId("commit-message");
@@ -141,7 +137,7 @@ describe("ChangesSection", () => {
             sign: true,
           }),
         }),
-      ])
+      ]),
     );
   });
 
@@ -153,9 +149,7 @@ describe("ChangesSection", () => {
     render(<ChangesSection />);
 
     // the button enables once the recent messages resolve
-    await waitFor(() =>
-      expect(screen.getByTestId("commit-reuse")).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByTestId("commit-reuse")).toBeEnabled());
     fireEvent.click(screen.getByTestId("commit-reuse"));
     const list = await screen.findByTestId("commit-reuse-list");
     expect(list).toBeInTheDocument();
@@ -181,9 +175,7 @@ describe("ChangesSection", () => {
       source: "wip",
       path: "src/a.ts",
     });
-    expect(useJustGitStore.getState().diffTabs).toEqual([
-      { source: "wip", path: "src/a.ts" },
-    ]);
+    expect(useJustGitStore.getState().diffTabs).toEqual([{ source: "wip", path: "src/a.ts" }]);
 
     fireEvent.click(screen.getByLabelText("选择 src/a.ts"));
     expect(screen.getByText("已选 2 / 2")).toBeInTheDocument();
@@ -234,11 +226,9 @@ describe("ChangesSection", () => {
             message: "feat: a",
           },
         }),
-      ])
+      ]),
     );
-    await waitFor(() =>
-      expect(screen.getByPlaceholderText(/消息/)).toHaveValue("")
-    );
+    await waitFor(() => expect(screen.getByPlaceholderText(/消息/)).toHaveValue(""));
   });
 
   it("commits immediately via the primary button and Cmd+Enter", async () => {
@@ -258,8 +248,8 @@ describe("ChangesSection", () => {
               message: "feat: commit",
             }),
           }),
-        ])
-      )
+        ]),
+      ),
     );
     await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
 
@@ -277,7 +267,13 @@ describe("ChangesSection", () => {
 
   it("supports amending the latest commit and prefills the full HEAD message", async () => {
     const snap = makeSnapshot([
-      { path: "BotPage.tsx", indexStatus: ".", worktreeStatus: "M", untracked: false, unmerged: false },
+      {
+        path: "BotPage.tsx",
+        indexStatus: ".",
+        worktreeStatus: "M",
+        untracked: false,
+        unmerged: false,
+      },
     ]);
     snap.commits = [
       {
@@ -293,7 +289,7 @@ describe("ChangesSection", () => {
     useJustGitStore.setState({ snapshot: snap });
     // the graph only carries the subject; git holds the body too
     vi.mocked(tauriApi.fetchCommitMessage).mockResolvedValue(
-      "feat: initial bot page\n\nRenders the bot grid."
+      "feat: initial bot page\n\nRenders the bot grid.",
     );
 
     render(<ChangesSection />);
@@ -301,11 +297,9 @@ describe("ChangesSection", () => {
     const amendCheckbox = screen.getByLabelText("追加到最新提交 (Amend)");
     fireEvent.click(amendCheckbox);
 
-    const textarea = (await screen.findByTestId(
-      "commit-message"
-    )) as HTMLTextAreaElement;
+    const textarea = (await screen.findByTestId("commit-message")) as HTMLTextAreaElement;
     await waitFor(() =>
-      expect(textarea.value).toBe("feat: initial bot page\n\nRenders the bot grid.")
+      expect(textarea.value).toBe("feat: initial bot page\n\nRenders the bot grid."),
     );
     expect(tauriApi.fetchCommitMessage).toHaveBeenCalledWith("/repo", "aaa1111");
     expect(screen.getByRole("button", { name: "Amend 到 main" })).toBeInTheDocument();
@@ -321,37 +315,32 @@ describe("ChangesSection", () => {
             amend: true,
           },
         }),
-      ])
+      ]),
     );
   });
 
   it("accepts a multi-line commit message and falls back to the subject", async () => {
     vi.mocked(tauriApi.fetchCommitMessage).mockRejectedValue(
-      Object.assign(new Error("boom"), { code: "git_command_failed" })
+      Object.assign(new Error("boom"), { code: "git_command_failed" }),
     );
     render(<ChangesSection />);
     fireEvent.click(screen.getByLabelText("选择 src/a.ts"));
 
-    const textarea = screen.getByTestId(
-      "commit-message"
-    ) as HTMLTextAreaElement;
+    const textarea = screen.getByTestId("commit-message") as HTMLTextAreaElement;
     fireEvent.change(textarea, {
       target: { value: "feat: x\n\nbody paragraph" },
     });
     fireEvent.keyDown(textarea, { key: "Enter", metaKey: true });
 
     await waitFor(() =>
-      expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
-        "/repo",
-        [
-          expect.objectContaining({
-            kind: expect.objectContaining({
-              type: "commit",
-              message: "feat: x\n\nbody paragraph",
-            }),
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: expect.objectContaining({
+            type: "commit",
+            message: "feat: x\n\nbody paragraph",
           }),
-        ]
-      )
+        }),
+      ]),
     );
   });
 
@@ -373,26 +362,50 @@ describe("ChangesSection", () => {
     ];
     useJustGitStore.setState({ snapshot: snap });
     vi.mocked(tauriApi.fetchCommitMessage).mockRejectedValue(
-      Object.assign(new Error("boom"), { code: "git_command_failed" })
+      Object.assign(new Error("boom"), { code: "git_command_failed" }),
     );
     render(<ChangesSection />);
     fireEvent.click(screen.getByLabelText("追加到最新提交 (Amend)"));
 
     await waitFor(() =>
-      expect(
-        (screen.getByTestId("commit-message") as HTMLTextAreaElement).value
-      ).toBe("feat: initial bot page")
+      expect((screen.getByTestId("commit-message") as HTMLTextAreaElement).value).toBe(
+        "feat: initial bot page",
+      ),
     );
   });
 
   it("stages every file that still has unstaged changes in one operation", async () => {
     useJustGitStore.setState({
       snapshot: makeSnapshot([
-        { path: "src/a.ts", indexStatus: ".", worktreeStatus: "M", untracked: false, unmerged: false },
+        {
+          path: "src/a.ts",
+          indexStatus: ".",
+          worktreeStatus: "M",
+          untracked: false,
+          unmerged: false,
+        },
         // partly staged: its remaining worktree change counts as unstaged
-        { path: "src/b.ts", indexStatus: "M", worktreeStatus: "M", untracked: false, unmerged: false },
-        { path: "src/c.ts", indexStatus: "M", worktreeStatus: ".", untracked: false, unmerged: false },
-        { path: "notes.txt", indexStatus: "?", worktreeStatus: "?", untracked: true, unmerged: false },
+        {
+          path: "src/b.ts",
+          indexStatus: "M",
+          worktreeStatus: "M",
+          untracked: false,
+          unmerged: false,
+        },
+        {
+          path: "src/c.ts",
+          indexStatus: "M",
+          worktreeStatus: ".",
+          untracked: false,
+          unmerged: false,
+        },
+        {
+          path: "notes.txt",
+          indexStatus: "?",
+          worktreeStatus: "?",
+          untracked: true,
+          unmerged: false,
+        },
       ]),
     });
     render(<ChangesSection />);
@@ -400,14 +413,11 @@ describe("ChangesSection", () => {
     fireEvent.click(screen.getByLabelText("全部暂存"));
 
     await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
-    expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
-      "/repo",
-      [
-        expect.objectContaining({
-          kind: { type: "stage", files: ["src/a.ts", "src/b.ts", "notes.txt"] },
-        }),
-      ]
-    );
+    expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+      expect.objectContaining({
+        kind: { type: "stage", files: ["src/a.ts", "src/b.ts", "notes.txt"] },
+      }),
+    ]);
   });
 
   it("unstages every staged file in one operation", async () => {
@@ -416,10 +426,9 @@ describe("ChangesSection", () => {
     fireEvent.click(screen.getByLabelText("全部取消暂存"));
 
     await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
-    expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
-      "/repo",
-      [expect.objectContaining({ kind: { type: "unstage", files: ["src/b.ts"] } })]
-    );
+    expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+      expect.objectContaining({ kind: { type: "unstage", files: ["src/b.ts"] } }),
+    ]);
   });
 
   it("asks for confirmation before discarding every change", async () => {
@@ -437,20 +446,23 @@ describe("ChangesSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "放弃更改" }));
 
     await waitFor(() => expect(tauriApi.applyPlan).toHaveBeenCalled());
-    expect(tauriApi.simulatePlan).toHaveBeenCalledWith(
-      "/repo",
-      [
-        expect.objectContaining({
-          kind: { type: "discard", files: ["src/a.ts", "src/b.ts"] },
-        }),
-      ]
-    );
+    expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+      expect.objectContaining({
+        kind: { type: "discard", files: ["src/a.ts", "src/b.ts"] },
+      }),
+    ]);
   });
 
   it("disables a bulk action that has nothing to act on", () => {
     useJustGitStore.setState({
       snapshot: makeSnapshot([
-        { path: "src/b.ts", indexStatus: "M", worktreeStatus: ".", untracked: false, unmerged: false },
+        {
+          path: "src/b.ts",
+          indexStatus: "M",
+          worktreeStatus: ".",
+          untracked: false,
+          unmerged: false,
+        },
       ]),
     });
     render(<ChangesSection />);
@@ -463,7 +475,13 @@ describe("ChangesSection", () => {
   it("leaves conflicted files to the conflict resolver", () => {
     useJustGitStore.setState({
       snapshot: makeSnapshot([
-        { path: "src/c.ts", indexStatus: "U", worktreeStatus: "U", untracked: false, unmerged: true },
+        {
+          path: "src/c.ts",
+          indexStatus: "U",
+          worktreeStatus: "U",
+          untracked: false,
+          unmerged: true,
+        },
       ]),
     });
     render(<ChangesSection />);

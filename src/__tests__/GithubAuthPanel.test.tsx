@@ -155,7 +155,7 @@ describe("GithubAuthPanel", () => {
       () =>
         new Promise<AuthStatus>((resolve) => {
           resolveLogin = resolve;
-        })
+        }),
     );
     vi.mocked(ghApi.ghAuthCancel).mockResolvedValue(undefined);
     render(<GithubAuthPanel />);
@@ -183,13 +183,9 @@ describe("GithubAuthPanel", () => {
     vi.mocked(ghApi.ghAuthLogout).mockResolvedValue({ hosts: [] });
     render(<GithubAuthPanel />);
     fireEvent.click(await screen.findByRole("button", { name: "登出" }));
-    expect(screen.getByTestId("gh-logout-confirm")).toHaveTextContent(
-      "不会在 GitHub 上吊销"
-    );
+    expect(screen.getByTestId("gh-logout-confirm")).toHaveTextContent("不会在 GitHub 上吊销");
     fireEvent.click(screen.getByRole("button", { name: "确认" }));
-    await waitFor(() =>
-      expect(ghApi.ghAuthLogout).toHaveBeenCalledWith("github.com", "encyc")
-    );
+    await waitFor(() => expect(ghApi.ghAuthLogout).toHaveBeenCalledWith("github.com", "encyc"));
   });
 });
 

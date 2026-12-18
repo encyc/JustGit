@@ -1,22 +1,13 @@
 import { useEffect, useState } from "react";
 import { Clock, Copy, GitBranch } from "lucide-react";
-import {
-  compareRefs,
-  fetchCompareFileDiff,
-  fetchFileHistory,
-  fetchReflog,
-} from "../api/tauri";
+import { compareRefs, fetchCompareFileDiff, fetchFileHistory, fetchReflog } from "../api/tauri";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
 import { parseUnifiedDiff } from "../utils/diff";
 import { DiffContent } from "./DiffContent";
 import { statusColor } from "./ChangesSection";
 import { copyText } from "../utils/clipboard";
-import {
-  ContextMenuHost,
-  useContextMenu,
-  type ContextMenuItem,
-} from "./ContextMenu";
+import { ContextMenuHost, useContextMenu, type ContextMenuItem } from "./ContextMenu";
 import type { CommitNode, CompareResult } from "../types/git";
 
 interface ModalProps {
@@ -60,11 +51,7 @@ function ModalShell({
 const shortDate = (iso: string) => (iso || "").slice(0, 10);
 
 /** One file's per-commit history; a row opens that commit's view of it. */
-export function FileHistoryModal({
-  isOpen,
-  onClose,
-  path,
-}: ModalProps & { path: string | null }) {
+export function FileHistoryModal({ isOpen, onClose, path }: ModalProps & { path: string | null }) {
   const { repoPath, selectFile } = useJustGitStore();
   const { t, errorText } = useI18n();
   const [commits, setCommits] = useState<CommitNode[] | null>(null);
@@ -114,18 +101,14 @@ export function FileHistoryModal({
             title={t("history.openDiff")}
             className="w-full px-3 py-2 flex items-center gap-2 text-left text-[12px] hover:bg-elevated cursor-pointer"
           >
-            <span className="font-mono text-[11px] text-ink-dim shrink-0">
-              {c.shortHash}
-            </span>
+            <span className="font-mono text-[11px] text-ink-dim shrink-0">{c.shortHash}</span>
             <span className="truncate flex-1 text-ink">{c.message}</span>
             {c.refs.length > 0 && (
               <span className="text-[10px] text-wip truncate shrink-0 max-w-[140px]">
                 {c.refs.join(" ")}
               </span>
             )}
-            <span className="text-[10px] text-ink-dim shrink-0">
-              {shortDate(c.date)}
-            </span>
+            <span className="text-[10px] text-ink-dim shrink-0">{shortDate(c.date)}</span>
           </button>
         ))}
       </div>
@@ -186,10 +169,7 @@ export function CompareModal({
 
   if (!isOpen) return null;
 
-  const empty =
-    result !== null &&
-    result.commits.length === 0 &&
-    result.files.length === 0;
+  const empty = result !== null && result.commits.length === 0 && result.files.length === 0;
 
   return (
     <ModalShell
@@ -198,44 +178,29 @@ export function CompareModal({
       widthClass="max-w-3xl"
     >
       {error && <div className="text-xs text-danger px-1">{error}</div>}
-      {!result && !error && (
-        <div className="text-xs text-ink-dim px-1">{t("compare.loading")}</div>
-      )}
+      {!result && !error && <div className="text-xs text-ink-dim px-1">{t("compare.loading")}</div>}
       {result && (
         <>
           <p className="text-[11px] text-ink-dim px-1">
             {t("compare.commits", { count: result.commits.length, head: head ?? "" })}
           </p>
-          {empty && (
-            <div className="text-xs text-ink-dim px-1">{t("compare.empty")}</div>
-          )}
+          {empty && <div className="text-xs text-ink-dim px-1">{t("compare.empty")}</div>}
           <div className="overflow-y-auto min-h-0 border border-subtle rounded-md divide-y divide-subtle/60">
             {result.commits.map((c) => (
-              <div
-                key={c.hash}
-                className="px-3 py-1.5 flex items-center gap-2 text-[12px]"
-              >
-                <span className="font-mono text-[11px] text-ink-dim shrink-0">
-                  {c.shortHash}
-                </span>
+              <div key={c.hash} className="px-3 py-1.5 flex items-center gap-2 text-[12px]">
+                <span className="font-mono text-[11px] text-ink-dim shrink-0">{c.shortHash}</span>
                 <span className="truncate flex-1 text-ink">{c.message}</span>
-                <span className="text-[10px] text-ink-dim shrink-0">
-                  {c.author}
-                </span>
+                <span className="text-[10px] text-ink-dim shrink-0">{c.author}</span>
               </div>
             ))}
           </div>
           {result.files.length > 0 && (
             <>
-              <p className="text-[11px] text-ink-dim px-1">
-                {t("compare.files")}
-              </p>
+              <p className="text-[11px] text-ink-dim px-1">{t("compare.files")}</p>
               <div className="overflow-y-auto min-h-0 border border-subtle rounded-md divide-y divide-subtle/60">
                 {result.files.map((f) => {
                   const expanded = expandedPath === f.path;
-                  const parsed = expanded
-                    ? parseUnifiedDiff(diffCache[f.path] ?? "")
-                    : null;
+                  const parsed = expanded ? parseUnifiedDiff(diffCache[f.path] ?? "") : null;
                   return (
                     <div key={f.path}>
                       <button
@@ -286,15 +251,9 @@ export function ReflogModal({
 }) {
   const { repoPath } = useJustGitStore();
   const { t, errorText } = useI18n();
-  const [entries, setEntries] = useState<Awaited<
-    ReturnType<typeof fetchReflog>
-  > | null>(null);
+  const [entries, setEntries] = useState<Awaited<ReturnType<typeof fetchReflog>> | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const {
-    menu: contextMenu,
-    open: openContextMenu,
-    close: closeContextMenu,
-  } = useContextMenu();
+  const { menu: contextMenu, open: openContextMenu, close: closeContextMenu } = useContextMenu();
 
   useEffect(() => {
     if (!isOpen || !repoPath) return;
@@ -317,15 +276,9 @@ export function ReflogModal({
   if (!isOpen) return null;
 
   return (
-    <ModalShell
-      title={t("reflog.title")}
-      onClose={onClose}
-      widthClass="max-w-3xl"
-    >
+    <ModalShell title={t("reflog.title")} onClose={onClose} widthClass="max-w-3xl">
       {error && <div className="text-xs text-danger px-1">{error}</div>}
-      {!entries && !error && (
-        <div className="text-xs text-ink-dim px-1">{t("reflog.loading")}</div>
-      )}
+      {!entries && !error && <div className="text-xs text-ink-dim px-1">{t("reflog.loading")}</div>}
       {entries !== null && entries.length === 0 && (
         <div className="text-xs text-ink-dim px-1">{t("reflog.empty")}</div>
       )}

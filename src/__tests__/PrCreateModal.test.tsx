@@ -106,15 +106,9 @@ beforeEach(() => {
 
 describe("PrCreateModal", () => {
   it("prefills from local commits and disables submit until the branch is pushed", async () => {
-    vi.mocked(prApi.prPrefill).mockResolvedValue(
-      prPrefill({ headPushed: false })
-    );
-    render(
-      <PrCreateModal worktreePath="/repo" branch="feat/login" onClose={() => {}} />
-    );
-    expect(
-      await screen.findByDisplayValue("feat: add login")
-    ).toBeInTheDocument();
+    vi.mocked(prApi.prPrefill).mockResolvedValue(prPrefill({ headPushed: false }));
+    render(<PrCreateModal worktreePath="/repo" branch="feat/login" onClose={() => {}} />);
+    expect(await screen.findByDisplayValue("feat: add login")).toBeInTheDocument();
     expect(screen.getByDisplayValue("- feat: add login")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "创建 PR" })).toBeDisabled();
     expect(screen.getByText(/先 push/)).toBeInTheDocument();
@@ -124,9 +118,7 @@ describe("PrCreateModal", () => {
     vi.mocked(prApi.prPrefill).mockResolvedValue(prPrefill());
     vi.mocked(prApi.prCreate).mockResolvedValue(prSummary({ number: 12 }));
     const onClose = vi.fn();
-    render(
-      <PrCreateModal worktreePath="/repo" branch="feat/login" onClose={onClose} />
-    );
+    render(<PrCreateModal worktreePath="/repo" branch="feat/login" onClose={onClose} />);
     fireEvent.click(await screen.findByRole("button", { name: "创建 PR" }));
     await waitFor(() =>
       expect(prApi.prCreate).toHaveBeenCalledWith("/repo", {
@@ -135,11 +127,9 @@ describe("PrCreateModal", () => {
         title: "feat: add login",
         body: "- feat: add login",
         draft: false,
-      })
+      }),
     );
-    await waitFor(() =>
-      expect(usePrStore.getState().activePrTab).toBe(12)
-    );
+    await waitFor(() => expect(usePrStore.getState().activePrTab).toBe(12));
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -149,12 +139,10 @@ describe("PrCreateModal", () => {
       code: "gh_command_failed",
       detail: "Head ref must be a branch",
     });
-    render(
-      <PrCreateModal worktreePath="/repo" branch="feat/login" onClose={() => {}} />
-    );
+    render(<PrCreateModal worktreePath="/repo" branch="feat/login" onClose={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: "创建 PR" }));
     expect(await screen.findByTestId("pr-create-error")).toHaveTextContent(
-      "Head ref must be a branch"
+      "Head ref must be a branch",
     );
     expect(screen.getByDisplayValue("feat: add login")).toBeInTheDocument();
   });
@@ -174,18 +162,12 @@ describe("PrCreateModal prefill failures", () => {
       code: "gh_command_failed",
       detail: "prefill boom",
     });
-    render(
-      <PrCreateModal worktreePath="/repo" branch="feat/login" onClose={() => {}} />
-    );
-    expect(await screen.findByTestId("pr-create-error")).toHaveTextContent(
-      "prefill boom"
-    );
+    render(<PrCreateModal worktreePath="/repo" branch="feat/login" onClose={() => {}} />);
+    expect(await screen.findByTestId("pr-create-error")).toHaveTextContent("prefill boom");
     expect(screen.getByRole("button", { name: "创建 PR" })).toBeDisabled();
     vi.mocked(prApi.prPrefill).mockResolvedValueOnce(prPrefill());
     fireEvent.click(screen.getByTestId("pr-prefill-retry"));
-    await waitFor(() =>
-      expect(screen.getByDisplayValue("feat: add login")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByDisplayValue("feat: add login")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "创建 PR" })).toBeEnabled();
   });
 });

@@ -16,7 +16,6 @@ beforeEach(() => {
   useJustGitStore.setState({
     repoPath: "/repo",
     activeWorktreePath: "/repo",
-    planQueue: [],
     settings: DEFAULT_SETTINGS,
   });
 });
@@ -51,7 +50,7 @@ describe("RemoteManageModal", () => {
             url: "git@host:x.git",
           },
         }),
-      ])
+      ]),
     );
   });
 
@@ -83,7 +82,7 @@ describe("RemoteManageModal", () => {
             url: "https://example.com/x.git",
           },
         }),
-      ])
+      ]),
     );
   });
 
@@ -107,7 +106,7 @@ describe("RemoteManageModal", () => {
         expect.objectContaining({
           kind: { type: "remoteDelete", name: "origin" },
         }),
-      ])
+      ]),
     );
   });
 });
