@@ -119,16 +119,16 @@ export function TopContextBar({
         kind:
           type === "pull"
             ? {
-                type: "pull",
-                remote: defaultRemote,
-                mode: settings.global.pullMode,
-              }
+              type: "pull",
+              remote: defaultRemote,
+              mode: settings.global.pullMode,
+            }
             : {
-                type: "push",
-                remote: defaultRemote,
-                branch: branch ?? "",
-                setUpstream: settings.global.pushSetUpstream,
-              },
+              type: "push",
+              remote: defaultRemote,
+              branch: branch ?? "",
+              setUpstream: settings.global.pushSetUpstream,
+            },
       });
     } finally {
       setSyncingOp(null);
@@ -267,11 +267,10 @@ export function TopContextBar({
               setOpenPanel((cur) => (cur === "remote" ? null : "remote"))
             }
             title={t("sidebar.remoteStash")}
-            className={`${actionBtn} ${
-              openPanel === "remote"
-                ? "bg-elevated border-strong text-ink"
-                : "bg-elevated/60 border-subtle text-ink hover:bg-elevated hover:border-strong"
-            }`}
+            className={`${actionBtn} ${openPanel === "remote"
+              ? "bg-elevated border-strong text-ink"
+              : "bg-elevated/60 border-subtle text-ink hover:bg-elevated hover:border-strong"
+              }`}
           >
             <Cloud className="w-4 h-4 text-lane-5" />
             {stashCount > 0 && (
@@ -327,13 +326,12 @@ export function TopContextBar({
             aria-expanded={openPanel === "pr"}
             onClick={() => setOpenPanel((cur) => (cur === "pr" ? null : "pr"))}
             title={t("sidebar.prs")}
-            className={`${actionBtn} ${
-              openPanel === "pr"
-                ? "bg-elevated border-strong text-ink"
-                : hasBranchPr
-                  ? "bg-accent/18 border-accent/45 text-ink hover:bg-accent/28"
-                  : "bg-elevated/60 border-subtle text-ink hover:bg-elevated hover:border-strong"
-            }`}
+            className={`${actionBtn} ${openPanel === "pr"
+              ? "bg-elevated border-strong text-ink"
+              : hasBranchPr
+                ? "bg-accent/18 border-accent/45 text-ink hover:bg-accent/28"
+                : "bg-elevated/60 border-subtle text-ink hover:bg-elevated hover:border-strong"
+              }`}
           >
             <GitPullRequest className="w-4 h-4 text-lane-0" />
             <span>PR</span>
@@ -392,11 +390,10 @@ export function TopContextBar({
           onClick={() => setTerminalOpen(!terminalOpen)}
           aria-pressed={terminalOpen}
           title={t("top.terminal")}
-          className={`${actionBtn} ${
-            terminalOpen
-              ? "bg-elevated border-strong text-ink"
-              : "bg-elevated/60 border-subtle text-ink hover:bg-elevated hover:border-strong"
-          }`}
+          className={`${actionBtn} ${terminalOpen
+            ? "bg-elevated border-strong text-ink"
+            : "bg-elevated/60 border-subtle text-ink hover:bg-elevated hover:border-strong"
+            }`}
         >
           <Terminal className="w-4 h-4 text-accent" />
           <span>{t("top.terminal")}</span>

@@ -178,7 +178,7 @@ export function RemoteStashPanel({
                 onClick={() =>
                   void run({ type: "fetch", remote, prune, tags: fetchTags })
                 }
-                className={btn}
+                className={`${btn} flex-1 justify-center`}
               >
                 {busyOp === "fetch" ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
@@ -196,7 +196,7 @@ export function RemoteStashPanel({
                 onClick={() =>
                   void run({ type: "fetch", remote: null, prune, tags: fetchTags })
                 }
-                className={`${btn} shrink-0`}
+                className={`${btn} flex-1 justify-center`}
               >
                 {busyOp === "fetch" ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
@@ -205,6 +205,31 @@ export function RemoteStashPanel({
                 )}
                 {t("remote.fetchAllShort")}
               </button>
+              <button
+                type="button"
+                disabled={!canSync || !currentBranch || busyOp !== null}
+                aria-busy={busyOp === "push"}
+                title={t("sidebar.pushTitle")}
+                onClick={() =>
+                  currentBranch &&
+                  void run({
+                    type: "push",
+                    remote,
+                    branch: currentBranch,
+                    setUpstream: settings.global.pushSetUpstream,
+                  })
+                }
+                className={`${btn} flex-1 justify-center`}
+              >
+                {busyOp === "push" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5" />
+                )}
+                {t("sidebar.push")}
+              </button>
+            </div>
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 disabled={!canSync || busyOp !== null}
@@ -226,7 +251,7 @@ export function RemoteStashPanel({
                 title={t("settings.git.pullModeHint")}
                 data-testid="pull-mode-select"
                 aria-label={t("settings.git.pullMode")}
-                className="h-[22px] rounded-[2px] bg-canvas border border-subtle px-1 text-[11px] text-ink outline-none focus:border-lane-0 cursor-pointer shrink-0"
+                className="flex-1 min-w-0 h-[28px] rounded-[6px] bg-canvas border border-subtle px-1 text-[11px] text-ink outline-none focus:border-lane-0 cursor-pointer"
               >
                 {(["merge", "ffOnly", "rebase"] as const).map((m) => (
                   <option key={m} value={m}>
@@ -234,29 +259,6 @@ export function RemoteStashPanel({
                   </option>
                 ))}
               </select>
-              <button
-                type="button"
-                disabled={!canSync || !currentBranch || busyOp !== null}
-                aria-busy={busyOp === "push"}
-                title={t("sidebar.pushTitle")}
-                onClick={() =>
-                  currentBranch &&
-                  void run({
-                    type: "push",
-                    remote,
-                    branch: currentBranch,
-                    setUpstream: settings.global.pushSetUpstream,
-                  })
-                }
-                className={btn}
-              >
-                {busyOp === "push" ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
-                ) : (
-                  <Upload className="w-3.5 h-3.5" />
-                )}
-                {t("sidebar.push")}
-              </button>
             </div>
           </>
         )}

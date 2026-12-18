@@ -130,11 +130,10 @@ export function BranchPopover({
         aria-expanded={open}
         title={currentBranch ?? t("sidebar.detached")}
         onClick={() => setOpen((v) => !v)}
-        className={`h-[30px] max-w-[220px] px-2.5 rounded-[7px] flex items-center gap-1.5 text-[12.5px] font-medium transition cursor-pointer border ${
-          open
+        className={`h-[30px] max-w-[220px] px-2.5 rounded-[7px] flex items-center gap-1.5 text-[12.5px] font-medium transition cursor-pointer border ${open
             ? "bg-elevated border-strong text-ink"
             : "bg-elevated/75 border-subtle text-ink hover:bg-elevated hover:border-strong"
-        }`}
+          }`}
       >
         <GitBranch className="w-3.5 h-3.5 shrink-0 text-accent" />
         <span className="truncate font-mono text-[12px]">
@@ -375,23 +374,21 @@ export function BranchPopover({
                       ? t("sidebar.focusActiveTitle", { branch: b.name })
                       : t("sidebar.focusTitle")
                   }
-                  className={`group h-[32px] px-2.5 flex items-center justify-between gap-2 rounded-[7px] text-[12px] cursor-pointer border transition ${
-                    focused
+                  className={`group h-[32px] px-2.5 flex items-center justify-between gap-2 rounded-[7px] text-[12px] cursor-pointer border transition ${focused
                       ? "bg-[var(--sel-bg)] border-[var(--sel-border)] text-[var(--sel-fg)]"
                       : isCurrent
                         ? "bg-canvas/85 border-subtle text-ink"
                         : "border-transparent text-ink-muted hover:bg-canvas/75 hover:text-ink"
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        isCurrent
+                      className={`w-2 h-2 rounded-full shrink-0 ${isCurrent
                           ? "bg-lane-0"
                           : focused
                             ? "bg-accent"
                             : "border border-ink-dim/70 bg-transparent"
-                      }`}
+                        }`}
                     />
                     <span className="truncate font-mono text-[12px]">
                       {b.name}
