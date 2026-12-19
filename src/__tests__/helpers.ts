@@ -31,6 +31,7 @@ export function executionSnapshot(overrides: Partial<ExecutionSnapshot> = {}): E
     totalSteps: 1,
     conflictedFiles: [],
     warnings: [],
+    canUndo: false,
     ...overrides,
   };
 }

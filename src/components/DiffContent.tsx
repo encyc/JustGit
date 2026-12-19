@@ -10,6 +10,8 @@ export interface DiffContentProps {
   renderAfterLine?: (line: DiffLine, side: "left" | "right") => ReactNode;
   /** Optional per-line action rendered in the row's left gutter, revealed on hover. */
   renderLineAction?: (line: DiffLine, side: "left" | "right") => ReactNode;
+  /** Optional line attribution (author/commit) rendered in a dedicated left gutter. */
+  renderBlame?: (line: DiffLine | null) => ReactNode;
   /** Optional action bar rendered immediately above each contiguous change block. */
   renderChangeActions?: (changeIndex: number) => ReactNode;
   /** highlight.js language of the file, or null to render plain text. */
@@ -63,6 +65,7 @@ export function DiffContent({
   renderAfterLine,
   renderChangeActions,
   renderLineAction,
+  renderBlame,
   language = null,
 }: DiffContentProps) {
   const { t } = useI18n();
@@ -111,6 +114,11 @@ export function DiffContent({
                       {renderLineAction && (
                         <span className="w-[16px] h-[20px] shrink-0 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                           {renderLineAction(line, "right")}
+                        </span>
+                      )}
+                      {renderBlame && (
+                        <span className="w-[138px] shrink-0 self-stretch pr-2 flex items-center min-w-0 select-none">
+                          {renderBlame(line)}
                         </span>
                       )}
                       <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
@@ -191,42 +199,49 @@ export function DiffContent({
                     data-source-line={row.right?.newLine ?? row.left?.newLine ?? undefined}
                     className="group flex items-stretch border-b border-subtle/20"
                   >
-                    {[row.left, row.right].map((cell, side) => (
-                      <div
-                        key={side}
-                        className={`flex items-start w-1/2 min-w-0 ${
-                          side === 1 ? "border-l border-subtle/60" : ""
-                        } ${cell ? lineClass(cell.type) : "bg-surface/30"}`}
-                      >
-                        {cell ? (
-                          <>
-                            {renderLineAction && (
-                              <span className="w-[16px] h-[20px] shrink-0 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                                {renderLineAction(cell, side === 1 ? "right" : "left")}
+                    {renderBlame && (
+                      <span className="w-[138px] shrink-0 self-stretch px-2 flex items-center min-w-0 select-none">
+                        {renderBlame(row.right ?? row.left)}
+                      </span>
+                    )}
+                    <div className="flex flex-1 min-w-0">
+                      {[row.left, row.right].map((cell, side) => (
+                        <div
+                          key={side}
+                          className={`flex items-start w-1/2 min-w-0 ${
+                            side === 1 ? "border-l border-subtle/60" : ""
+                          } ${cell ? lineClass(cell.type) : "bg-surface/30"}`}
+                        >
+                          {cell ? (
+                            <>
+                              {renderLineAction && (
+                                <span className="w-[16px] h-[20px] shrink-0 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                  {renderLineAction(cell, side === 1 ? "right" : "left")}
+                                </span>
+                              )}
+                              <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
+                                {cell.type === "add" ? (cell.newLine ?? "") : (cell.oldLine ?? "")}
                               </span>
-                            )}
-                            <span className="w-[38px] shrink-0 pr-2 text-right text-ink-dim select-none">
-                              {cell.type === "add" ? (cell.newLine ?? "") : (cell.oldLine ?? "")}
-                            </span>
-                            <span className="w-[18px] shrink-0 text-center select-none text-ink-dim">
-                              {marker(cell.type)}
-                            </span>
-                            {cell.type === "meta" ? (
-                              <span className="flex-1 whitespace-pre-wrap break-all pr-3">
-                                {t("diff.noNewline")}
+                              <span className="w-[18px] shrink-0 text-center select-none text-ink-dim">
+                                {marker(cell.type)}
                               </span>
-                            ) : (
-                              <span
-                                className="flex-1 whitespace-pre-wrap break-all pr-3"
-                                {...codeProps(cell.content, highlights?.get(cell.content))}
-                              />
-                            )}
-                          </>
-                        ) : (
-                          <span className="px-2 text-ink-dim/50 select-none"> </span>
-                        )}
-                      </div>
-                    ))}
+                              {cell.type === "meta" ? (
+                                <span className="flex-1 whitespace-pre-wrap break-all pr-3">
+                                  {t("diff.noNewline")}
+                                </span>
+                              ) : (
+                                <span
+                                  className="flex-1 whitespace-pre-wrap break-all pr-3"
+                                  {...codeProps(cell.content, highlights?.get(cell.content))}
+                                />
+                              )}
+                            </>
+                          ) : (
+                            <span className="px-2 text-ink-dim/50 select-none"> </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                   {row.left && renderAfterLine?.(row.left, "left")}
                   {row.right && renderAfterLine?.(row.right, "right")}

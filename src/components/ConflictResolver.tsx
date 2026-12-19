@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -12,20 +11,21 @@ import {
   RotateCcw,
   XCircle,
 } from "lucide-react";
-import { getConflicts, getConflictStages, resolveConflictFile } from "../api/tauri";
-import type { ConflictFileSummary, ConflictStages } from "../types/git";
-import { useJustGitStore } from "../store/useJustGitStore";
+import { useEffect, useMemo, useState } from "react";
+import { getConflictStages, getConflicts, resolveConflictFile } from "../api/tauri";
 import { useI18n } from "../i18n/useI18n";
-import { ResizableRail, usePaneWidth } from "./ResizableRail";
-import { highlightToHtml, languageForPath } from "../utils/highlight";
+import { useJustGitStore } from "../store/useJustGitStore";
+import type { ConflictFileSummary, ConflictStages } from "../types/git";
 import {
   buildMergedText,
-  parseConflictSegments,
-  resolveHunkLines,
   type ConflictHunk,
   type HunkChoice,
   type HunkResolution,
+  parseConflictSegments,
+  resolveHunkLines,
 } from "../utils/conflicts";
+import { highlightToHtml, languageForPath } from "../utils/highlight";
+import { ResizableRail, usePaneWidth } from "./ResizableRail";
 
 type ViewMode = "hunks" | "compare" | "editor";
 
@@ -99,6 +99,8 @@ export function ConflictResolver() {
   const [viewMode, setViewMode] = useState<ViewMode>("hunks");
   const [showBase, setShowBase] = useState(false);
   const [resultText, setResultText] = useState("");
+  const [manualResultDirty, setManualResultDirty] = useState(false);
+  const [resultTouched, setResultTouched] = useState(false);
   const [hunkResolutions, setHunkResolutions] = useState<Record<number, HunkResolution>>({});
   const [editingHunkId, setEditingHunkId] = useState<number | null>(null);
   const [expandedContexts, setExpandedContexts] = useState<Record<number, boolean>>({});
@@ -133,6 +135,8 @@ export function ConflictResolver() {
     if (!worktreePath || !selectedFile) {
       setStages(null);
       setResultText("");
+      setManualResultDirty(false);
+      setResultTouched(false);
       setHunkResolutions({});
       setEditingHunkId(null);
       setExpandedContexts({});
@@ -141,6 +145,8 @@ export function ConflictResolver() {
     void getConflictStages(worktreePath, selectedFile).then((st) => {
       setStages(st);
       setResultText(st.working ?? st.current ?? st.incoming ?? "");
+      setManualResultDirty(false);
+      setResultTouched(false);
       setHunkResolutions({});
       setEditingHunkId(null);
       setExpandedContexts({});
@@ -158,16 +164,19 @@ export function ConflictResolver() {
   );
 
   const applyHunkChoice = (hunk: ConflictHunk, choice: HunkChoice, customText?: string) => {
+    if (manualResultDirty) return;
     const next: Record<number, HunkResolution> = {
       ...hunkResolutions,
       [hunk.id]: { choice, customText },
     };
     setHunkResolutions(next);
     setResultText(buildMergedText(segments, next));
+    setResultTouched(true);
     if (choice !== "custom") setEditingHunkId(null);
   };
 
   const resetHunkChoice = (hunkId: number) => {
+    if (manualResultDirty) return;
     const next = { ...hunkResolutions };
     delete next[hunkId];
     setHunkResolutions(next);
@@ -176,7 +185,8 @@ export function ConflictResolver() {
   };
 
   const acceptWholeFile = (choice: "current" | "incoming" | "both") => {
-    if (!stages) return;
+    if (!stages || manualResultDirty) return;
+    setResultTouched(true);
     if (conflictHunks.length > 0) {
       const next: Record<number, HunkResolution> = {};
       for (const h of conflictHunks) {
@@ -191,6 +201,14 @@ export function ConflictResolver() {
     } else {
       setResultText(`${stages.current ?? ""}\n${stages.incoming ?? ""}`.trim());
     }
+  };
+
+  const rebuildResultFromHunks = () => {
+    setManualResultDirty(false);
+    setResultTouched(false);
+    setHunkResolutions({});
+    setEditingHunkId(null);
+    setResultText(buildMergedText(segments, {}));
   };
 
   const handleMarkResolved = async () => {
@@ -252,6 +270,19 @@ export function ConflictResolver() {
   };
 
   const allResolved = files.length === 0;
+  const resolvedHunkCount = conflictHunks.filter(
+    (hunk) => hunkResolutions[hunk.id] !== undefined,
+  ).length;
+  const resultReady =
+    manualResultDirty ||
+    (conflictHunks.length === 0 ? resultTouched : resolvedHunkCount === conflictHunks.length);
+  const guideStep = allResolved ? "continue" : resultReady ? "resolve" : "choose";
+  const guideSteps = [
+    { id: "choose", label: t("conflict.guide.choose") },
+    { id: "resolve", label: t("conflict.guide.resolve") },
+    { id: "continue", label: t("conflict.guide.continue") },
+  ] as const;
+  const activeGuideIndex = guideSteps.findIndex((step) => step.id === guideStep);
   const cherryPickProgress = execution?.cherryPickProgress ?? null;
   const cherryPickDone = cherryPickProgress
     ? cherryPickProgress.filter(
@@ -554,22 +585,25 @@ export function ConflictResolver() {
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
+                    disabled={manualResultDirty}
                     onClick={() => acceptWholeFile("current")}
-                    className="h-[28px] px-2.5 rounded-[6px] bg-lane-0/12 hover:bg-lane-0/22 border border-lane-0/35 text-lane-0 text-[11.5px] font-medium transition cursor-pointer"
+                    className="h-[28px] px-2.5 rounded-[6px] bg-lane-0/12 hover:bg-lane-0/22 border border-lane-0/35 text-lane-0 text-[11.5px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {t("conflict.acceptCurrent")}
                   </button>
                   <button
                     type="button"
+                    disabled={manualResultDirty}
                     onClick={() => acceptWholeFile("incoming")}
-                    className="h-[28px] px-2.5 rounded-[6px] bg-lane-1/12 hover:bg-lane-1/22 border border-lane-1/35 text-lane-1 text-[11.5px] font-medium transition cursor-pointer"
+                    className="h-[28px] px-2.5 rounded-[6px] bg-lane-1/12 hover:bg-lane-1/22 border border-lane-1/35 text-lane-1 text-[11.5px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {t("conflict.acceptIncoming")}
                   </button>
                   <button
                     type="button"
+                    disabled={manualResultDirty}
                     onClick={() => acceptWholeFile("both")}
-                    className="h-[28px] px-2.5 rounded-[6px] bg-elevated hover:bg-elevated/80 border border-subtle hover:border-strong text-ink text-[11.5px] font-medium transition cursor-pointer"
+                    className="h-[28px] px-2.5 rounded-[6px] bg-elevated hover:bg-elevated/80 border border-subtle hover:border-strong text-ink text-[11.5px] font-medium transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {t("conflict.acceptBoth")}
                   </button>
@@ -598,6 +632,76 @@ export function ConflictResolver() {
                   </button>
                 </div>
               </div>
+
+              {!allResolved && (
+                <div
+                  data-testid="conflict-guide"
+                  data-step={guideStep}
+                  role="note"
+                  aria-label={t("conflict.guide.label")}
+                  className="px-4 py-2 border-b border-subtle bg-elevated/25 shrink-0"
+                >
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {guideSteps.map((step, index) => {
+                      const active = step.id === guideStep;
+                      const done = index < activeGuideIndex;
+                      return (
+                        <div key={step.id} className="flex items-center gap-1.5">
+                          {index > 0 && (
+                            <span className="text-[10px] text-ink-dim" aria-hidden="true">
+                              →
+                            </span>
+                          )}
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-[11px] ${
+                              active
+                                ? "text-accent font-semibold"
+                                : done
+                                  ? "text-lane-2"
+                                  : "text-ink-dim"
+                            }`}
+                          >
+                            <span
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center text-[9.5px] tabular-nums ${
+                                active
+                                  ? "border-accent/60 bg-accent/15 text-accent"
+                                  : done
+                                    ? "border-lane-2/40 bg-lane-2/10 text-lane-2"
+                                    : "border-subtle text-ink-dim"
+                              }`}
+                            >
+                              {done ? <Check className="w-2.5 h-2.5" /> : index + 1}
+                            </span>
+                            {step.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1 text-[11px] text-ink-muted leading-relaxed">
+                    {t(`conflict.guide.${guideStep}Hint`)}
+                  </p>
+                </div>
+              )}
+
+              {manualResultDirty && (
+                <div
+                  data-testid="manual-result-banner"
+                  className="mx-4 mt-2 px-3 py-2 rounded-[8px] border border-wip/35 bg-wip/10 text-wip text-[11.5px] flex flex-wrap items-center gap-2 shrink-0"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="flex-1 min-w-[180px] leading-relaxed">
+                    {t("conflict.manualResultBanner")}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={rebuildResultFromHunks}
+                    className="h-6 px-2 rounded-[6px] border border-wip/40 bg-canvas hover:bg-elevated text-[11px] font-medium text-ink cursor-pointer shrink-0"
+                  >
+                    {t("conflict.useHunksInstead")}
+                  </button>
+                </div>
+              )}
 
               {/* View 1: Focused per-hunk conflict resolver (default) */}
               {viewMode === "hunks" && (
@@ -717,8 +821,9 @@ export function ConflictResolver() {
                             <div className="flex items-center gap-1.5">
                               <button
                                 type="button"
+                                disabled={manualResultDirty}
                                 onClick={() => applyHunkChoice(hunk, "current")}
-                                className={`h-[26px] px-2.5 rounded-[6px] text-[11.5px] font-medium border transition cursor-pointer ${
+                                className={`h-[26px] px-2.5 rounded-[6px] text-[11.5px] font-medium border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                                   res?.choice === "current"
                                     ? "bg-lane-0 text-white border-transparent"
                                     : "bg-canvas hover:bg-lane-0/15 text-lane-0 border-lane-0/35"
@@ -728,8 +833,9 @@ export function ConflictResolver() {
                               </button>
                               <button
                                 type="button"
+                                disabled={manualResultDirty}
                                 onClick={() => applyHunkChoice(hunk, "incoming")}
-                                className={`h-[26px] px-2.5 rounded-[6px] text-[11.5px] font-medium border transition cursor-pointer ${
+                                className={`h-[26px] px-2.5 rounded-[6px] text-[11.5px] font-medium border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                                   res?.choice === "incoming"
                                     ? "bg-lane-1 text-white border-transparent"
                                     : "bg-canvas hover:bg-lane-1/15 text-lane-1 border-lane-1/35"
@@ -739,8 +845,9 @@ export function ConflictResolver() {
                               </button>
                               <button
                                 type="button"
+                                disabled={manualResultDirty}
                                 onClick={() => applyHunkChoice(hunk, "both")}
-                                className={`h-[26px] px-2.5 rounded-[6px] text-[11.5px] font-medium border transition cursor-pointer ${
+                                className={`h-[26px] px-2.5 rounded-[6px] text-[11.5px] font-medium border transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                                   res?.choice === "both"
                                     ? "bg-accent text-white border-transparent"
                                     : "bg-canvas hover:bg-elevated text-ink border-subtle"
@@ -750,6 +857,7 @@ export function ConflictResolver() {
                               </button>
                               <button
                                 type="button"
+                                disabled={manualResultDirty}
                                 onClick={() => {
                                   const seed = (
                                     resolvedLines ?? [...hunk.currentLines, ...hunk.incomingLines]
@@ -757,15 +865,16 @@ export function ConflictResolver() {
                                   setEditingHunkId(hunk.id);
                                   applyHunkChoice(hunk, "custom", seed);
                                 }}
-                                className="h-[26px] px-2.5 rounded-[6px] text-[11.5px] font-medium bg-canvas hover:bg-elevated text-ink-muted hover:text-ink border border-subtle transition cursor-pointer"
+                                className="h-[26px] px-2.5 rounded-[6px] text-[11.5px] font-medium bg-canvas hover:bg-elevated text-ink-muted hover:text-ink border border-subtle transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 {t("conflict.hunkEdit")}
                               </button>
                               {res && (
                                 <button
                                   type="button"
+                                  disabled={manualResultDirty}
                                   onClick={() => resetHunkChoice(hunk.id)}
-                                  className="h-[26px] px-2 rounded-[6px] text-[11px] text-ink-muted hover:text-ink hover:bg-canvas transition cursor-pointer"
+                                  className="h-[26px] px-2 rounded-[6px] text-[11px] text-ink-muted hover:text-ink hover:bg-canvas transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                   {t("conflict.hunkReset")}
                                 </button>
@@ -862,7 +971,11 @@ export function ConflictResolver() {
                     </div>
                     <textarea
                       value={resultText}
-                      onChange={(e) => setResultText(e.target.value)}
+                      onChange={(e) => {
+                        setResultText(e.target.value);
+                        setManualResultDirty(true);
+                        setResultTouched(true);
+                      }}
                       className="flex-1 w-full bg-canvas p-3 font-mono text-[12px] leading-[19px] text-ink outline-none resize-none"
                     />
                   </div>

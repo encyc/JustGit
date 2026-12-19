@@ -219,6 +219,11 @@ pub struct ExecutionJournal {
     /// rollback is only successful when the repository is back here.
     #[serde(default)]
     pub initial_fingerprint: Option<RepoFingerprint>,
+    /// Repository state immediately after the plan completed. Undoing a
+    /// completed plan first checks this, so a newer commit or edit is never
+    /// overwritten by a stale Undo button.
+    #[serde(default)]
+    pub completed_fingerprint: Option<RepoFingerprint>,
 }
 
 impl ExecutionJournal {

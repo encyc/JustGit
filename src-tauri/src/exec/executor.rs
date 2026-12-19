@@ -84,6 +84,11 @@ pub struct ExecutionSnapshot {
     /// The branch a cherry-pick step was applying onto, alongside progress.
     #[serde(default)]
     pub cherry_pick_target: Option<String>,
+    /// A completed plan with exact one-for-one undo records can be rolled back
+    /// as a whole. This is an attestation from the journal, never inferred
+    /// from the operation name or from the UI.
+    #[serde(default)]
+    pub can_undo: bool,
 }
 
 pub struct PlanExecutor {
@@ -233,6 +238,7 @@ impl PlanExecutor {
             error_message: None,
             error_detail: None,
             warnings: Vec::new(),
+            completed_fingerprint: None,
         };
         journal.save(&self.journal_dir)?;
 
@@ -605,6 +611,18 @@ impl PlanExecutor {
 
         let mut journal = ExecutionJournal::load(&self.journal_dir, &common_dir)?
             .ok_or(ExecError::NoActiveSession)?;
+
+        if journal.state == ExecutionState::Completed {
+            let expected = journal
+                .completed_fingerprint
+                .as_ref()
+                .ok_or(ExecError::FingerprintMismatch)?;
+            let actual =
+                SimulationEngine::new(self.adapter.clone()).compute_fingerprint(repo_path)?;
+            if &actual != expected {
+                return Err(ExecError::FingerprintMismatch);
+            }
+        }
 
         if let Some(wt) = journal.active_worktree.clone() {
             if let Err(e) = self.abort_active_git_op(&wt, &journal) {
@@ -1283,6 +1301,8 @@ impl PlanExecutor {
         journal.pending_step_index = None;
         journal.pending_step_fingerprint = None;
         journal.active_worktree = None;
+        journal.completed_fingerprint =
+            Some(SimulationEngine::new(self.adapter.clone()).compute_fingerprint(repo_path)?);
         journal.save(&self.journal_dir)?;
         Ok(self.snapshot(journal, vec![]))
     }
@@ -3332,6 +3352,10 @@ impl PlanExecutor {
             } else {
                 None
             },
+            can_undo: j.state == ExecutionState::Completed
+                && !j.undo_records.is_empty()
+                && j.completed_fingerprint.is_some()
+                && Self::rollback_fingerprint_is_verifiable(j),
         }
     }
 }
@@ -3762,6 +3786,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(
+            !snap.can_undo,
+            "a selective commit is not offered as whole-plan undo"
+        );
 
         let committed_files = adapter
             .run(dir, &["show", "--name-only", "--format=", "HEAD"], &[])
@@ -6134,6 +6162,7 @@ mod tests {
             pending_step_index: None,
             pending_step_fingerprint: None,
             initial_fingerprint: None,
+            completed_fingerprint: None,
             error_message: None,
             error_detail: None,
             warnings: vec![],
@@ -6531,6 +6560,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(!snap.can_undo, "branch deletion has no generic undo");
 
         let rolled = executor.rollback_whole_plan(&dir).await.unwrap();
 
@@ -6558,10 +6588,83 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(!snap.can_undo, "staging is not offered as whole-plan undo");
 
         let rolled = executor.rollback_whole_plan(&dir).await.unwrap();
 
         assert_eq!(rolled.state, ExecutionState::Aborted);
+    }
+
+    #[tokio::test]
+    async fn completed_branch_create_is_offered_for_undo_and_can_be_rolled_back() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "branch-create".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::BranchCreate {
+                        name: "undo-me".into(),
+                        start_point: "main".into(),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.state, ExecutionState::Completed);
+        assert!(snap.can_undo);
+
+        let rolled = executor.rollback_whole_plan(&dir).await.unwrap();
+
+        assert_eq!(rolled.state, ExecutionState::Aborted);
+        assert!(!rolled.can_undo);
+        assert!(!adapter
+            .list_branches(&dir)
+            .unwrap()
+            .iter()
+            .any(|branch| branch.name == "undo-me"));
+    }
+
+    #[tokio::test]
+    async fn completed_undo_refuses_to_overwrite_newer_repository_changes() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, adapter, executor, sim) = fixture_repo(&tmp);
+        let fp = sim.compute_fingerprint(&dir).unwrap();
+        let snap = executor
+            .apply_plan(
+                &dir,
+                &fp,
+                vec![GitOperation {
+                    id: "branch-create".into(),
+                    worktree_path: dir.clone(),
+                    kind: OperationKind::BranchCreate {
+                        name: "undo-me".into(),
+                        start_point: "main".into(),
+                    },
+                }],
+            )
+            .await
+            .unwrap();
+        assert!(snap.can_undo);
+        adapter
+            .run(&dir, &["branch", "createdAfterCompletion"], &[])
+            .unwrap();
+
+        let error = executor.rollback_whole_plan(&dir).await.unwrap_err();
+
+        assert!(matches!(error, ExecError::FingerprintMismatch));
+        let branches = adapter
+            .list_branches(&dir)
+            .unwrap()
+            .into_iter()
+            .map(|branch| branch.name)
+            .collect::<Vec<_>>();
+        assert!(branches.contains(&"undo-me".to_string()));
+        assert!(branches.contains(&"createdAfterCompletion".to_string()));
     }
 
     #[tokio::test]

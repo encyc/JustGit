@@ -1,13 +1,13 @@
 import "@testing-library/jest-dom/vitest";
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
-import { useJustGitStore, DEFAULT_SETTINGS, defaultPaneWidths } from "../store/useJustGitStore";
-import * as tauriApi from "../api/tauri";
 import * as prApi from "../api/provider";
+import * as tauriApi from "../api/tauri";
+import { DEFAULT_SETTINGS, defaultPaneWidths, useJustGitStore } from "../store/useJustGitStore";
 import { usePrStore } from "../store/usePrStore";
-import { prSummary } from "./helpers";
 import type { RepoSnapshot } from "../types/git";
+import { executionSnapshot, planOutcome, prSummary } from "./helpers";
 
 vi.mock("../api/provider", () => ({
   repoInfo: vi.fn(),
@@ -67,6 +67,7 @@ vi.mock("../api/tauri", () => ({
   getWorktreeStatus: vi.fn(),
   fetchDiff: vi.fn(),
   fetchFileContent: vi.fn(),
+  fetchBlame: vi.fn(async () => []),
   fetchCommitFiles: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
@@ -380,5 +381,161 @@ describe("App shell", () => {
     });
     render(<App />);
     await waitFor(() => expect(screen.getByTestId("pr-popover-trigger")).toHaveTextContent("#12"));
+  });
+
+  it("opens the command palette from the toolbar and its keyboard chord", () => {
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      activeWorktreePath: "/Users/mac/JustGit",
+      snapshot,
+      gitVersion: { major: 2, minor: 54, patch: 0, raw: "git version 2.54.0" },
+    });
+    render(<App />);
+
+    const paletteTrigger = screen.getByTestId("open-command-palette");
+    paletteTrigger.focus();
+    fireEvent.click(paletteTrigger);
+    expect(screen.getByTestId("command-palette")).toBeInTheDocument();
+    expect(screen.getByTestId("command-palette-input")).toHaveFocus();
+    fireEvent.keyDown(screen.getByTestId("command-palette-input"), { key: "Escape" });
+    expect(screen.queryByTestId("command-palette")).not.toBeInTheDocument();
+    expect(paletteTrigger).toHaveFocus();
+
+    const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+    fireEvent.keyDown(window, {
+      key: "P",
+      ctrlKey: !isMac,
+      metaKey: isMac,
+      shiftKey: true,
+    });
+    expect(screen.getByTestId("command-palette")).toBeInTheDocument();
+  });
+
+  it("shows searchable shortcut help from ? and blocks ? while typing", () => {
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      activeWorktreePath: "/Users/mac/JustGit",
+      snapshot,
+      gitVersion: { major: 2, minor: 54, patch: 0, raw: "git version 2.54.0" },
+    });
+    render(<App />);
+
+    const message = screen.getByTestId("commit-message");
+    message.focus();
+    fireEvent.keyDown(message, { key: "?", shiftKey: true });
+    expect(screen.queryByTestId("shortcut-help")).not.toBeInTheDocument();
+
+    message.blur();
+    fireEvent.keyDown(window, { key: "?", shiftKey: true });
+    expect(screen.getByTestId("shortcut-help")).toBeInTheDocument();
+    expect(screen.getByTestId("shortcut-row-command.openPalette")).toBeInTheDocument();
+    expect(screen.getByTestId("shortcut-help-input")).toHaveFocus();
+    fireEvent.keyDown(screen.getByTestId("shortcut-help-input"), { key: "Escape" });
+    expect(screen.queryByTestId("shortcut-help")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "F1" });
+    expect(screen.getByTestId("shortcut-help")).toHaveTextContent("全部快捷键");
+  });
+
+  it("searches commits and files from the palette without writing to the repository", async () => {
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      activeWorktreePath: "/Users/mac/JustGit",
+      snapshot,
+      selectedTarget: { type: "wip" },
+      selectedFile: null,
+    });
+    render(<App />);
+    fireEvent.click(screen.getByTestId("open-command-palette"));
+    let input = screen.getByTestId("command-palette-input");
+    fireEvent.change(input, { target: { value: "#init" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(useJustGitStore.getState().selectedTarget).toEqual({
+      type: "commit",
+      hash: "aaa1111",
+    });
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("open-command-palette"));
+    input = screen.getByTestId("command-palette-input");
+    fireEvent.change(input, { target: { value: "/a.ts" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(useJustGitStore.getState().selectedFile).toEqual({ source: "wip", path: "a.ts" });
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
+  });
+
+  it("asks before switching to a branch selected from the palette", async () => {
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      activeWorktreePath: "/Users/mac/JustGit",
+      snapshot: {
+        ...snapshot,
+        branches: [
+          ...snapshot.branches,
+          { name: "feat/login", headOid: "bbb2222", isCurrent: false },
+        ],
+      },
+    });
+    vi.mocked(tauriApi.simulatePlan).mockReturnValue(new Promise(() => {}));
+    render(<App />);
+    fireEvent.click(screen.getByTestId("open-command-palette"));
+    const input = screen.getByTestId("command-palette-input");
+    fireEvent.change(input, { target: { value: "@feat" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(screen.getByTestId("branch-switch-confirm")).toBeInTheDocument();
+    expect(screen.getByText("feat/login", { selector: "strong" })).toBeInTheDocument();
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "确认切换" }));
+    await waitFor(() => expect(tauriApi.simulatePlan).toHaveBeenCalled());
+    expect(vi.mocked(tauriApi.simulatePlan).mock.calls[0][1]).toEqual([
+      expect.objectContaining({
+        kind: { type: "branchSwitch", branch: "feat/login" },
+      }),
+    ]);
+  });
+
+  it("offers undo only when the backend attests it, and confirms before rolling back", async () => {
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      activeWorktreePath: "/Users/mac/JustGit",
+      snapshot,
+      execution: executionSnapshot({ state: "completed", canUndo: true }),
+      toast: { code: "app.toast.completed" },
+    });
+    vi.mocked(tauriApi.rollbackWholePlan).mockResolvedValue(
+      planOutcome(snapshot, { state: "aborted", canUndo: false }),
+    );
+    render(<App />);
+
+    fireEvent.click(screen.getByTestId("toast-undo"));
+    expect(screen.getByTestId("action-confirm")).toHaveTextContent("撤销上一次操作？");
+    expect(tauriApi.rollbackWholePlan).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "撤销" }));
+    await waitFor(() =>
+      expect(tauriApi.rollbackWholePlan).toHaveBeenCalledWith(
+        "/Users/mac/JustGit",
+        "/Users/mac/JustGit",
+      ),
+    );
+  });
+
+  it("does not offer undo when the backend has not attested it", () => {
+    useJustGitStore.setState({
+      activeView: "workspace",
+      repoPath: "/Users/mac/JustGit",
+      activeWorktreePath: "/Users/mac/JustGit",
+      snapshot,
+      execution: executionSnapshot({ state: "completed", canUndo: false }),
+      toast: { code: "app.toast.completed" },
+    });
+    render(<App />);
+    expect(screen.queryByTestId("toast-undo")).not.toBeInTheDocument();
   });
 });

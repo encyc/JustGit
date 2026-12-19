@@ -24,6 +24,19 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+### Added
+
+- **Image file preview.** The preview pane now shows PNG, JPEG, GIF, WebP, BMP,
+  AVIF and ICO files from the worktree and from historical commits, with zoom
+  that scales from the fitted view. Formats are recognised from the file
+  contents, embedded images are capped at 20 MB, and other binary files keep
+  the existing notice.
+- **Inline blame in the diff.** Selecting a file now fetches `git blame`
+  automatically and shows each diff row's author and short commit on the left,
+  with a distinct color for each author. Blame no longer lives behind a
+  preview-pane toggle; read failures stay out of the way of the diff and offer
+  a retry.
+
 ## [0.2.0] - 2026-12-18
 
 ### Security

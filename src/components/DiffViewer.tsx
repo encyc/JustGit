@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -10,17 +9,34 @@ import {
   Plus,
   RotateCcw,
 } from "lucide-react";
-import { applyHunkPatch, fetchDiff, type HunkPatchMode } from "../api/tauri";
-import { useJustGitStore } from "../store/useJustGitStore";
-import { baseName } from "../utils/paths";
-import { isStagedOnly, rootFor } from "../workspace/intent";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { applyHunkPatch, fetchBlame, fetchDiff, type HunkPatchMode } from "../api/tauri";
 import { useI18n } from "../i18n/useI18n";
-import { buildChangeBlockPatch, countChangeBlocks, parseUnifiedDiff } from "../utils/diff";
+import { useJustGitStore } from "../store/useJustGitStore";
+import type { BlameLine } from "../types/git";
+import { blameAuthorColors, blameByLine, isUncommittedBlame } from "../utils/blame";
+import {
+  buildChangeBlockPatch,
+  countChangeBlocks,
+  type DiffLine,
+  parseUnifiedDiff,
+} from "../utils/diff";
 import { languageForPath } from "../utils/highlight";
 import { activeHunkAt, centeredScrollTop } from "../utils/hunks";
-import { FilePreviewPane } from "./FilePreviewPane";
-import { DiffOverviewBar } from "./DiffOverviewBar";
+import { baseName } from "../utils/paths";
+import { isStagedOnly, rootFor } from "../workspace/intent";
+import { ActionConfirmDialog } from "./ActionConfirmDialog";
 import { DiffContent } from "./DiffContent";
+import { DiffOverviewBar } from "./DiffOverviewBar";
+import { FilePreviewPane } from "./FilePreviewPane";
 import { ResizableRail, usePaneWidth } from "./ResizableRail";
 import { useDiffOverview } from "./useDiffOverview";
 import { useScrollSync } from "./useScrollSync";
@@ -35,7 +51,7 @@ export function DiffViewer() {
     settings,
     refreshRepo,
   } = useJustGitStore();
-  const { t, errorText } = useI18n();
+  const { t, errorText, locale } = useI18n();
   const previewPane = usePaneWidth("preview");
   const previewScrollRef = useRef<HTMLDivElement>(null);
   const previewContentRef = useRef<HTMLDivElement>(null);
@@ -51,6 +67,13 @@ export function DiffViewer() {
     index: number;
     mode: HunkPatchMode;
   } | null>(null);
+  const [pendingHunkDiscard, setPendingHunkDiscard] = useState<number | null>(null);
+  const [blameLoad, setBlameLoad] = useState<{
+    key: string;
+    lines: BlameLine[];
+    failed: boolean;
+  } | null>(null);
+  const [blameRevision, setBlameRevision] = useState(0);
   const [activeHunk, setActiveHunk] = useState(0);
   const activeHunkRef = useRef(0);
   const centeredFor = useRef<string | null>(null);
@@ -58,6 +81,89 @@ export function DiffViewer() {
   const contentRef = useRef<HTMLDivElement>(null);
 
   const selectedPath = selectedFile?.path ?? null;
+
+  const blameRoot = selectedFile
+    ? rootFor(selectedFile, { repoPath, worktreePath: activeWorktreePath })
+    : "";
+  const blameHash = selectedFile?.source === "commit" ? selectedFile.hash : null;
+  const blameKey = selectedFile
+    ? [
+        selectedFile.source,
+        selectedFile.path,
+        selectedFile.source === "wip" ? "" : selectedFile.hash,
+        blameRoot,
+        repoRevision,
+        blameRevision,
+      ].join("\u0000")
+    : "";
+
+  useEffect(() => {
+    if (!selectedFile || !blameRoot || !blameKey) return;
+    let cancelled = false;
+    fetchBlame(blameRoot, selectedFile.path, blameHash)
+      .then((lines) => {
+        if (!cancelled) setBlameLoad({ key: blameKey, lines, failed: false });
+      })
+      .catch(() => {
+        if (!cancelled) setBlameLoad({ key: blameKey, lines: [], failed: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blameKey, selectedFile, blameRoot, blameHash]);
+
+  const activeBlame = blameLoad?.key === blameKey ? blameLoad : null;
+  const blameLines = activeBlame?.lines ?? null;
+  const blameRows = useMemo(() => blameByLine(blameLines ?? []), [blameLines]);
+  const blameColors = useMemo(() => blameAuthorColors(blameLines ?? []), [blameLines]);
+  const blameFailed = activeBlame?.failed === true;
+
+  const renderBlame = useCallback(
+    (line: DiffLine | null): ReactNode => {
+      if (!line || line.newLine === null) return null;
+      const row = blameRows.get(line.newLine);
+      if (!row) return null;
+      if (isUncommittedBlame(row)) {
+        return (
+          <span
+            data-testid={`blame-for-line-${row.lineNo}`}
+            className="text-[10px] text-wip"
+            title={row.summary}
+          >
+            {t("blame.uncommitted")}
+          </span>
+        );
+      }
+      const date = row.time
+        ? new Date(row.time * 1000).toLocaleDateString(locale === "zh-CN" ? "zh-CN" : "en-US", {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+          })
+        : "";
+      return (
+        <span
+          data-testid={`blame-for-line-${row.lineNo}`}
+          className="min-w-0 flex items-baseline gap-1.5"
+          title={[row.author, row.commitHash.slice(0, 7), date, row.summary]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          <span
+            className="min-w-0 truncate text-[10.5px] font-medium"
+            style={{ color: blameColors.get(row.author) ?? "var(--ink-dim)" }}
+          >
+            {row.author}
+          </span>
+          <span className="shrink-0 font-mono text-[10px] text-ink-dim">
+            {row.commitHash.slice(0, 7)}
+          </span>
+        </span>
+      );
+    },
+    [blameColors, blameRows, locale, t],
+  );
 
   const wipEntry =
     selectedFile?.source === "wip"
@@ -311,7 +417,7 @@ export function DiffViewer() {
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={() => void handleHunkPatch(changeIndex, "discard")}
+                  onClick={() => setPendingHunkDiscard(changeIndex)}
                   className="h-[22px] px-2 rounded-[5px] bg-danger/10 hover:bg-danger/20 border border-danger/30 text-[11px] font-medium text-danger disabled:opacity-45 flex items-center gap-1 transition cursor-pointer"
                 >
                   {isThis("discard") ? (
@@ -509,6 +615,23 @@ export function DiffViewer() {
         )}
       </div>
 
+      {selectedFile && blameFailed && !loading && !error && !parsed.isBinary && (
+        <div
+          data-testid="blame-error"
+          role="status"
+          className="px-3 py-1.5 border-b border-subtle/60 bg-surface/50 flex items-center gap-2 text-[11px] text-ink-muted shrink-0"
+        >
+          <span className="truncate">{t("blame.loadError")}</span>
+          <button
+            type="button"
+            onClick={() => setBlameRevision((revision) => revision + 1)}
+            className="shrink-0 text-accent hover:text-accent-hover underline underline-offset-2 cursor-pointer"
+          >
+            {t("blame.retry")}
+          </button>
+        </div>
+      )}
+
       <div className="flex-1 min-h-0 min-w-0 flex">
         <div className="flex-1 min-w-0 min-h-0 flex">
           <div
@@ -538,6 +661,7 @@ export function DiffViewer() {
                 contentRef={contentRef}
                 language={languageForPath(selectedPath)}
                 renderChangeActions={canHunkAction ? renderChangeActions : undefined}
+                renderBlame={renderBlame}
               />
             )}
           </div>
@@ -572,6 +696,20 @@ export function DiffViewer() {
           </ResizableRail>
         )}
       </div>
+      {pendingHunkDiscard !== null && (
+        <ActionConfirmDialog
+          title={t("confirm.hunkDiscard.title")}
+          detail={t("confirm.hunkDiscard.body", { path: selectedFile?.path ?? "" })}
+          confirmLabel={t("confirm.action.discardHunk")}
+          danger
+          onCancel={() => setPendingHunkDiscard(null)}
+          onConfirm={() => {
+            const index = pendingHunkDiscard;
+            setPendingHunkDiscard(null);
+            void handleHunkPatch(index, "discard");
+          }}
+        />
+      )}
     </section>
   );
 }

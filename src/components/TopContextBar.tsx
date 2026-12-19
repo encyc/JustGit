@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from "react";
 import {
   Cherry,
   Cloud,
@@ -7,22 +6,26 @@ import {
   GitPullRequest,
   Loader2,
   RefreshCw,
+  Search,
   Settings,
   Terminal,
   Upload,
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { formatBinding } from "../commands/model";
+import { useI18n } from "../i18n/useI18n";
 import { useJustGitStore } from "../store/useJustGitStore";
 import { usePrStore } from "../store/usePrStore";
-import { useI18n } from "../i18n/useI18n";
-import { ProjectSwitcher } from "./ProjectSwitcher";
-import { SidebarToggle } from "./SidebarToggle";
-import { WorktreePopover } from "./WorktreePopover";
 import { BranchPopover, type BranchPopoverProps } from "./BranchPopover";
+import { ProjectSwitcher } from "./ProjectSwitcher";
 import { PrListSection } from "./pr/PrListSection";
 import { RemoteStashPanel } from "./RemoteStashPanel";
+import { SidebarToggle } from "./SidebarToggle";
 import { TagsSection } from "./TagsSection";
+import { WorktreePopover } from "./WorktreePopover";
 
 export interface TopContextBarProps extends BranchPopoverProps {
+  onOpenCommandPalette?: () => void;
   onOpenTagCreate?: () => void;
   onOpenSettings?: () => void;
   onOpenGithubSettings?: () => void;
@@ -32,6 +35,7 @@ export interface TopContextBarProps extends BranchPopoverProps {
 }
 
 export function TopContextBar({
+  onOpenCommandPalette,
   onOpenBranchCreate,
   onOpenMerge,
   onOpenCherryPick,
@@ -144,6 +148,7 @@ export function TopContextBar({
     "h-[30px] w-[30px] rounded-[7px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:text-ink hover:bg-elevated hover:border-strong transition cursor-pointer";
 
   const hasBranchPr = !!branchPr && branchPrBranch === branch;
+  const paletteChord = formatBinding({ key: "p", primary: true, shift: true });
 
   return (
     <header
@@ -154,6 +159,17 @@ export function TopContextBar({
       {/* Left: sidebar toggle + Project / Worktree / Branch breadcrumb */}
       <div className="flex items-center gap-1.5 min-w-0">
         <SidebarToggle />
+        <button
+          type="button"
+          data-testid="open-command-palette"
+          title={`${t("palette.title")} · ${paletteChord}`}
+          aria-label={t("palette.title")}
+          onClick={() => onOpenCommandPalette?.()}
+          className="h-[30px] px-2 rounded-[7px] flex items-center gap-1.5 bg-elevated/60 border border-subtle text-ink-muted hover:text-ink hover:bg-elevated hover:border-strong transition cursor-pointer shrink-0"
+        >
+          <Search className="w-3.5 h-3.5" aria-hidden="true" />
+          <kbd className="hidden lg:inline text-[10px] font-mono text-ink-dim">{paletteChord}</kbd>
+        </button>
         <ProjectSwitcher />
         <span className="text-ink-dim/60 text-[13px] select-none">/</span>
         <WorktreePopover

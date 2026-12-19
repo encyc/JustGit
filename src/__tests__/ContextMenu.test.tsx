@@ -1,14 +1,14 @@
 import "@testing-library/jest-dom/vitest";
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { WorktreePopover } from "../components/WorktreePopover";
-import { BranchPopover } from "../components/BranchPopover";
-import { RemoteStashPanel } from "../components/RemoteStashPanel";
-import { GitGraph } from "../components/GitGraph";
-import { ChangesSection } from "../components/ChangesSection";
-import { TagsSection } from "../components/TagsSection";
-import { useJustGitStore, DEFAULT_SETTINGS } from "../store/useJustGitStore";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as tauriApi from "../api/tauri";
+import { BranchPopover } from "../components/BranchPopover";
+import { ChangesSection } from "../components/ChangesSection";
+import { GitGraph } from "../components/GitGraph";
+import { RemoteStashPanel } from "../components/RemoteStashPanel";
+import { TagsSection } from "../components/TagsSection";
+import { WorktreePopover } from "../components/WorktreePopover";
+import { DEFAULT_SETTINGS, useJustGitStore } from "../store/useJustGitStore";
 import type { RepoSnapshot } from "../types/git";
 import { planOutcome } from "./helpers";
 
@@ -280,12 +280,16 @@ describe("Right-click context menus", () => {
     expect(onOpenCherryPick).toHaveBeenCalledWith(["aaa1111"]);
   });
 
-  it("executes a revert from the commit menu and opens the reset modal", async () => {
+  it("asks before executing a revert from the commit menu and opens the reset modal", async () => {
     const onOpenReset = vi.fn();
     render(<GitGraph onOpenReset={onOpenReset} />);
 
     fireEvent.contextMenu(screen.getByText("init repo"));
     fireEvent.click(screen.getByRole("menuitem", { name: "回滚此提交" }));
+    const confirm = screen.getByTestId("action-confirm");
+    expect(confirm).toHaveTextContent("回滚提交 aaa1111？");
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
+    fireEvent.click(within(confirm).getByRole("button", { name: "回滚提交" }));
     await waitFor(() =>
       expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
         expect.objectContaining({
@@ -300,6 +304,24 @@ describe("Right-click context menus", () => {
     fireEvent.contextMenu(screen.getByText("init repo"));
     fireEvent.click(screen.getByRole("menuitem", { name: "把分支重置到此提交…" }));
     expect(onOpenReset).toHaveBeenCalledWith("aaa1111");
+  });
+
+  it("asks before detaching HEAD from a commit menu", async () => {
+    render(<GitGraph />);
+
+    fireEvent.contextMenu(screen.getByText("init repo"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "检出此提交（游离 HEAD）" }));
+    const confirm = screen.getByTestId("action-confirm");
+    expect(confirm).toHaveTextContent("检出提交 aaa1111？");
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
+    fireEvent.click(within(confirm).getByRole("button", { name: "检出提交" }));
+    await waitFor(() =>
+      expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
+        expect.objectContaining({
+          kind: { type: "checkoutCommit", hash: "aaa1111" },
+        }),
+      ]),
+    );
   });
 
   it("opens the branch menu rename action", () => {
@@ -349,12 +371,16 @@ describe("Right-click context menus", () => {
     expect(tauriApi.searchCommits).toHaveBeenCalledWith("/repo", "login", 50, 0);
   });
 
-  it("executes a rebase from the branch menu onto the clicked branch", async () => {
+  it("asks before rebasing from the branch menu onto the clicked branch", async () => {
     render(<BranchPopover />);
     fireEvent.click(screen.getByTestId("context-branch-trigger"));
 
     fireEvent.contextMenu(screen.getByText("feat/a"));
     fireEvent.click(screen.getByRole("menuitem", { name: "把 main 变基到此分支" }));
+    const confirm = screen.getByTestId("action-confirm");
+    expect(confirm).toHaveTextContent("把 main 变基到 feat/a？");
+    expect(tauriApi.simulatePlan).not.toHaveBeenCalled();
+    fireEvent.click(within(confirm).getByRole("button", { name: "开始变基" }));
     await waitFor(() =>
       expect(tauriApi.simulatePlan).toHaveBeenCalledWith("/repo", [
         expect.objectContaining({ kind: { type: "rebase", upstream: "feat/a" } }),

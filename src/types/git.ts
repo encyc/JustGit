@@ -260,10 +260,19 @@ export interface RemoteBranchInfo {
   headOid: string;
 }
 
+export interface ImagePreview {
+  mimeType: string;
+  dataUrl: string;
+}
+
 export interface FileContentPreview {
   exists: boolean;
   binary: boolean;
   content: string | null;
+  /** Raster image bytes for formats the webview can render; `binary` stays true. */
+  image?: ImagePreview | null;
+  /** The image has a known signature but exceeds the preview size cap. */
+  imageTooLarge?: boolean;
 }
 
 export interface StashEntry {
@@ -391,6 +400,8 @@ export interface ExecutionSnapshot {
   warnings: Message[];
   cherryPickProgress?: CherryPickCommitState[] | null;
   cherryPickTarget?: string | null;
+  /** Backend attestation that the completed journal has exact undo records. */
+  canUndo?: boolean;
 }
 
 /** What a write operation returns: the execution state plus everything the

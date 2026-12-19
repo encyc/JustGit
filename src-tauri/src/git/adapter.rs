@@ -40,6 +40,12 @@ pub struct GitOutput {
     pub stderr: String,
 }
 
+struct RawGitOutput {
+    code: i32,
+    stdout: Vec<u8>,
+    stderr: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FileStatusEntry {
@@ -183,10 +189,138 @@ pub struct RemoteBranchInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ImagePreview {
+    pub mime_type: String,
+    pub data_url: String,
+}
+
+/// How much image data may be embedded in one preview response. Base64 adds
+/// roughly a third on top, and the whole payload crosses the IPC boundary.
+pub const MAX_IMAGE_PREVIEW_BYTES: usize = 20 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FileContentPreview {
     pub exists: bool,
     pub binary: bool,
     pub content: Option<String>,
+    /// A data URL for raster formats the webview can display. Images still
+    /// count as binary: they have no text content.
+    #[serde(default)]
+    pub image: Option<ImagePreview>,
+    /// The file looks like an image by its magic bytes but exceeds the size
+    /// cap, so the UI can say that instead of showing the generic binary copy.
+    #[serde(default)]
+    pub image_too_large: bool,
+}
+
+impl FileContentPreview {
+    fn missing() -> Self {
+        Self {
+            exists: false,
+            binary: false,
+            content: None,
+            image: None,
+            image_too_large: false,
+        }
+    }
+
+    fn binary() -> Self {
+        Self {
+            exists: true,
+            binary: true,
+            content: None,
+            image: None,
+            image_too_large: false,
+        }
+    }
+
+    fn text(content: String) -> Self {
+        Self {
+            exists: true,
+            binary: false,
+            content: Some(content),
+            image: None,
+            image_too_large: false,
+        }
+    }
+
+    fn with_image(image: ImagePreview) -> Self {
+        Self {
+            exists: true,
+            binary: true,
+            content: None,
+            image: Some(image),
+            image_too_large: false,
+        }
+    }
+
+    fn oversized_image() -> Self {
+        Self {
+            exists: true,
+            binary: true,
+            content: None,
+            image: None,
+            image_too_large: true,
+        }
+    }
+}
+
+/// Raster formats every JustGit webview can render, identified by content
+/// signature rather than a user-controlled extension. SVG is intentionally
+/// absent: it stays a text source preview, and no markup is injected as an image.
+fn image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some("image/png");
+    }
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        return Some("image/jpeg");
+    }
+    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        return Some("image/gif");
+    }
+    if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if bytes.len() >= 18 && bytes.starts_with(b"BM") {
+        // A bare "BM" prefix also starts ordinary prose; a real BMP carries a
+        // known DIB header size right after its 14-byte file header.
+        let dib_size = u32::from_le_bytes([bytes[14], bytes[15], bytes[16], bytes[17]]);
+        if matches!(dib_size, 12 | 40 | 52 | 56 | 64 | 108 | 124) {
+            return Some("image/bmp");
+        }
+    }
+    if bytes.len() >= 6 && bytes.starts_with(&[0, 0, 1, 0]) && (bytes[4] != 0 || bytes[5] != 0) {
+        return Some("image/x-icon");
+    }
+    if bytes.len() >= 12
+        && &bytes[4..8] == b"ftyp"
+        && bytes[8..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .take(8)
+            .any(|brand| brand == b"avif" || brand == b"avis")
+    {
+        return Some("image/avif");
+    }
+    None
+}
+
+/// Turn raw file or blob bytes into a text or image preview. Returns `None`
+/// when the bytes are not a recognized raster image, so callers can keep
+/// their existing NUL / UTF-8 checks.
+fn image_preview_from_bytes(bytes: &[u8]) -> Option<FileContentPreview> {
+    let mime = image_mime(bytes)?;
+    if bytes.len() > MAX_IMAGE_PREVIEW_BYTES {
+        return Some(FileContentPreview::oversized_image());
+    }
+    use base64::Engine as _;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Some(FileContentPreview::with_image(ImagePreview {
+        mime_type: mime.to_string(),
+        data_url: format!("data:{mime};base64,{encoded}"),
+    }))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -423,13 +557,26 @@ impl GitAdapter {
         args: &[&str],
         envs: &[(&str, &str)],
     ) -> Result<GitOutput, GitError> {
+        let raw = self.run_allow_exit_raw(cwd, args, envs)?;
+        Ok(GitOutput {
+            code: raw.code,
+            stdout: String::from_utf8_lossy(&raw.stdout).to_string(),
+            stderr: raw.stderr,
+        })
+    }
+
+    fn run_allow_exit_raw(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        envs: &[(&str, &str)],
+    ) -> Result<RawGitOutput, GitError> {
         let output = self.command(cwd, args, envs).output()?;
         let code = output.status.code().unwrap_or(-1);
-        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        Ok(GitOutput {
+        Ok(RawGitOutput {
             code,
-            stdout,
+            stdout: output.stdout,
             stderr,
         })
     }
@@ -1236,31 +1383,28 @@ impl GitAdapter {
         Self::validate_relative_file_path(file_path)?;
         let full = worktree_path.join(file_path);
         if !full.is_file() {
-            return Ok(FileContentPreview {
-                exists: false,
-                binary: false,
-                content: None,
-            });
+            return Ok(FileContentPreview::missing());
+        }
+        // Avoid loading a multi-hundred-megabyte image just to reject it.
+        if std::fs::metadata(&full)?.len() > MAX_IMAGE_PREVIEW_BYTES as u64 {
+            use std::io::Read as _;
+            let mut head = [0u8; 64];
+            let mut file = std::fs::File::open(&full)?;
+            let read = file.read(&mut head)?;
+            if image_mime(&head[..read]).is_some() {
+                return Ok(FileContentPreview::oversized_image());
+            }
         }
         let bytes = std::fs::read(&full)?;
+        if let Some(preview) = image_preview_from_bytes(&bytes) {
+            return Ok(preview);
+        }
         if bytes.contains(&0) {
-            return Ok(FileContentPreview {
-                exists: true,
-                binary: true,
-                content: None,
-            });
+            return Ok(FileContentPreview::binary());
         }
         match String::from_utf8(bytes) {
-            Ok(content) => Ok(FileContentPreview {
-                exists: true,
-                binary: false,
-                content: Some(content),
-            }),
-            Err(_) => Ok(FileContentPreview {
-                exists: true,
-                binary: true,
-                content: None,
-            }),
+            Ok(content) => Ok(FileContentPreview::text(content)),
+            Err(_) => Ok(FileContentPreview::binary()),
         }
     }
 
@@ -1272,26 +1416,20 @@ impl GitAdapter {
     ) -> Result<FileContentPreview, GitError> {
         Self::validate_relative_file_path(file_path)?;
         let spec = format!("{}:{}", commit_hash, file_path);
-        let out = self.run_allow_exit(repo_path, &["cat-file", "-p", &spec], &[])?;
+        let out = self.run_allow_exit_raw(repo_path, &["cat-file", "-p", &spec], &[])?;
         if out.code != 0 {
-            return Ok(FileContentPreview {
-                exists: false,
-                binary: false,
-                content: None,
-            });
+            return Ok(FileContentPreview::missing());
         }
-        if out.stdout.contains('\0') || out.stdout.contains('\u{FFFD}') {
-            return Ok(FileContentPreview {
-                exists: true,
-                binary: true,
-                content: None,
-            });
+        if let Some(preview) = image_preview_from_bytes(&out.stdout) {
+            return Ok(preview);
         }
-        Ok(FileContentPreview {
-            exists: true,
-            binary: false,
-            content: Some(out.stdout),
-        })
+        if out.stdout.contains(&0) {
+            return Ok(FileContentPreview::binary());
+        }
+        match String::from_utf8(out.stdout) {
+            Ok(content) => Ok(FileContentPreview::text(content)),
+            Err(_) => Ok(FileContentPreview::binary()),
+        }
     }
 
     pub fn list_remotes(&self, repo_path: &Path) -> Result<Vec<String>, GitError> {
@@ -1793,6 +1931,105 @@ mod tests {
         assert!(adapter
             .get_worktree_file_content(dir, "../etc/passwd")
             .is_err());
+    }
+
+    #[test]
+    fn image_mime_recognizes_common_raster_headers() {
+        assert_eq!(image_mime(b"\x89PNG\r\n\x1a\nrest"), Some("image/png"));
+        assert_eq!(image_mime(&[0xff, 0xd8, 0xff, 0xe0]), Some("image/jpeg"));
+        assert_eq!(image_mime(b"GIF87arest"), Some("image/gif"));
+        assert_eq!(image_mime(b"GIF89arest"), Some("image/gif"));
+        assert_eq!(image_mime(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        let mut bmp = vec![0u8; 18];
+        bmp[..2].copy_from_slice(b"BM");
+        bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
+        assert_eq!(image_mime(&bmp), Some("image/bmp"));
+        assert_eq!(image_mime(b"BMW owner's manual"), None);
+        assert_eq!(image_mime(&[0, 0, 1, 0, 1, 0]), Some("image/x-icon"));
+        assert_eq!(image_mime(&[0, 0, 1, 0, 0, 0]), None);
+        assert_eq!(image_mime(b"\0\0\0\x1cftypavifrest"), Some("image/avif"));
+        assert_eq!(image_mime(b"plain text"), None);
+        assert_eq!(image_mime(b""), None);
+    }
+
+    #[test]
+    fn file_content_preview_embeds_worktree_and_commit_images() {
+        use base64::Engine as _;
+
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        adapter.run(dir, &["init", "-b", "main"], &[]).unwrap();
+        adapter
+            .run(dir, &["config", "user.email", "test@justgit.dev"], &[])
+            .unwrap();
+        adapter
+            .run(dir, &["config", "user.name", "JustGit Test"], &[])
+            .unwrap();
+        let v1 = b"\x89PNG\r\n\x1a\nfirst".to_vec();
+        let v2 = b"\x89PNG\r\n\x1a\nsecond".to_vec();
+        let data_url = |bytes: &[u8]| {
+            format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(bytes)
+            )
+        };
+
+        std::fs::write(dir.join("pixel.png"), &v1).unwrap();
+        std::fs::write(dir.join("note.md"), "note\n").unwrap();
+        adapter.run(dir, &["add", "."], &[]).unwrap();
+        adapter.run(dir, &["commit", "-m", "image"], &[]).unwrap();
+        let head = adapter
+            .run(dir, &["rev-parse", "HEAD"], &[])
+            .unwrap()
+            .stdout
+            .trim()
+            .to_string();
+        std::fs::write(dir.join("pixel.png"), &v2).unwrap();
+
+        let worktree = adapter.get_worktree_file_content(dir, "pixel.png").unwrap();
+        assert!(worktree.exists);
+        assert!(worktree.binary);
+        assert!(worktree.content.is_none());
+        assert!(!worktree.image_too_large);
+        let json = serde_json::to_value(&worktree).unwrap();
+        assert_eq!(json["image"]["mimeType"], "image/png");
+        assert_eq!(json["image"]["dataUrl"], data_url(&v2));
+        assert_eq!(json["imageTooLarge"], false);
+        let worktree_image = worktree.image.expect("worktree image preview");
+        assert_eq!(worktree_image.mime_type, "image/png");
+        assert_eq!(worktree_image.data_url, data_url(&v2));
+
+        let committed = adapter
+            .get_commit_file_content(dir, &head, "pixel.png")
+            .unwrap();
+        assert!(!committed.image_too_large);
+        let committed_image = committed.image.expect("committed image preview");
+        assert_eq!(committed_image.mime_type, "image/png");
+        assert_eq!(committed_image.data_url, data_url(&v1));
+
+        let plain = adapter.get_worktree_file_content(dir, "note.md").unwrap();
+        assert!(plain.image.is_none());
+        assert!(!plain.image_too_large);
+    }
+
+    #[test]
+    fn file_content_preview_flags_oversized_images() {
+        use std::io::Write as _;
+
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let adapter = GitAdapter::new();
+        let mut file = std::fs::File::create(dir.join("huge.png")).unwrap();
+        file.write_all(b"\x89PNG\r\n\x1a\n").unwrap();
+        file.set_len((MAX_IMAGE_PREVIEW_BYTES + 1) as u64).unwrap();
+        drop(file);
+
+        let preview = adapter.get_worktree_file_content(dir, "huge.png").unwrap();
+        assert!(preview.exists);
+        assert!(preview.binary);
+        assert!(preview.image.is_none());
+        assert!(preview.image_too_large);
     }
 
     #[test]

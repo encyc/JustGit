@@ -107,6 +107,7 @@ describe("FilePreviewPane", () => {
       ),
     );
     expect(await screen.findByRole("heading", { name: "Title" })).toBeInTheDocument();
+    expect(screen.queryByTestId("blame-toggle")).not.toBeInTheDocument();
     expect(screen.getByText("bold").tagName).toBe("STRONG");
     const codeBlock = screen.getByText(textContentIs("const x = 1;"), {
       selector: "pre code",
@@ -199,6 +200,74 @@ describe("FilePreviewPane", () => {
       />,
     );
     expect(await screen.findByText(/当前版本中找不到该文件/)).toBeInTheDocument();
+  });
+  it("renders image previews from a data URL and zooms from the fitted size", async () => {
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
+      exists: true,
+      binary: true,
+      content: null,
+      image: { mimeType: "image/png", dataUrl: "data:image/png;base64,AAAA" },
+      imageTooLarge: false,
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "assets/logo.png" },
+    });
+    render(
+      <FilePreviewPane
+        onClose={() => {}}
+        scrollRef={paneRefs.scrollRef}
+        contentRef={paneRefs.contentRef}
+      />,
+    );
+
+    const img = await screen.findByTestId("preview-image");
+    expect(img).toHaveAttribute("src", "data:image/png;base64,AAAA");
+    expect(img).toHaveAttribute("alt", "logo.png");
+    expect(screen.queryByText("二进制文件暂不支持预览。")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("blame-toggle")).not.toBeInTheDocument();
+
+    Object.defineProperty(img, "naturalWidth", { value: 400, configurable: true });
+    fireEvent.load(img);
+    fireEvent.click(screen.getByLabelText("放大预览"));
+    expect(img).toHaveStyle({ width: "440px" });
+  });
+  it("explains oversized and unreadable images", async () => {
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
+      exists: true,
+      binary: true,
+      content: null,
+      imageTooLarge: true,
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "commit", hash: "ccc3333", path: "huge.png" },
+    });
+    const { rerender } = render(
+      <FilePreviewPane
+        onClose={() => {}}
+        scrollRef={paneRefs.scrollRef}
+        contentRef={paneRefs.contentRef}
+      />,
+    );
+    expect(await screen.findByText("图片过大，无法预览。")).toBeInTheDocument();
+
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
+      exists: true,
+      binary: true,
+      content: null,
+      image: { mimeType: "image/jpeg", dataUrl: "data:image/jpeg;base64,AAAA" },
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "broken.jpg" },
+    });
+    rerender(
+      <FilePreviewPane
+        onClose={() => {}}
+        scrollRef={paneRefs.scrollRef}
+        contentRef={paneRefs.contentRef}
+      />,
+    );
+    fireEvent.error(await screen.findByTestId("preview-image"));
+    expect(await screen.findByText("图片无法显示。")).toBeInTheDocument();
   });
   it("highlights source files by extension and leaves unknown types plain", async () => {
     vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({

@@ -12,11 +12,35 @@
 进入冲突解决器；直接文件编辑与操作执行共享同一把仓库写锁。JustGit 覆盖文件、提交、分支、合并、
 worktree、远端、stash 与冲突，并在你已有的 `gh` 登录态上接入 GitHub PR 生命周期。
 
-![JustGit 工作台：Linear 浮岛画布、顶部上下文栏、Changes + 图谱双分屏与 Hunk 级暂存 Diff](assets/screenshot-workspace.png)
+## 截图
 
-![JustGit 冲突解决器：聚焦逐块 Current vs Incoming 双栏卡片，自动折叠无关上下文](assets/screenshot-conflict.png)
+**工作台。** 顶部上下文栏集中当前 worktree、分支、合并与 cherry-pick、远端、PR 与终端入口；
+左侧栏由 Changes 与提交图谱共用，Diff 查看器里直接提供逐 Hunk 的 Stage Hunk / Discard 操作。
 
-![JustGit 的 GitHub PR 视图：改动行上的行内审阅线程，底部是合并操作框](assets/screenshot-pr.png)
+![JustGit 工作台：顶部上下文栏、Changes 与提交图谱，以及带逐 Hunk Stage Hunk / Discard 操作的 Diff 查看器](assets/screenshot-workspace.png)
+
+**冲突解决器。** Current 与 Incoming 逐块左右对照，支持 Accept Current、Accept Incoming、
+Accept Both 和 Edit，并保留继续 / 中止操作。
+
+![JustGit 冲突解决器：Current 与 Incoming 双栏卡片，支持 Accept Current、Accept Incoming、Accept Both 和 Edit](assets/screenshot-conflict.png)
+
+**GitHub PR。** 原地查看改动与已有审阅线程，直接在线程上方写新的行内评论；评审决定和合并选项
+都留在同一个 PR 视图里。
+
+![JustGit 的 GitHub PR 视图：已有审阅线程上方展开行内评论输入框，带评审按钮与底部合并操作框](assets/screenshot-pr.png)
+
+<details>
+<summary><b>更多截图</b> — 远端与 Stash、Cherry-pick、合并策略、交互式 Rebase、Worktree、Reflog</summary>
+
+<br>
+
+| | |
+| --- | --- |
+| **远端、Stash 与 Tag。** fetch / pull / push 与远端分支、Stash 控制、Tag 管理收在同一个浮层里。<br><br>[![JustGit 远端 / Stash 浮层：Fetch、Fetch All、Pull、Push 按钮，远端分支、Stash 与 Tag](assets/screenshot-remotes-stash.png)](assets/screenshot-remotes-stash.png) | **有解释的 Cherry-pick。** 勾选提交、为合并提交选择主线父提交，并在执行前设置 No Commit 与空提交策略。<br><br>[![JustGit Cherry-pick commits 弹窗：选中合并提交、Parent 1/2、No Commit 与空提交处理，以及底部 Apply now 按钮](assets/screenshot-cherry-pick.png)](assets/screenshot-cherry-pick.png) |
+| **合并策略。** 按适用场景、历史图影响和可逆性对照 Fast-Forward、No-FF 与 Squash，再决定怎么合并。<br><br>[![JustGit 合并分支策略对比：Fast-Forward、No-FF 与 Squash 三张卡片，说明场景、历史图影响和可逆性](assets/screenshot-merge.png)](assets/screenshot-merge.png) | **交互式 Rebase。** 用表单编排 Keep / Reword / Squash / Fixup / Drop，调整顺序、编辑提交说明后再执行。<br><br>[![JustGit Interactive rebase 弹窗：五个提交的 Keep、Reword、Squash、Drop 操作与可编辑说明，并提示排除合并提交](assets/screenshot-rebase.png)](assets/screenshot-rebase.png) |
+| **Worktree。** main 与功能 worktree 并列展示，带未提交计数、搜索、清理和新建操作。<br><br>[![JustGit Worktree 浮层：main 有 4 处未提交改动，feat/terminal 在独立目录中且干净](assets/screenshot-worktrees.png)](assets/screenshot-worktrees.png) | **Reflog 浏览器。** 查看最近的 HEAD 移动记录，并可从任意一条记录新建分支。<br><br>[![JustGit Reflog 弹窗：最近的提交、切换、合并、reset、rebase 与 pull 记录，每条都带新建分支操作](assets/screenshot-reflog.png)](assets/screenshot-reflog.png) |
+
+</details>
 
 ## 功能
 
@@ -35,7 +59,8 @@ Cherry-pick、Pull/Push、远端/Stash/Tag 浮层、PR 浮层，以及内置的*
 （`xterm.js` + `portable-pty`，只上抬右侧工作区，收起保活）。左侧栏专供可上下拖拽的
 **Changes + 提交图谱**双分屏。Diff 查看器支持 Inline / Split、仅 Diff / 整个文件、按真实改动块
 上下跳转、**Hunk 级暂存 / 取消暂存 / 丢弃**、部分暂存（未暂存 | 已暂存）切换、像素级 overview
-minimap、代码语法高亮、Markdown 预览、单文件历史、Blame、提交/分支对比、Reflog 浏览器，以及
+minimap、代码语法高亮、Markdown 与图片预览（工作区或所选提交中的 PNG、JPEG、GIF、WebP、BMP、
+AVIF、ICO）、单文件历史、Blame、提交/分支对比、Reflog 浏览器，以及
 **逐块冲突解决器**（折叠无关上下文、Current vs Incoming 双栏对照卡片、可选全文件对比与源码编辑、
 完成后一键继续或返回工作区）。
 

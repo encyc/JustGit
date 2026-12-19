@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useState } from "react";
 import {
   Archive,
   Check,
@@ -15,14 +14,16 @@ import {
   Plus,
   RotateCcw,
 } from "lucide-react";
-import { useJustGitStore } from "../store/useJustGitStore";
+import { useEffect, useMemo, useState } from "react";
+import { addIgnoreEntry, fetchCommitMessage, fetchRecentCommitMessages } from "../api/tauri";
+import { formatBinding } from "../commands/model";
 import { useI18n } from "../i18n/useI18n";
+import { useJustGitStore } from "../store/useJustGitStore";
+import type { FileStatusEntry, OperationKind } from "../types/git";
+import { copyText } from "../utils/clipboard";
 import { buildFileTree, flattenTree, type TreeNode } from "../utils/fileTree";
 import { isStaged, preSelectedFiles } from "../workspace/intent";
-import { copyText } from "../utils/clipboard";
-import { addIgnoreEntry, fetchCommitMessage, fetchRecentCommitMessages } from "../api/tauri";
-import { ContextMenuHost, useContextMenu, type ContextMenuItem } from "./ContextMenu";
-import type { FileStatusEntry, OperationKind } from "../types/git";
+import { ContextMenuHost, type ContextMenuItem, useContextMenu } from "./ContextMenu";
 
 export function wipStatusLetter(entry: {
   indexStatus: string;
@@ -559,7 +560,10 @@ export function ChangesSection({
                       }
                     }}
                     rows={2}
-                    placeholder={t("changes.messagePlaceholder", { branch })}
+                    placeholder={t("changes.messagePlaceholder", {
+                      branch,
+                      shortcut: formatBinding({ key: "Enter", primary: true }),
+                    })}
                     data-testid="commit-message"
                     className="w-full min-h-[44px] bg-canvas border border-subtle focus:border-accent/80 rounded-[7px] px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-dim outline-none resize-y transition"
                   />

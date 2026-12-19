@@ -1,9 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
-import { DiffViewer } from "../components/DiffViewer";
-import { useJustGitStore, DEFAULT_SETTINGS, defaultPaneWidths } from "../store/useJustGitStore";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as tauriApi from "../api/tauri";
+import { DiffViewer } from "../components/DiffViewer";
+import { DEFAULT_SETTINGS, defaultPaneWidths, useJustGitStore } from "../store/useJustGitStore";
 import type { RepoSnapshot } from "../types/git";
 import { dragSeparator, textContentIs } from "./helpers";
 
@@ -15,7 +15,9 @@ vi.mock("../api/tauri", () => ({
   getWorktreeStatus: vi.fn(),
   fetchDiff: vi.fn(),
   fetchFileContent: vi.fn(),
+  fetchBlame: vi.fn(),
   fetchCommitFiles: vi.fn(),
+  applyHunkPatch: vi.fn(),
   explainGitOperation: vi.fn(),
   simulatePlan: vi.fn(),
   applyPlan: vi.fn(),
@@ -127,6 +129,10 @@ function installHunkLayout(
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(tauriApi.fetchDiff).mockResolvedValue(sampleDiff);
+  vi.mocked(tauriApi.applyHunkPatch).mockResolvedValue(undefined);
+  // Most tests are about the diff; leave attribution pending unless the test
+  // explicitly supplies it, so no state update arrives after the test ends.
+  vi.mocked(tauriApi.fetchBlame).mockImplementation(() => new Promise(() => {}));
   vi.mocked(tauriApi.fetchDiff).mockResolvedValue(sampleDiff);
   useJustGitStore.setState({
     repoPath: "/repo",
@@ -190,6 +196,95 @@ describe("DiffViewer", () => {
     expect(screen.getByText("点击左侧文件查看 Diff")).toBeInTheDocument();
   });
 
+  it("shows colored per-line attribution in the main diff as soon as a file is selected", async () => {
+    vi.mocked(tauriApi.fetchBlame).mockResolvedValue([
+      {
+        lineNo: 1,
+        commitHash: "1111111111111111111111111111111111111111",
+        origLine: 1,
+        author: "Alice",
+        time: 1_700_000_000,
+        summary: "first",
+        content: "const a = 1;",
+      },
+      {
+        lineNo: 2,
+        commitHash: "2222222222222222222222222222222222222222",
+        origLine: 1,
+        author: "Bob",
+        time: 1_700_100_000,
+        summary: "second",
+        content: "const b = 3;",
+      },
+    ]);
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "a.ts" },
+    });
+    render(<DiffViewer />);
+
+    expect(await screen.findByText(textContentIs("const b = 3;"))).toBeInTheDocument();
+    await waitFor(() => expect(tauriApi.fetchBlame).toHaveBeenCalledWith("/repo", "a.ts", null));
+    expect(await screen.findByTestId("blame-for-line-1")).toHaveTextContent("Alice");
+    expect(screen.getByTestId("blame-for-line-1")).toHaveTextContent("1111111");
+    expect(screen.getByTestId("blame-for-line-2")).toHaveTextContent("Bob");
+    expect(screen.queryByTestId("blame-for-line-3")).not.toBeInTheDocument();
+    expect(screen.getByText("Alice").style.color).not.toBe(screen.getByText("Bob").style.color);
+    expect(screen.queryByRole("button", { name: /Blame/i })).not.toBeInTheDocument();
+    expect(tauriApi.fetchFileContent).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Side by Side" }));
+    expect(screen.getAllByTestId("blame-for-line-1")).toHaveLength(1);
+    expect(screen.getAllByTestId("blame-for-line-2")).toHaveLength(1);
+  });
+
+  it("attributes historical files to the selected commit and worktree files to the active worktree", async () => {
+    useJustGitStore.setState({
+      activeWorktreePath: "/repo-wt",
+      selectedFile: { source: "commit", hash: "bbb2222cccc", path: "a.ts" },
+    });
+    const { unmount } = render(<DiffViewer />);
+    await waitFor(() =>
+      expect(tauriApi.fetchBlame).toHaveBeenCalledWith("/repo", "a.ts", "bbb2222cccc"),
+    );
+    unmount();
+
+    vi.clearAllMocks();
+    vi.mocked(tauriApi.fetchDiff).mockResolvedValue(sampleDiff);
+    useJustGitStore.setState({
+      activeWorktreePath: "/repo-wt",
+      selectedFile: { source: "wip", path: "a.ts" },
+    });
+    render(<DiffViewer />);
+    await waitFor(() => expect(tauriApi.fetchBlame).toHaveBeenCalledWith("/repo-wt", "a.ts", null));
+  });
+
+  it("keeps the diff usable when blame fails and retries on demand", async () => {
+    vi.mocked(tauriApi.fetchBlame)
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce([
+        {
+          lineNo: 2,
+          commitHash: "2222222222222222222222222222222222222222",
+          origLine: 1,
+          author: "Bob",
+          time: 1_700_100_000,
+          summary: "second",
+          content: "const b = 3;",
+        },
+      ]);
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "a.ts" },
+    });
+    render(<DiffViewer />);
+
+    expect(await screen.findByText(textContentIs("const b = 3;"))).toBeInTheDocument();
+    expect(await screen.findByTestId("blame-error")).toHaveTextContent("无法读取逐行归属");
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await waitFor(() => expect(tauriApi.fetchBlame).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId("blame-for-line-2")).toHaveTextContent("Bob");
+    expect(screen.queryByTestId("blame-error")).not.toBeInTheDocument();
+  });
+
   it("loads WIP diff, renders inline lines, and switches to side-by-side", async () => {
     useJustGitStore.setState({
       selectedFile: { source: "wip", path: "a.ts" },
@@ -225,6 +320,23 @@ describe("DiffViewer", () => {
       ),
     );
     expect(await screen.findByText(textContentIs("const a = 1;"))).toBeInTheDocument();
+  });
+
+  it("asks before discarding a hunk from the working tree", async () => {
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "a.ts" },
+    });
+    render(<DiffViewer />);
+    await screen.findByText(textContentIs("const b = 3;"));
+
+    const actions = screen.getByTestId("hunk-actions-0");
+    fireEvent.click(within(actions).getByRole("button", { name: "丢弃此块" }));
+    const confirm = screen.getByTestId("action-confirm");
+    expect(confirm).toHaveTextContent("丢弃这块改动？");
+    expect(tauriApi.applyHunkPatch).not.toHaveBeenCalled();
+    fireEvent.click(within(confirm).getByRole("button", { name: "丢弃改动" }));
+    await waitFor(() => expect(tauriApi.applyHunkPatch).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(tauriApi.applyHunkPatch).mock.calls[0][2]).toBe("discard");
   });
 
   it("switches between diff-only and whole-file context for WIP and commit diffs", async () => {

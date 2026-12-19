@@ -1,9 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as tauriApi from "../api/tauri";
+import { formatBinding } from "../commands/model";
 import { ChangesSection } from "../components/ChangesSection";
 import { useJustGitStore } from "../store/useJustGitStore";
-import * as tauriApi from "../api/tauri";
 import type { RepoSnapshot } from "../types/git";
 import { planOutcome } from "./helpers";
 
@@ -211,7 +212,8 @@ describe("ChangesSection", () => {
     const commitBtn = screen.getByRole("button", { name: "提交到 main" });
     expect(commitBtn).toBeDisabled();
     fireEvent.click(screen.getByLabelText("选择 src/a.ts"));
-    fireEvent.change(screen.getByPlaceholderText(/消息（⌘Enter 提交到 "main"）/), {
+    const primarySubmit = formatBinding({ key: "Enter", primary: true });
+    fireEvent.change(screen.getByPlaceholderText(`消息（${primarySubmit} 提交到 "main"）`), {
       target: { value: "feat: a" },
     });
     expect(commitBtn).toBeEnabled();

@@ -16,11 +16,38 @@ covers files, commits, branches, merges, worktrees, remotes, stashes and
 conflicts, plus the GitHub pull-request lifecycle on top of your existing `gh`
 login.
 
-![JustGit workspace: Linear floating canvas, top context bar, Changes & Graph split, and per-hunk staging diff](assets/screenshot-workspace.png)
+## Screenshots
 
-![JustGit conflict resolver: focused per-hunk Current vs Incoming cards with unchanged context folded](assets/screenshot-conflict.png)
+**Workspace.** The top context bar carries the active worktree, branch, merge and
+cherry-pick actions, remotes, PR and terminal; Changes and the commit graph share
+the left rail, while the diff viewer exposes per-hunk Stage Hunk / Discard controls.
 
-![JustGit pull request view: an inline review thread on a changed line, with the merge box below](assets/screenshot-pr.png)
+![JustGit workspace: top context bar, Changes and commit graph, and a diff viewer with per-hunk Stage Hunk and Discard controls](assets/screenshot-workspace.png)
+
+**Conflict resolver.** Current and Incoming changes sit side by side per block,
+with Accept Current, Accept Incoming, Accept Both and Edit, plus the resolve/abort
+controls.
+
+![JustGit conflict resolver: Current and Incoming cards with Accept Current, Accept Incoming, Accept Both and Edit controls](assets/screenshot-conflict.png)
+
+**Pull requests.** Review changes in place, read the existing thread, and start a
+new inline comment right above it; review verdicts and merge options stay on the
+same PR view.
+
+![JustGit pull request view: inline comment composer above an existing review thread, with review verdicts and the merge box below](assets/screenshot-pr.png)
+
+<details>
+<summary><b>More screenshots</b> — remotes &amp; stash, cherry-pick, merge strategies, interactive rebase, worktrees and reflog</summary>
+
+<br>
+
+| | |
+| --- | --- |
+| **Remotes, stashes and tags.** Fetch, pull and push sit beside remote branches, stash controls and tag management in one popover.<br><br>[![JustGit Remotes/Stash popover: Fetch, Fetch All, Pull and Push controls, remote branches, stashes and tags](assets/screenshot-remotes-stash.png)](assets/screenshot-remotes-stash.png) | **Cherry-pick with explanations.** Select commits, choose a mainline parent for merge commits, and set No Commit or empty-commit handling before applying.<br><br>[![JustGit Cherry-pick commits dialog: selected merge commit, Parent 1 and 2 choices, No Commit and empty-commit handling, and the Apply now footer](assets/screenshot-cherry-pick.png)](assets/screenshot-cherry-pick.png) |
+| **Merge strategies.** Compare Fast-Forward, No-FF and Squash by scenario, graph impact and reversibility before applying.<br><br>[![JustGit Merge branch strategy comparison: Fast-Forward, No-FF and Squash cards explaining scenario, graph impact and reversibility](assets/screenshot-merge.png)](assets/screenshot-merge.png) | **Interactive rebase.** Edit the todo list in a form: Keep, Reword, Squash, Fixup or Drop, reorder rows, edit messages and apply.<br><br>[![JustGit Interactive rebase dialog: five commits with Keep, Reword, Squash and Drop actions, editable messages and merge-commit exclusion](assets/screenshot-rebase.png)](assets/screenshot-rebase.png) |
+| **Worktrees.** Keep the main worktree and a feature worktree side by side with dirty counts, search, prune and create controls.<br><br>[![JustGit Worktrees popover: main worktree with four dirty changes and a clean feat/terminal worktree in a separate folder](assets/screenshot-worktrees.png)](assets/screenshot-worktrees.png) | **Reflog browser.** Inspect recent HEAD movements and start a new branch from any entry.<br><br>[![JustGit Reflog dialog: recent commits, checkout, merge, reset, rebase and pull movements, each with a new-branch action](assets/screenshot-reflog.png)](assets/screenshot-reflog.png) |
+
+</details>
 
 ## What it does
 
@@ -46,9 +73,11 @@ left rail stays dedicated to a resizable **Changes + Commit Graph** split. The
 diff viewer supports inline/split views, diff/full-file scope, contiguous
 change-block navigation, **per-hunk Stage / Unstage / Discard**, partial-stage
 (`Unstaged | Staged`) switching, pixel-accurate overview minimap, syntax
-highlighting, markdown preview, file history, blame, commit/branch compare,
-reflog browser, and a **per-hunk conflict resolver** with Current vs Incoming
-cards, optional full-file compare/editor, and a clean return-to-workspace flow.
+highlighting, markdown and image preview (PNG, JPEG, GIF, WebP, BMP, AVIF and
+ICO from the worktree or a commit), file history, blame, commit/branch
+compare, reflog browser, and a **per-hunk conflict resolver** with Current vs
+Incoming cards, optional full-file compare/editor, and a clean
+return-to-workspace flow.
 
 **Worktrees first.** Create worktrees under a configurable per-project root
 (default `.worktrees/`, auto-added to `.git/info/exclude`), run parallel work per

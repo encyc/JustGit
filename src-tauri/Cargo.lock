@@ -1711,6 +1711,7 @@ dependencies = [
 name = "justgit"
 version = "0.2.0"
 dependencies = [
+ "base64 0.21.7",
  "chrono",
  "notify",
  "portable-pty",

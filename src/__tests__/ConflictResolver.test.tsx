@@ -1,9 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { ConflictResolver } from "../components/ConflictResolver";
-import { useJustGitStore, defaultPaneWidths } from "../store/useJustGitStore";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as tauriApi from "../api/tauri";
+import { ConflictResolver } from "../components/ConflictResolver";
+import { defaultPaneWidths, useJustGitStore } from "../store/useJustGitStore";
 import { dragSeparator, emptySnapshot, planOutcome, textContentIs } from "./helpers";
 
 vi.mock("../api/tauri", () => ({
@@ -108,6 +108,52 @@ describe("ConflictResolver", () => {
     await waitFor(() => {
       expect(useJustGitStore.getState().execution).toBeNull();
     });
+  });
+
+  it("derives conflict guidance from the actual hunk choices", async () => {
+    vi.mocked(tauriApi.getConflictStages).mockResolvedValueOnce({
+      path: "auth.ts",
+      base: "const v = 1;",
+      current: "const v = 2; // current",
+      incoming: "const v = 3; // incoming",
+      working:
+        "const a = 0;\n<<<<<<< HEAD\nconst v = 2; // current\n=======\nconst v = 3; // incoming\n>>>>>>> feat/x\nconst b = 9;",
+      isDeleteConflict: false,
+    });
+    render(<ConflictResolver />);
+
+    const card = await screen.findByTestId("conflict-hunk-card");
+    expect(screen.getByTestId("conflict-guide")).toHaveAttribute("data-step", "choose");
+    fireEvent.click(within(card).getByRole("button", { name: "Accept Incoming" }));
+    expect(screen.getByTestId("conflict-guide")).toHaveAttribute("data-step", "resolve");
+    expect(screen.getByTestId("conflict-guide")).toHaveTextContent("Result 已准备好");
+  });
+
+  it("refuses silent overwrite of a manually edited Result and lets the user rebuild explicitly", async () => {
+    vi.mocked(tauriApi.getConflictStages).mockResolvedValueOnce({
+      path: "auth.ts",
+      base: "const v = 1;",
+      current: "const v = 2; // current",
+      incoming: "const v = 3; // incoming",
+      working:
+        "const a = 0;\n<<<<<<< HEAD\nconst v = 2; // current\n=======\nconst v = 3; // incoming\n>>>>>>> feat/x\nconst b = 9;",
+      isDeleteConflict: false,
+    });
+    render(<ConflictResolver />);
+
+    await screen.findByTestId("conflict-hunk-card");
+    fireEvent.click(screen.getByRole("button", { name: "源码编辑" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "manual result" } });
+    fireEvent.click(screen.getByRole("button", { name: "冲突块" }));
+
+    expect(screen.getByTestId("manual-result-banner")).toBeInTheDocument();
+    const card = screen.getByTestId("conflict-hunk-card");
+    expect(within(card).getByRole("button", { name: "Accept Incoming" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: "Accept Current" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "改用块选择（丢弃手动编辑）" }));
+    expect(screen.queryByTestId("manual-result-banner")).not.toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Accept Incoming" })).toBeEnabled();
   });
 
   it("resizes the file list from its divider and resolves inline conflict hunks", async () => {

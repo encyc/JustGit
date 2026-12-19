@@ -1,10 +1,8 @@
 import { create } from "zustand";
 import * as api from "../api/tauri";
-import * as updaterApi from "../api/updater";
 import type { UpdateInfo } from "../api/updater";
+import * as updaterApi from "../api/updater";
 import { formatApiError, pickMessage } from "../i18n";
-import { baseName } from "../utils/paths";
-import { defaultTargetFor } from "../workspace/intent";
 import type {
   CherryPickCommitState,
   CommandLogEntry,
@@ -21,6 +19,8 @@ import type {
   SelectedDiffFile,
   Settings,
 } from "../types/git";
+import { baseName } from "../utils/paths";
+import { defaultTargetFor } from "../workspace/intent";
 
 export type AppView = "projects" | "workspace";
 
@@ -668,6 +668,13 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
       if (!repoPath) return;
       const ops = Array.isArray(opOrOps) ? opOrOps : [opOrOps];
       if (ops.length === 0) return;
+      const previousExecution = get().execution;
+      if (previousExecution?.canUndo) {
+        set({
+          execution: { ...previousExecution, canUndo: false },
+          toast: null,
+        });
+      }
       try {
         const sim = await api.simulatePlan(repoPath, ops);
         if (context !== repoContextGeneration) return;
@@ -690,7 +697,13 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           context,
         );
       } catch (e) {
-        if (context === repoContextGeneration) set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) {
+          const execution = get().execution;
+          set({
+            errorBanner: errorText(e),
+            execution: execution?.canUndo === true ? { ...execution, canUndo: false } : execution,
+          });
+        }
       }
     },
 
@@ -746,7 +759,13 @@ export const useJustGitStore = create<JustGitState>((set, get) => {
           context,
         );
       } catch (e) {
-        if (context === repoContextGeneration) set({ errorBanner: errorText(e) });
+        if (context === repoContextGeneration) {
+          const execution = get().execution;
+          set({
+            errorBanner: errorText(e),
+            execution: execution?.canUndo === true ? { ...execution, canUndo: false } : execution,
+          });
+        }
       }
     },
 

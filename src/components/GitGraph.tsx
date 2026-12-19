@@ -1,35 +1,36 @@
-import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
   Clock,
+  FileInput,
   FileText,
   Folder,
   FolderOpen,
   GitCommitHorizontal,
+  KeyRound,
   Search,
   X,
-  FileInput,
 } from "lucide-react";
-import { ReflogModal } from "./InspectorModals";
-import { ModalShell } from "./GuidedModals";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   exportPatch,
+  fetchCommitFiles,
   pickPatchFiles,
   pickRepositoryFolder,
   restoreFileFromCommit,
-  revertFileInCommit,
   revealInFinder,
+  revertFileInCommit,
+  searchCommits,
 } from "../api/tauri";
-import { KeyRound } from "lucide-react";
-import { fetchCommitFiles, searchCommits } from "../api/tauri";
-import type { CommitNode } from "../types/git";
-import { useJustGitStore } from "../store/useJustGitStore";
 import { useI18n } from "../i18n/useI18n";
-import { buildFileTree, flattenTree } from "../utils/fileTree";
+import { useJustGitStore } from "../store/useJustGitStore";
+import type { CommitFileEntry, CommitNode } from "../types/git";
 import { copyText } from "../utils/clipboard";
-import { ContextMenuHost, useContextMenu, type ContextMenuItem } from "./ContextMenu";
-import type { CommitFileEntry } from "../types/git";
+import { buildFileTree, flattenTree } from "../utils/fileTree";
+import { ActionConfirmDialog } from "./ActionConfirmDialog";
+import { ContextMenuHost, type ContextMenuItem, useContextMenu } from "./ContextMenu";
+import { ModalShell } from "./GuidedModals";
+import { ReflogModal } from "./InspectorModals";
 
 export const LANE_COLORS = ["#60a5fa", "#a78bfa", "#34d399", "#fbbf24", "#fb7185", "#38bdf8"];
 
@@ -153,6 +154,10 @@ type PendingCommitFileAction = {
   hash: string;
   path: string;
 };
+
+type PendingCommitConfirm =
+  | { kind: "revert"; hash: string; shortHash: string; subject: string }
+  | { kind: "checkout"; hash: string; shortHash: string; subject: string };
 
 function CommitInlineDetails({
   hash,
@@ -332,6 +337,9 @@ export function GitGraph({
   } = useJustGitStore();
   const { t, errorText } = useI18n();
   const [pendingFileAction, setPendingFileAction] = useState<PendingCommitFileAction | null>(null);
+  const [pendingCommitConfirm, setPendingCommitConfirm] = useState<PendingCommitConfirm | null>(
+    null,
+  );
   const [runningFileAction, setRunningFileAction] = useState(false);
   const [collapsed, setCollapsed] = useState(loadGraphCollapsed);
   const [expandedKey, setExpandedKey] = useState<string | null>(
@@ -882,10 +890,11 @@ export function GitGraph({
                         disabled: !activeWorktreePath,
                         onSelect: () => {
                           if (!activeWorktreePath) return;
-                          void executeNow({
-                            id: crypto.randomUUID(),
-                            worktreePath: activeWorktreePath,
-                            kind: { type: "revert", commits: [row.hash] },
+                          setPendingCommitConfirm({
+                            kind: "revert",
+                            hash: row.hash,
+                            shortHash: row.shortHash,
+                            subject: row.message,
                           });
                         },
                       },
@@ -906,10 +915,11 @@ export function GitGraph({
                         disabled: !activeWorktreePath,
                         onSelect: () => {
                           if (!activeWorktreePath) return;
-                          void executeNow({
-                            id: crypto.randomUUID(),
-                            worktreePath: activeWorktreePath,
-                            kind: { type: "checkoutCommit", hash: row.hash },
+                          setPendingCommitConfirm({
+                            kind: "checkout",
+                            hash: row.hash,
+                            shortHash: row.shortHash,
+                            subject: row.message,
                           });
                         },
                       },
@@ -1120,6 +1130,42 @@ export function GitGraph({
         </div>
       )}
       <ContextMenuHost menu={contextMenu} onClose={closeContextMenu} />
+      {pendingCommitConfirm && (
+        <ActionConfirmDialog
+          title={t(
+            pendingCommitConfirm.kind === "revert"
+              ? "confirm.revert.title"
+              : "confirm.checkout.title",
+            { hash: pendingCommitConfirm.shortHash },
+          )}
+          detail={t(
+            pendingCommitConfirm.kind === "revert"
+              ? "confirm.revert.body"
+              : "confirm.checkout.body",
+            { subject: pendingCommitConfirm.subject, hash: pendingCommitConfirm.shortHash },
+          )}
+          confirmLabel={t(
+            pendingCommitConfirm.kind === "revert"
+              ? "confirm.action.revert"
+              : "confirm.action.checkout",
+          )}
+          danger={false}
+          onCancel={() => setPendingCommitConfirm(null)}
+          onConfirm={() => {
+            const pending = pendingCommitConfirm;
+            setPendingCommitConfirm(null);
+            if (!pending || !activeWorktreePath) return;
+            void executeNow({
+              id: crypto.randomUUID(),
+              worktreePath: activeWorktreePath,
+              kind:
+                pending.kind === "revert"
+                  ? { type: "revert", commits: [pending.hash] }
+                  : { type: "checkoutCommit", hash: pending.hash },
+            });
+          }}
+        />
+      )}
       <ReflogModal
         isOpen={reflogOpen}
         onClose={() => setReflogOpen(false)}

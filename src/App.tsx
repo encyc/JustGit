@@ -1,47 +1,66 @@
-import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { AlertOctagon, AlertTriangle, CheckCircle2, X } from "lucide-react";
-import { usePrStore } from "./store/usePrStore";
-import type { RepoChangedEvent } from "./types/git";
-import { useI18n } from "./i18n/useI18n";
-import { ProjectHub } from "./components/ProjectHub";
-import { Sidebar } from "./components/Sidebar";
-import { EditorTabs } from "./components/EditorTabs";
-import { WorkspaceTabs } from "./components/WorkspaceTabs";
-import { DiffViewer } from "./components/DiffViewer";
-import { TerminalPanel } from "./components/TerminalPanel";
-import { TopContextBar } from "./components/TopContextBar";
+import { useEffect, useState } from "react";
+import { type AppCommandActions, buildAppCommands } from "./commands/appCommands";
+import {
+  type CommandEntry,
+  isEditableTarget,
+  matchesBinding,
+  type PaletteCollections,
+} from "./commands/model";
+import { ActionConfirmDialog } from "./components/ActionConfirmDialog";
+import { BranchSwitchConfirm } from "./components/BranchSwitchConfirm";
+import { CherryPickModal } from "./components/CherryPickModal";
+import { CherryPickResultDialog } from "./components/CherryPickResultDialog";
+import { CommandPalette } from "./components/CommandPalette";
 import { ConflictResolver } from "./components/ConflictResolver";
-import { ResizableRail, usePaneWidth } from "./components/ResizableRail";
-import { useJustGitStore } from "./store/useJustGitStore";
-import { SettingsModal, type SettingsTab } from "./components/settings/SettingsModal";
+import { DiffViewer } from "./components/DiffViewer";
+import { EditorTabs } from "./components/EditorTabs";
 import {
   BranchCreateModal,
   BranchRenameModal,
-  UpstreamModal,
-  StashBranchModal,
-  RemoteManageModal,
-  WorktreeMoveModal,
   MergeModal,
-  TagModal,
-  WorktreeAddModal,
+  RemoteManageModal,
   ResetModal,
+  StashBranchModal,
+  TagModal,
+  UpstreamModal,
+  WorktreeAddModal,
+  WorktreeMoveModal,
 } from "./components/GuidedModals";
+import { CompareModal, FileHistoryModal } from "./components/InspectorModals";
 import { InteractiveRebaseModal } from "./components/InteractiveRebaseModal";
-import { FileHistoryModal, CompareModal } from "./components/InspectorModals";
-import { CherryPickModal } from "./components/CherryPickModal";
-import { CherryPickResultDialog } from "./components/CherryPickResultDialog";
+import { ProjectHub } from "./components/ProjectHub";
+import { ResizableRail, usePaneWidth } from "./components/ResizableRail";
+import { ShortcutHelp } from "./components/ShortcutHelp";
+import { Sidebar } from "./components/Sidebar";
+import { SettingsModal, type SettingsTab } from "./components/settings/SettingsModal";
+import { TerminalPanel } from "./components/TerminalPanel";
+import { TopContextBar } from "./components/TopContextBar";
+import { WorkspaceTabs } from "./components/WorkspaceTabs";
+import { useI18n } from "./i18n/useI18n";
+import { useJustGitStore } from "./store/useJustGitStore";
+import { usePrStore } from "./store/usePrStore";
+import type { RepoChangedEvent } from "./types/git";
 
 export default function App() {
   const {
     activeView,
+    snapshot,
+    activeWorktreePath,
     gitVersionError,
     settings,
     execution,
+    cherryPickResult,
     errorBanner,
     toast,
     sidebarOpen,
     terminalOpen,
+    selectTarget,
+    selectFile,
+    setSidebarOpen,
+    goHomeProjects,
+    executeNow,
     clearError,
     clearToast,
     checkVersion,
@@ -82,6 +101,14 @@ export default function App() {
   const [cherryPickSource, setCherryPickSource] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("appearance");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutHelpMode, setShortcutHelpMode] = useState<"context" | "all" | null>(null);
+  const [pendingBranchSwitch, setPendingBranchSwitch] = useState<string | null>(null);
+  const [undoConfirmOpen, setUndoConfirmOpen] = useState(false);
+  const canUndoToast =
+    execution?.state === "completed" &&
+    execution.canUndo === true &&
+    (toast?.code === "app.toast.completed" || toast?.code === "app.toast.conflictResolved");
 
   useEffect(() => {
     void checkVersion();
@@ -141,9 +168,9 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => clearToast(), 3000);
+    const timer = setTimeout(() => clearToast(), canUndoToast ? 12000 : 3000);
     return () => clearTimeout(timer);
-  }, [toast, clearToast]);
+  }, [toast, clearToast, canUndoToast]);
 
   useEffect(() => {
     if (!errorBanner) return;
@@ -160,6 +187,220 @@ export default function App() {
     execution?.state === "recovery" ||
     execution?.state === "executing";
 
+  const appModalOpen =
+    mergeOpen ||
+    branchOpen ||
+    worktreeOpen ||
+    resetOpen ||
+    renameOpen ||
+    upstreamOpen ||
+    stashBranchOpen ||
+    remoteManageOpen ||
+    rebaseIOpen ||
+    worktreeMoveOpen ||
+    tagModalOpen ||
+    fileHistoryPath !== null ||
+    compareRefs !== null ||
+    cherryPickOpen ||
+    settingsOpen ||
+    pendingBranchSwitch !== null ||
+    undoConfirmOpen ||
+    Boolean(errorBanner) ||
+    Boolean(gitVersionError) ||
+    (needsRecovery && execution !== null && activeView !== "projects") ||
+    Boolean(cherryPickResult);
+
+  const quickSync = async (type: "pull" | "push") => {
+    const state = useJustGitStore.getState();
+    const current = state.snapshot;
+    const remote = current?.remotes?.[0];
+    const worktreePath = state.activeWorktreePath ?? current?.repoPath;
+    if (!current || !remote || !worktreePath || state.execution?.state === "conflictPaused") {
+      return;
+    }
+    await state.executeNow({
+      id: crypto.randomUUID(),
+      worktreePath,
+      kind:
+        type === "pull"
+          ? { type: "pull", remote, mode: state.settings.global.pullMode }
+          : {
+              type: "push",
+              remote,
+              branch: current.activeStatus.branch ?? "",
+              setUpstream: state.settings.global.pushSetUpstream,
+            },
+    });
+  };
+
+  const commandActions: AppCommandActions = {
+    openPalette: () => setPaletteOpen(true),
+    openContextHelp: () => setShortcutHelpMode("context"),
+    openAllHelp: () => setShortcutHelpMode("all"),
+    focusCommitMessage: () => {
+      const state = useJustGitStore.getState();
+      if (!state.sidebarOpen) state.setSidebarOpen(true);
+      window.setTimeout(() => {
+        document.querySelector<HTMLTextAreaElement>('[data-testid="commit-message"]')?.focus();
+      }, 0);
+    },
+    refreshRepo: () => {
+      void refreshRepo();
+    },
+    openNewBranch: () => {
+      setBranchStartPoint(null);
+      setBranchOpen(true);
+    },
+    openMerge: () => {
+      setMergeSource(null);
+      setMergeTarget(null);
+      setMergeOpen(true);
+    },
+    openCherryPick: () => {
+      setCherryPickCommits(null);
+      setCherryPickSource(null);
+      setCherryPickOpen(true);
+    },
+    openInteractiveRebase: () => setRebaseIOpen(true),
+    openSettings: () => {
+      setSettingsTab("appearance");
+      setSettingsOpen(true);
+    },
+    toggleSidebar: () => {
+      const state = useJustGitStore.getState();
+      state.setSidebarOpen(!state.sidebarOpen);
+    },
+    toggleTerminal: () => {
+      const state = useJustGitStore.getState();
+      state.setTerminalOpen(!state.terminalOpen);
+    },
+    goHome: goHomeProjects,
+    pull: () => {
+      void quickSync("pull");
+    },
+    push: () => {
+      void quickSync("push");
+    },
+  };
+
+  const commands: CommandEntry[] = buildAppCommands(
+    {
+      locale: settings.global.locale,
+      activeView,
+      snapshot,
+      conflictPaused: isConflict,
+    },
+    commandActions,
+  );
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (paletteOpen || shortcutHelpMode !== null || appModalOpen) return;
+      const editable = isEditableTarget(event.target);
+      for (const entry of commands) {
+        if (!entry.binding || entry.disabledReason) continue;
+        if (
+          editable &&
+          !entry.binding.primary &&
+          !entry.binding.ctrl &&
+          entry.binding.key !== "F1"
+        ) {
+          continue;
+        }
+        if (!matchesBinding(event, entry.binding)) continue;
+        event.preventDefault();
+        event.stopPropagation();
+        void entry.run();
+        return;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [commands, paletteOpen, shortcutHelpMode, appModalOpen]);
+
+  const branches: CommandEntry[] =
+    activeView === "workspace"
+      ? (snapshot?.branches ?? []).map((branch) => {
+          const isCurrent = branch.isCurrent || branch.name === snapshot?.activeStatus.branch;
+          const elsewhere = !isCurrent && branch.checkedOutIn ? branch.checkedOutIn : null;
+          return {
+            id: `branch.${branch.name}`,
+            label: t("palette.branch.switch", { branch: branch.name }),
+            detail: isCurrent
+              ? t("palette.branch.current")
+              : elsewhere
+                ? t("palette.branch.checkedOutAt", { path: elsewhere })
+                : (branch.upstream ?? undefined),
+            keywords: [branch.name, "branch", "checkout", branch.upstream ?? ""],
+            group: t("palette.group.branches"),
+            scope: "workspace",
+            disabledReason: isCurrent
+              ? t("palette.branch.current")
+              : elsewhere
+                ? t("palette.branch.checkedOutAt", { path: elsewhere })
+                : undefined,
+            run: () => setPendingBranchSwitch(branch.name),
+          };
+        })
+      : [];
+
+  const commits: CommandEntry[] =
+    activeView === "workspace"
+      ? (snapshot?.commits ?? []).map((commit) => {
+          const date = new Date(commit.date);
+          const dateLabel = Number.isNaN(date.getTime())
+            ? ""
+            : date.toLocaleDateString(settings.global.locale === "zh-CN" ? "zh-CN" : "en-US", {
+                month: "short",
+                day: "numeric",
+              });
+          return {
+            id: `commit.${commit.hash}`,
+            label: commit.message.split(/\r?\n/)[0] || commit.shortHash,
+            detail: [commit.shortHash, commit.author, dateLabel].filter(Boolean).join(" · "),
+            keywords: [commit.hash, commit.shortHash, commit.author, commit.message],
+            group: t("palette.group.commits"),
+            scope: "workspace",
+            run: () => {
+              usePrStore.getState().setActivePrTab(null);
+              selectTarget({ type: "commit", hash: commit.hash });
+            },
+          };
+        })
+      : [];
+
+  const files: CommandEntry[] =
+    activeView === "workspace"
+      ? (snapshot?.activeStatus.files ?? []).map((file) => {
+          const status = file.unmerged
+            ? "U"
+            : file.indexStatus !== "."
+              ? file.indexStatus
+              : file.worktreeStatus;
+          return {
+            id: `file.${file.path}`,
+            label: file.path,
+            detail: `${status} · ${t("palette.group.files")}`,
+            keywords: [file.path, status],
+            group: t("palette.group.files"),
+            scope: "workspace",
+            run: () => {
+              setSidebarOpen(true);
+              selectTarget({ type: "wip" });
+              selectFile({ source: "wip", path: file.path });
+            },
+          };
+        })
+      : [];
+
+  const paletteCollections: PaletteCollections = {
+    commands: commands.filter((entry) => entry.id !== "command.openPalette"),
+    branches,
+    commits,
+    files,
+  };
+
   return (
     <div className="h-screen w-screen flex flex-col bg-app text-ink overflow-hidden">
       {activeView === "projects" ? (
@@ -167,6 +408,7 @@ export default function App() {
       ) : (
         <>
           <TopContextBar
+            onOpenCommandPalette={() => setPaletteOpen(true)}
             onOpenBranchCreate={(startPoint) => {
               setBranchStartPoint(startPoint ?? null);
               setBranchOpen(true);
@@ -277,10 +519,22 @@ export default function App() {
       {toast && (
         <div
           data-testid="toast"
+          role="status"
+          aria-live="polite"
           className="linear-popover fixed bottom-4 right-4 z-40 px-3 py-2 rounded-[8px] text-xs text-ink flex items-center gap-2"
         >
           <CheckCircle2 className="w-3.5 h-3.5 text-lane-2 shrink-0" />
           <span>{pick(toast)}</span>
+          {canUndoToast && (
+            <button
+              type="button"
+              data-testid="toast-undo"
+              onClick={() => setUndoConfirmOpen(true)}
+              className="ml-1 h-6 px-2 rounded-[6px] bg-canvas hover:bg-elevated border border-subtle hover:border-strong text-[11px] font-medium text-ink transition cursor-pointer shrink-0"
+            >
+              {t("app.undoLast")}
+            </button>
+          )}
         </div>
       )}
 
@@ -491,6 +745,53 @@ export default function App() {
         onTabChange={setSettingsTab}
         onClose={() => setSettingsOpen(false)}
       />
+      {pendingBranchSwitch && activeWorktreePath && (
+        <BranchSwitchConfirm
+          branch={pendingBranchSwitch}
+          currentBranch={snapshot?.activeStatus.branch ?? null}
+          worktreePath={activeWorktreePath}
+          onCancel={() => setPendingBranchSwitch(null)}
+          onConfirm={() => {
+            const branch = pendingBranchSwitch;
+            setPendingBranchSwitch(null);
+            if (!branch) return;
+            void executeNow({
+              id: crypto.randomUUID(),
+              worktreePath: activeWorktreePath,
+              kind: { type: "branchSwitch", branch },
+            });
+          }}
+        />
+      )}
+      {undoConfirmOpen && execution?.state === "completed" && execution.canUndo === true && (
+        <ActionConfirmDialog
+          title={t("confirm.undo.title")}
+          detail={t("confirm.undo.body")}
+          confirmLabel={t("confirm.undo.action")}
+          danger
+          onCancel={() => setUndoConfirmOpen(false)}
+          onConfirm={() => {
+            setUndoConfirmOpen(false);
+            void rollbackWholePlan();
+          }}
+        />
+      )}
+      {paletteOpen && !appModalOpen && (
+        <CommandPalette
+          collections={paletteCollections}
+          onClose={() => setPaletteOpen(false)}
+          onRun={(entry) => entry.run()}
+        />
+      )}
+      {shortcutHelpMode !== null && (
+        <ShortcutHelp
+          open
+          commands={commands}
+          onClose={() => setShortcutHelpMode(null)}
+          showAllScopes={shortcutHelpMode === "all"}
+          workspaceOpen={activeView === "workspace"}
+        />
+      )}
     </div>
   );
 }

@@ -134,12 +134,12 @@
 | :---: | --- | --- | --- |
 | `[x]` | 提交图谱（Swimlane DAG）与单提交改动文件展开 | `git log --all` / `git show --name-status` | 侧栏 `GitGraph` |
 | `[x]` | Diff 查看器（Inline / Split、局部 / 全文件、Hunk 跳转、Minimap、语法高亮） | `git diff` | 主区域 `DiffViewer` |
-| `[x]` | 源码 / Markdown / 图片 / 二进制文件预览 | `git show <ref>:<path>` | `DiffViewer` 联动 `FilePreviewPane` |
+| `[x]` | 源码 / Markdown / 图片预览（工作区或所选提交中的 PNG、JPEG、GIF、WebP、BMP、AVIF、ICO，≤20 MB）/ 二进制提示 | `git show <ref>:<path>` | `DiffViewer` 联动 `FilePreviewPane`；图片按文件头识别，超出大小上限时单独提示 |
 | `[x]` | **Tag 标签管理全套**（列表、新建轻量/附注 Tag、删除、推送 Tag） | `git tag [-a -m]` / `tag -d` / `push refs/tags/…` | 侧栏「标签」区：列表（附注角标 + 目标提交）、点击选中提交、右键推送/删除（确认后经预检立即执行，删除带确认）；新建走弹窗（可选说明 → 附注标签） |
 | `[x]` | 提交历史搜索与筛选（按信息 / 作者 / Hash） | `git log --grep / --author` | 图谱面板搜索框：信息（大小写不敏感）/ 作者 / Hash 前缀合并检索，结果平铺可点击，支持翻页加载；历史窗口上限 200 → 1000。按路径筛选未做 |
 | `[x]` | 单文件提交历史（File History） | `git log --follow -- <file>` | 更改区文件右键「查看此文件的提交历史…」→ 弹窗逐提交列出（自动跟踪改名）；点击行即打开该提交中的此文件 |
 | `[x]` | 提交内文件的右键操作（查看 Diff / 文件历史 / 与工作区对比 / 恢复该版本 / 回退该提交改动 / 复制路径） | `git restore --source` / 反向恢复；读写经 Tauri commands | `GitGraph` 展开提交文件后右键；恢复/回退需确认，经同一后端写锁并安全处理「提交中不存在该文件」的删除分支（`4a9e741` + 2026-12-18 修复） |
-| `[x]` | 逐行代码追溯（Blame / Annotate） | `git blame --porcelain` | 文件预览栏 blame 开关（文本文件）：每行显示引入提交 / 作者 / 行号；wip 目标看工作区版本（未提交行标注），commit 目标看该提交版本 |
+| `[x]` | 逐行代码归属（Blame / Annotate） | `git blame --porcelain` | 选中文件后在 Diff 每一行左侧显示作者（同一文件内按作者着色）与短 commit；wip 看活动 worktree（未提交行标注），commit 看该提交；删除行没有新文件行号，不伪造归属；预览栏不再提供 blame |
 | `[x]` | 任意两个 Commit / Branch 对比 Diff | `git diff <refA>...<refB>` | 图谱双选 → 选择栏「对比这 2 个提交」（新→旧为 head→base）；分支右键「与当前分支对比…」→ 弹窗列出单侧提交与改动文件（三点 merge-base），文件行展开逐文件 diff |
 | `[x]` | Patch 导入 / 导出 | `git format-patch` / `git am -3` | 提交右键「导出为 Patch…」选目录写出（纯文件操作；按所选提交逐个 `-1 --start-number`，多选文件名不冲突）；图谱标题「导入 Patch…」选文件 → 确认后经预检执行：`am -3` 保留作者信息，预检用 `apply --check --3way` 验证可应用性，冲突进解决器（am 状态识别 + --continue/--abort），回滚恢复分支 |
 | `[ ]` | 二分查错（Bisect） | `git bisect` | 暂无入口 |

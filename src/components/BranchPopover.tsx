@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
 import { ChevronDown, GitBranch, GitMerge, Plus, Search, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useI18n } from "../i18n/useI18n";
 import { useJustGitStore } from "../store/useJustGitStore";
+import { copyText } from "../utils/clipboard";
 import { baseName } from "../utils/paths";
 import { filterBranches, sortBranches } from "../utils/sidebarOrder";
-import { useI18n } from "../i18n/useI18n";
-import { ContextMenuHost, useContextMenu, type ContextMenuItem } from "./ContextMenu";
-import { copyText } from "../utils/clipboard";
+import { ActionConfirmDialog } from "./ActionConfirmDialog";
+import { ContextMenuHost, type ContextMenuItem, useContextMenu } from "./ContextMenu";
 
 export interface BranchPopoverProps {
   onOpenBranchCreate?: (startPoint?: string) => void;
@@ -35,6 +36,7 @@ export function BranchPopover({
   const [query, setQuery] = useState("");
   const [confirmBranch, setConfirmBranch] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [pendingRebase, setPendingRebase] = useState<string | null>(null);
   const [forceDelete, setForceDelete] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -53,13 +55,19 @@ export function BranchPopover({
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (rootRef.current && !rootRef.current.contains(target)) {
-        if (!contextMenu && !confirmDelete && !confirmBranch) {
+        if (!contextMenu && !confirmDelete && !confirmBranch && !pendingRebase) {
           setOpen(false);
         }
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !contextMenu && !confirmDelete && !confirmBranch) {
+      if (
+        e.key === "Escape" &&
+        !contextMenu &&
+        !confirmDelete &&
+        !confirmBranch &&
+        !pendingRebase
+      ) {
         setOpen(false);
       }
     };
@@ -70,7 +78,7 @@ export function BranchPopover({
       window.removeEventListener("mousedown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, contextMenu, confirmDelete, confirmBranch]);
+  }, [open, contextMenu, confirmDelete, confirmBranch, pendingRebase]);
 
   const handleConfirmSwitch = async () => {
     if (!confirmBranch || !activeWorktreePath) return;
@@ -290,11 +298,8 @@ export function BranchPopover({
                           isCurrent || checkedOutElsewhere || !activeWorktreePath || !currentBranch,
                         onSelect: () => {
                           if (!activeWorktreePath || !currentBranch) return;
-                          void executeNow({
-                            id: crypto.randomUUID(),
-                            worktreePath: activeWorktreePath,
-                            kind: { type: "rebase", upstream: b.name },
-                          });
+                          setPendingRebase(b.name);
+                          setOpen(false);
                         },
                       },
                       {
@@ -483,6 +488,28 @@ export function BranchPopover({
             </div>
           </div>
         </div>
+      )}
+      {pendingRebase && currentBranch && (
+        <ActionConfirmDialog
+          title={t("confirm.rebase.title", {
+            current: currentBranch,
+            branch: pendingRebase,
+          })}
+          detail={t("confirm.rebase.body", { branch: pendingRebase })}
+          confirmLabel={t("confirm.action.startRebase")}
+          danger
+          onCancel={() => setPendingRebase(null)}
+          onConfirm={() => {
+            const upstream = pendingRebase;
+            setPendingRebase(null);
+            if (!upstream || !activeWorktreePath) return;
+            void executeNow({
+              id: crypto.randomUUID(),
+              worktreePath: activeWorktreePath,
+              kind: { type: "rebase", upstream },
+            });
+          }}
+        />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { useJustGitStore, DEFAULT_SETTINGS, defaultPaneWidths } from "../store/useJustGitStore";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as tauriApi from "../api/tauri";
+import { DEFAULT_SETTINGS, defaultPaneWidths, useJustGitStore } from "../store/useJustGitStore";
 import type { CommandLogEntry, RepoSnapshot } from "../types/git";
 import { planOutcome } from "./helpers";
 
@@ -744,5 +744,57 @@ describe("useJustGitStore", () => {
     await load;
 
     expect(useJustGitStore.getState().cliLogs).toEqual([fresh]);
+  });
+
+  it("withdraws undo eligibility when rolling back a completed plan is refused", async () => {
+    useJustGitStore.setState({
+      settings: {
+        ...DEFAULT_SETTINGS,
+        global: { ...DEFAULT_SETTINGS.global, locale: "zh-CN" },
+      },
+      execution: {
+        sessionId: "s",
+        state: "completed",
+        currentIndex: 1,
+        totalSteps: 1,
+        conflictedFiles: [],
+        warnings: [],
+        canUndo: true,
+      },
+    });
+    vi.mocked(tauriApi.rollbackWholePlan).mockRejectedValue({
+      code: "fingerprint_mismatch",
+    });
+
+    await useJustGitStore.getState().rollbackWholePlan();
+
+    const state = useJustGitStore.getState();
+    expect(state.execution?.canUndo).toBe(false);
+    expect(state.errorBanner).toContain("仓库状态");
+  });
+
+  it("withdraws the previous Undo as soon as another write starts", async () => {
+    useJustGitStore.setState({
+      execution: {
+        sessionId: "previous",
+        state: "completed",
+        currentIndex: 1,
+        totalSteps: 1,
+        conflictedFiles: [],
+        warnings: [],
+        canUndo: true,
+      },
+      toast: { code: "app.toast.completed" },
+    });
+    vi.mocked(tauriApi.simulatePlan).mockReturnValue(new Promise(() => {}));
+
+    void useJustGitStore.getState().executeNow({
+      id: "next",
+      worktreePath: "/repo",
+      kind: { type: "stage", files: ["a.ts"] },
+    });
+
+    expect(useJustGitStore.getState().execution?.canUndo).toBe(false);
+    expect(useJustGitStore.getState().toast).toBeNull();
   });
 });
