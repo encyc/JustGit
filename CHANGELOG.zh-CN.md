@@ -21,8 +21,17 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-20
+
 ### 新增
 
+- **命令面板与快捷键帮助**：`Cmd/Ctrl+Shift+P` 可统一搜索命令、分支、提交与工作区
+  文件；`?` 列出当前工作区可用的快捷键，`F1` 列出全部。危险操作会先确认；从命令
+  面板切换分支时也会先确认目标。
+- **经证实的 Undo**：只有每一步都记录可验证逆操作、且仓库指纹已知的成功操作才提供
+  Undo。回滚前会检查操作完成后仓库是否变化，并要求确认。
+- **冲突解决引导**：解决器根据当前真实的块选择状态展示步骤；手动编辑完整 Result 后，
+  块级快捷操作会停用，直到用户明确选择丢弃手改。
 - **图片文件预览**：文件预览栏现在可以查看工作区版本与历史提交中的 PNG、JPEG、GIF、WebP、BMP、
   AVIF 与 ICO 图片；缩放以适配面板后的尺寸为基准。格式按文件内容识别，内嵌图片上限 20 MB，
   其余二进制文件仍显示原有提示。
@@ -349,7 +358,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/encyc/JustGit/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/encyc/JustGit/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/encyc/JustGit/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/encyc/JustGit/compare/v0.1.13...v0.1.14

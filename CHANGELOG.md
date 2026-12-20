@@ -24,8 +24,22 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-20
+
 ### Added
 
+- **Command palette and shortcut help.** `Cmd/Ctrl+Shift+P` opens one search
+  over commands, branches, commits, and workspace files. `?` lists shortcuts for
+  the current workspace and `F1` lists all of them. Destructive actions now ask
+  for confirmation, and switching branches from the palette confirms the target
+  before running.
+- **Verified undo.** A successful operation offers Undo only when every step has
+  a recorded inverse and the repository fingerprint is known. Before rolling
+  back, JustGit checks that the repository has not changed since the operation
+  and asks for confirmation.
+- **Guided conflict resolution.** The resolver derives its current step from
+  the actual selection state. Editing the full result disables block shortcuts
+  until the user explicitly chooses to discard that manual edit.
 - **Image file preview.** The preview pane now shows PNG, JPEG, GIF, WebP, BMP,
   AVIF and ICO files from the worktree and from historical commits, with zoom
   that scales from the fitted view. Formats are recognised from the file
@@ -435,7 +449,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/encyc/JustGit/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/encyc/JustGit/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/encyc/JustGit/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/encyc/JustGit/compare/v0.1.13...v0.1.14
