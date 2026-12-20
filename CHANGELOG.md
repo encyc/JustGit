@@ -24,6 +24,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-20
+
 ### Fixed
 
 - **Images open directly.** Selecting a PNG, JPEG, GIF, WebP, BMP, AVIF or ICO
@@ -456,7 +458,8 @@ English · [简体中文](CHANGELOG.zh-CN.md)
   fails, so an unsealed bundle cannot ship.
 - The READMEs explain how to open the app the first time.
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/encyc/JustGit/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/encyc/JustGit/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/encyc/JustGit/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/encyc/JustGit/compare/v0.1.14...v0.1.15

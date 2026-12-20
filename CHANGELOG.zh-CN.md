@@ -21,6 +21,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-20
+
 ### 修复
 
 - **图片直接显示**：选中 PNG、JPEG、GIF、WebP、BMP、AVIF 或 ICO 文件后，图片会
@@ -364,7 +366,8 @@ JustGit 的所有值得记录的变更都写在这份文件里。
   签名不完整的安装包不会再发出去。
 - README 补充了首次打开的说明。
 
-[Unreleased]: https://github.com/encyc/JustGit/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/encyc/JustGit/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/encyc/JustGit/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/encyc/JustGit/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/encyc/JustGit/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/encyc/JustGit/compare/v0.1.14...v0.1.15
