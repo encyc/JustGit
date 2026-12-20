@@ -21,6 +21,12 @@ JustGit 的所有值得记录的变更都写在这份文件里。
 
 ## [Unreleased]
 
+### 变更
+
+- **许可证**：JustGit 改用 MIT + NO CLAUDE License（`MITNC-1.0`），不再使用
+  MIT。详见 [LICENSE](LICENSE) 与
+  [the-shop/mitnc](https://github.com/the-shop/mitnc)。
+
 ## [0.2.2] - 2026-12-20
 
 ### 修复

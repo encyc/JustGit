@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/encyc/JustGit/actions/workflows/ci.yml/badge.svg)](https://github.com/encyc/JustGit/actions/workflows/ci.yml)
 [![release](https://github.com/encyc/JustGit/actions/workflows/release.yml/badge.svg)](https://github.com/encyc/JustGit/actions/workflows/release.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8db)](https://tauri.app)
 
 English · [简体中文](README.zh-CN.md)
@@ -193,4 +193,5 @@ git tag v0.1.0 && git push origin v0.1.0
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE) — MIT + NO CLAUDE License. See also
+[the-shop/mitnc](https://github.com/the-shop/mitnc).

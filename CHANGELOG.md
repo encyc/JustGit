@@ -24,6 +24,12 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+### Changed
+
+- **License.** JustGit is now distributed under the MIT + NO CLAUDE License
+  (`MITNC-1.0`) instead of MIT. See [LICENSE](LICENSE) and
+  [the-shop/mitnc](https://github.com/the-shop/mitnc).
+
 ## [0.2.2] - 2026-12-20
 
 ### Fixed

@@ -2,6 +2,7 @@
   "name": "justgit",
   "private": true,
   "version": "0.2.2",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "dev": "vite",

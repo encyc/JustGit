@@ -3,6 +3,7 @@ name = "justgit"
 version = "0.2.2"
 description = "JustGit - Guided Git Desktop with Plan Preview & Apply"
 authors = ["JustGit"]
+license-file = "../LICENSE"
 edition = "2021"
 
 [lib]
