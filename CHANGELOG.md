@@ -24,6 +24,13 @@ English · [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+### Fixed
+
+- **Images open directly.** Selecting a PNG, JPEG, GIF, WebP, BMP, AVIF or ICO
+  file now shows the image in the main viewer immediately, with zoom controls in
+  the toolbar. Image files no longer need the preview pane or its toggle;
+  Markdown and other text previews still use it.
+
 ## [0.2.1] - 2026-12-20
 
 ### Added

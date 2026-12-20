@@ -18,10 +18,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { applyHunkPatch, fetchBlame, fetchDiff, type HunkPatchMode } from "../api/tauri";
+import {
+  applyHunkPatch,
+  fetchBlame,
+  fetchDiff,
+  fetchFileContent,
+  type HunkPatchMode,
+} from "../api/tauri";
 import { useI18n } from "../i18n/useI18n";
 import { useJustGitStore } from "../store/useJustGitStore";
-import type { BlameLine } from "../types/git";
+import type { BlameLine, FileContentPreview } from "../types/git";
 import { blameAuthorColors, blameByLine, isUncommittedBlame } from "../utils/blame";
 import {
   buildChangeBlockPatch,
@@ -31,12 +37,13 @@ import {
 } from "../utils/diff";
 import { languageForPath } from "../utils/highlight";
 import { activeHunkAt, centeredScrollTop } from "../utils/hunks";
-import { baseName } from "../utils/paths";
+import { baseName, isImagePreviewPath } from "../utils/paths";
 import { isStagedOnly, rootFor } from "../workspace/intent";
 import { ActionConfirmDialog } from "./ActionConfirmDialog";
 import { DiffContent } from "./DiffContent";
 import { DiffOverviewBar } from "./DiffOverviewBar";
 import { FilePreviewPane } from "./FilePreviewPane";
+import { ImagePreviewView } from "./ImagePreviewView";
 import { ResizableRail, usePaneWidth } from "./ResizableRail";
 import { useDiffOverview } from "./useDiffOverview";
 import { useScrollSync } from "./useScrollSync";
@@ -74,6 +81,12 @@ export function DiffViewer() {
     failed: boolean;
   } | null>(null);
   const [blameRevision, setBlameRevision] = useState(0);
+  const [imageLoad, setImageLoad] = useState<{
+    key: string;
+    preview: FileContentPreview | null;
+    error: string | null;
+  } | null>(null);
+  const [imageZoom, setImageZoom] = useState(100);
   const [activeHunk, setActiveHunk] = useState(0);
   const activeHunkRef = useRef(0);
   const centeredFor = useRef<string | null>(null);
@@ -81,6 +94,40 @@ export function DiffViewer() {
   const contentRef = useRef<HTMLDivElement>(null);
 
   const selectedPath = selectedFile?.path ?? null;
+  const imageCandidate = isImagePreviewPath(selectedPath);
+  const imageRoot = selectedFile
+    ? rootFor(selectedFile, { repoPath, worktreePath: activeWorktreePath })
+    : "";
+  const imageKey =
+    selectedFile && imageCandidate
+      ? [
+          selectedFile.source,
+          selectedFile.path,
+          selectedFile.source === "wip" ? "" : selectedFile.hash,
+          imageRoot,
+          repoRevision,
+        ].join("\u0000")
+      : "";
+
+  useEffect(() => {
+    if (!selectedFile || !imageCandidate || !imageRoot || !imageKey) return;
+    let cancelled = false;
+    fetchFileContent(selectedFile, imageRoot)
+      .then((preview) => {
+        if (!cancelled) setImageLoad({ key: imageKey, preview, error: null });
+      })
+      .catch((e) => {
+        if (!cancelled) setImageLoad({ key: imageKey, preview: null, error: errorText(e) });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageKey, selectedFile, imageCandidate, imageRoot]);
+
+  const activeImage = imageLoad?.key === imageKey ? imageLoad : null;
+  const imagePreview = activeImage?.preview ?? null;
+  const imageMode = imageCandidate || !!imagePreview?.image;
 
   const blameRoot = selectedFile
     ? rootFor(selectedFile, { repoPath, worktreePath: activeWorktreePath })
@@ -98,7 +145,7 @@ export function DiffViewer() {
     : "";
 
   useEffect(() => {
-    if (!selectedFile || !blameRoot || !blameKey) return;
+    if (!selectedFile || !blameRoot || !blameKey || imageCandidate) return;
     let cancelled = false;
     fetchBlame(blameRoot, selectedFile.path, blameHash)
       .then((lines) => {
@@ -184,6 +231,8 @@ export function DiffViewer() {
         ? "staged"
         : "unstaged",
     );
+    setImageZoom(100);
+    if (imageCandidate) setPreviewOpen(false);
     // Reset side preference when switching to another file.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPath, selectedFile?.source]);
@@ -482,140 +531,174 @@ export function DiffViewer() {
         </div>
         {selectedFile && (
           <div className="flex items-center gap-1.5 shrink-0 text-[11px]">
-            {selectedFile.source === "wip" && hasStaged && hasUnstaged && (
-              <div className="flex items-center p-0.5 rounded-[7px] bg-elevated/85 border border-subtle">
+            {imageMode ? (
+              <div className="flex items-center gap-0.5" data-testid="image-zoom-controls">
                 <button
                   type="button"
-                  onClick={() => setWipSide("unstaged")}
-                  aria-pressed={!showingStaged}
-                  className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
-                    !showingStaged
-                      ? "bg-canvas text-ink shadow-xs font-medium"
-                      : "text-ink-muted hover:text-ink"
-                  }`}
+                  aria-label={t("preview.zoomOut")}
+                  title={t("preview.zoomOut")}
+                  onClick={() => setImageZoom((zoom) => Math.max(70, zoom - 10))}
+                  className="h-[24px] w-[24px] rounded-[6px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:text-ink hover:bg-elevated cursor-pointer"
                 >
-                  {t("diff.sideUnstaged")}
+                  −
                 </button>
                 <button
                   type="button"
-                  onClick={() => setWipSide("staged")}
-                  aria-pressed={showingStaged}
-                  className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
-                    showingStaged
-                      ? "bg-canvas text-ink shadow-xs font-medium"
-                      : "text-ink-muted hover:text-ink"
-                  }`}
+                  aria-label={t("preview.zoomReset")}
+                  title={t("preview.zoomReset")}
+                  onClick={() => setImageZoom(100)}
+                  className="h-[24px] min-w-[44px] px-1.5 rounded-[6px] text-[10px] font-mono text-ink-muted hover:text-ink hover:bg-elevated cursor-pointer"
                 >
-                  {t("diff.sideStaged")}
+                  {imageZoom}%
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("preview.zoomIn")}
+                  title={t("preview.zoomIn")}
+                  onClick={() => setImageZoom((zoom) => Math.min(180, zoom + 10))}
+                  className="h-[24px] w-[24px] rounded-[6px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:text-ink hover:bg-elevated cursor-pointer"
+                >
+                  +
                 </button>
               </div>
-            )}
-            {changeCount > 0 && !loading && !error && (
+            ) : (
               <>
-                <div className="flex items-center gap-0.5">
+                {selectedFile.source === "wip" && hasStaged && hasUnstaged && (
+                  <div className="flex items-center p-0.5 rounded-[7px] bg-elevated/85 border border-subtle">
+                    <button
+                      type="button"
+                      onClick={() => setWipSide("unstaged")}
+                      aria-pressed={!showingStaged}
+                      className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
+                        !showingStaged
+                          ? "bg-canvas text-ink shadow-xs font-medium"
+                          : "text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      {t("diff.sideUnstaged")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWipSide("staged")}
+                      aria-pressed={showingStaged}
+                      className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
+                        showingStaged
+                          ? "bg-canvas text-ink shadow-xs font-medium"
+                          : "text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      {t("diff.sideStaged")}
+                    </button>
+                  </div>
+                )}
+                {changeCount > 0 && !loading && !error && (
+                  <>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => goToHunk(activeHunk - 1)}
+                        disabled={activeHunk <= 0}
+                        aria-label={t("diff.prevHunk")}
+                        title={t("diff.prevHunk")}
+                        className="h-[24px] w-[24px] rounded-[6px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:hover:bg-elevated/60 cursor-pointer disabled:cursor-default transition"
+                      >
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      </button>
+                      <span
+                        data-testid="hunk-position"
+                        title={t("diff.hunkPosition", {
+                          index: activeHunk + 1,
+                          total: changeCount,
+                        })}
+                        className="min-w-[26px] text-center font-mono text-[10px] text-ink-muted select-none"
+                      >
+                        {`${activeHunk + 1}/${changeCount}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => goToHunk(activeHunk + 1)}
+                        disabled={activeHunk >= changeCount - 1}
+                        aria-label={t("diff.nextHunk")}
+                        title={t("diff.nextHunk")}
+                        className="h-[24px] w-[24px] rounded-[6px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:hover:bg-elevated/60 cursor-pointer disabled:cursor-default transition"
+                      >
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="w-px h-3 bg-subtle mx-0.5" />
+                  </>
+                )}
+                <div className="flex items-center p-0.5 rounded-[7px] bg-elevated/85 border border-subtle">
                   <button
-                    type="button"
-                    onClick={() => goToHunk(activeHunk - 1)}
-                    disabled={activeHunk <= 0}
-                    aria-label={t("diff.prevHunk")}
-                    title={t("diff.prevHunk")}
-                    className="h-[24px] w-[24px] rounded-[6px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:hover:bg-elevated/60 cursor-pointer disabled:cursor-default transition"
+                    onClick={() => setFullFile(false)}
+                    aria-pressed={!fullFile}
+                    title={t("diff.scopeDiffTitle")}
+                    className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
+                      !fullFile
+                        ? "bg-canvas text-ink shadow-xs font-medium"
+                        : "text-ink-muted hover:text-ink"
+                    }`}
                   >
-                    <ChevronUp className="w-3.5 h-3.5" />
+                    {t("diff.scopeDiff")}
                   </button>
-                  <span
-                    data-testid="hunk-position"
-                    title={t("diff.hunkPosition", {
-                      index: activeHunk + 1,
-                      total: changeCount,
-                    })}
-                    className="min-w-[26px] text-center font-mono text-[10px] text-ink-muted select-none"
-                  >
-                    {`${activeHunk + 1}/${changeCount}`}
-                  </span>
                   <button
-                    type="button"
-                    onClick={() => goToHunk(activeHunk + 1)}
-                    disabled={activeHunk >= changeCount - 1}
-                    aria-label={t("diff.nextHunk")}
-                    title={t("diff.nextHunk")}
-                    className="h-[24px] w-[24px] rounded-[6px] flex items-center justify-center bg-elevated/60 border border-subtle text-ink-muted hover:text-ink hover:bg-elevated disabled:opacity-30 disabled:hover:bg-elevated/60 cursor-pointer disabled:cursor-default transition"
+                    onClick={() => setFullFile(true)}
+                    aria-pressed={fullFile}
+                    title={t("diff.scopeFullTitle")}
+                    className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
+                      fullFile
+                        ? "bg-canvas text-ink shadow-xs font-medium"
+                        : "text-ink-muted hover:text-ink"
+                    }`}
                   >
-                    <ChevronDown className="w-3.5 h-3.5" />
+                    {t("diff.scopeFull")}
+                  </button>
+                </div>
+                <div className="flex items-center p-0.5 rounded-[7px] bg-elevated/85 border border-subtle">
+                  <button
+                    onClick={() => setViewMode("inline")}
+                    aria-pressed={viewMode === "inline"}
+                    className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
+                      viewMode === "inline"
+                        ? "bg-canvas text-ink shadow-xs font-medium"
+                        : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {t("diff.inline")}
+                  </button>
+                  <button
+                    onClick={() => setViewMode("split")}
+                    aria-pressed={viewMode === "split"}
+                    className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
+                      viewMode === "split"
+                        ? "bg-canvas text-ink shadow-xs font-medium"
+                        : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {t("diff.sideBySide")}
                   </button>
                 </div>
                 <div className="w-px h-3 bg-subtle mx-0.5" />
+                <button
+                  onClick={() => setPreviewOpen((v) => !v)}
+                  aria-pressed={previewOpen}
+                  title={t("diff.previewToggleTitle")}
+                  className={`h-[18px] px-2 rounded-[2px] flex items-center gap-1 transition cursor-pointer ${
+                    previewOpen
+                      ? "bg-accent text-white"
+                      : "text-ink-muted hover:text-ink hover:bg-elevated"
+                  }`}
+                >
+                  <Eye className="w-3 h-3" />
+                  <span>{t("diff.previewToggle")}</span>
+                </button>
               </>
             )}
-            <div className="flex items-center p-0.5 rounded-[7px] bg-elevated/85 border border-subtle">
-              <button
-                onClick={() => setFullFile(false)}
-                aria-pressed={!fullFile}
-                title={t("diff.scopeDiffTitle")}
-                className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
-                  !fullFile
-                    ? "bg-canvas text-ink shadow-xs font-medium"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                {t("diff.scopeDiff")}
-              </button>
-              <button
-                onClick={() => setFullFile(true)}
-                aria-pressed={fullFile}
-                title={t("diff.scopeFullTitle")}
-                className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
-                  fullFile
-                    ? "bg-canvas text-ink shadow-xs font-medium"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                {t("diff.scopeFull")}
-              </button>
-            </div>
-            <div className="flex items-center p-0.5 rounded-[7px] bg-elevated/85 border border-subtle">
-              <button
-                onClick={() => setViewMode("inline")}
-                aria-pressed={viewMode === "inline"}
-                className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
-                  viewMode === "inline"
-                    ? "bg-canvas text-ink shadow-xs font-medium"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                {t("diff.inline")}
-              </button>
-              <button
-                onClick={() => setViewMode("split")}
-                aria-pressed={viewMode === "split"}
-                className={`h-[24px] px-2.5 rounded-[5px] text-[11.5px] transition cursor-pointer ${
-                  viewMode === "split"
-                    ? "bg-canvas text-ink shadow-xs font-medium"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                {t("diff.sideBySide")}
-              </button>
-            </div>
-            <div className="w-px h-3 bg-subtle mx-0.5" />
-            <button
-              onClick={() => setPreviewOpen((v) => !v)}
-              aria-pressed={previewOpen}
-              title={t("diff.previewToggleTitle")}
-              className={`h-[18px] px-2 rounded-[2px] flex items-center gap-1 transition cursor-pointer ${
-                previewOpen
-                  ? "bg-accent text-white"
-                  : "text-ink-muted hover:text-ink hover:bg-elevated"
-              }`}
-            >
-              <Eye className="w-3 h-3" />
-              <span>{t("diff.previewToggle")}</span>
-            </button>
           </div>
         )}
       </div>
 
-      {selectedFile && blameFailed && !loading && !error && !parsed.isBinary && (
+      {selectedFile && !imageMode && blameFailed && !loading && !error && !parsed.isBinary && (
         <div
           data-testid="blame-error"
           role="status"
@@ -646,6 +729,28 @@ export function DiffViewer() {
                 <span className="text-[13px]">{t("diff.selectFile")}</span>
                 <span className="text-[11px]">{t("editor.welcome")}</span>
               </div>
+            ) : imageCandidate && !activeImage ? (
+              <div className="p-4 text-xs text-ink-dim">{t("preview.loading")}</div>
+            ) : activeImage?.error ? (
+              <div data-testid="image-preview-error" className="p-4 text-xs text-danger">
+                {activeImage.error}
+              </div>
+            ) : imagePreview?.image ? (
+              <div
+                data-testid="diff-image-preview"
+                className="min-h-full p-6 flex items-center justify-center"
+              >
+                <ImagePreviewView
+                  key={imagePreview.image.dataUrl}
+                  image={imagePreview.image}
+                  alt={baseName(selectedPath)}
+                  zoom={imageZoom}
+                />
+              </div>
+            ) : imagePreview?.imageTooLarge ? (
+              <div className="p-4 text-xs text-ink-dim">{t("preview.imageTooLarge")}</div>
+            ) : imagePreview && !imagePreview.exists ? (
+              <div className="p-4 text-xs text-ink-dim">{t("preview.missing")}</div>
             ) : loading ? (
               <div className="p-4 text-xs text-ink-dim">{t("diff.loading")}</div>
             ) : error ? (
@@ -680,7 +785,7 @@ export function DiffViewer() {
             />
           )}
         </div>
-        {previewOpen && selectedFile && (
+        {previewOpen && selectedFile && !imageCandidate && (
           <ResizableRail
             id="preview"
             side="right"

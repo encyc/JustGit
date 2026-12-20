@@ -285,6 +285,79 @@ describe("DiffViewer", () => {
     expect(screen.queryByTestId("blame-error")).not.toBeInTheDocument();
   });
 
+  it("shows image files directly in the main view without opening the preview pane", async () => {
+    vi.mocked(tauriApi.fetchDiff).mockResolvedValue(
+      "Binary files a/assets/photo.png and b/assets/photo.png differ\n",
+    );
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
+      exists: true,
+      binary: true,
+      content: null,
+      image: { mimeType: "image/png", dataUrl: "data:image/png;base64,AAAA" },
+      imageTooLarge: false,
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "assets/photo.png" },
+    });
+    render(<DiffViewer />);
+
+    const img = await screen.findByTestId("preview-image");
+    expect(img).toHaveAttribute("src", "data:image/png;base64,AAAA");
+    expect(img).toHaveAttribute("alt", "photo.png");
+    expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
+      { source: "wip", path: "assets/photo.png" },
+      "/repo",
+    );
+    expect(screen.queryByRole("button", { name: "预览" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("file-preview-pane")).not.toBeInTheDocument();
+    expect(screen.queryByText("二进制文件无法显示文本 Diff。")).not.toBeInTheDocument();
+  });
+
+  it("shows an oversized image notice directly in the main view", async () => {
+    vi.mocked(tauriApi.fetchDiff).mockResolvedValue(
+      "Binary files a/huge.png and b/huge.png differ\n",
+    );
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
+      exists: true,
+      binary: true,
+      content: null,
+      imageTooLarge: true,
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "wip", path: "huge.png" },
+    });
+    render(<DiffViewer />);
+
+    expect(await screen.findByText("图片过大，无法预览。")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "预览" })).not.toBeInTheDocument();
+  });
+
+  it("shows an image from a historical commit in the main view", async () => {
+    vi.mocked(tauriApi.fetchDiff).mockResolvedValue(
+      "Binary files a/assets/photo.png and b/assets/photo.png differ\n",
+    );
+    vi.mocked(tauriApi.fetchFileContent).mockResolvedValue({
+      exists: true,
+      binary: true,
+      content: null,
+      image: { mimeType: "image/png", dataUrl: "data:image/png;base64,BBBB" },
+      imageTooLarge: false,
+    });
+    useJustGitStore.setState({
+      selectedFile: { source: "commit", hash: "bbb2222cccc", path: "assets/photo.png" },
+    });
+    render(<DiffViewer />);
+
+    expect(await screen.findByTestId("preview-image")).toHaveAttribute(
+      "src",
+      "data:image/png;base64,BBBB",
+    );
+    expect(tauriApi.fetchFileContent).toHaveBeenCalledWith(
+      { source: "commit", hash: "bbb2222cccc", path: "assets/photo.png" },
+      "/repo",
+    );
+  });
+
   it("loads WIP diff, renders inline lines, and switches to side-by-side", async () => {
     useJustGitStore.setState({
       selectedFile: { source: "wip", path: "a.ts" },

@@ -6,7 +6,8 @@ import { rootFor } from "../workspace/intent";
 import { useI18n } from "../i18n/useI18n";
 import { highlightLines, languageForPath } from "../utils/highlight";
 import { baseName } from "../utils/paths";
-import type { FileContentPreview, ImagePreview } from "../types/git";
+import type { FileContentPreview } from "../types/git";
+import { ImagePreviewView } from "./ImagePreviewView";
 
 export type PreviewKind = "markdown" | "json" | "jsonl" | "csv" | "tsv" | "text";
 
@@ -62,55 +63,6 @@ function SourceLines({
           )}
         </div>
       ))}
-    </div>
-  );
-}
-
-/** A raster preview fitted to the pane; zoom scales relative to that fit. */
-function ImagePreviewView({
-  image,
-  alt,
-  zoom,
-}: {
-  image: ImagePreview;
-  alt: string;
-  zoom: number;
-}) {
-  const { t } = useI18n();
-  const [failed, setFailed] = useState(false);
-  const [baseWidth, setBaseWidth] = useState<number | null>(null);
-
-  if (failed) {
-    return (
-      <div role="alert" className="p-3 text-xs text-ink-dim">
-        {t("preview.imageUnavailable")}
-      </div>
-    );
-  }
-
-  const style =
-    baseWidth !== null && zoom !== 100
-      ? {
-          width: `${Math.max(1, Math.round((baseWidth * zoom) / 100))}px`,
-          maxWidth: "none",
-          height: "auto",
-        }
-      : { maxWidth: "100%", height: "auto" };
-
-  return (
-    <div className={`flex ${zoom > 100 ? "justify-start" : "justify-center"}`}>
-      <img
-        data-testid="preview-image"
-        src={image.dataUrl}
-        alt={alt}
-        onLoad={(event) => {
-          const rendered = event.currentTarget.getBoundingClientRect().width;
-          setBaseWidth(rendered || event.currentTarget.naturalWidth || null);
-        }}
-        onError={() => setFailed(true)}
-        style={style}
-        className="rounded-[3px] border border-subtle/60"
-      />
     </div>
   );
 }
